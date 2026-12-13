@@ -1,5 +1,5 @@
 --- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 14:34:27.644567080 +0100
-+++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 14:40:08.842502154 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 14:57:51.259886410 +0100
 @@ -1045,6 +1045,35 @@
  				};
  			};
@@ -36,7 +36,7 @@
  			display-power-controller {
  				compatible = "mediatek,mt6878-display-power-controller";
  				#address-cells = <0x01>;
-@@ -1074,6 +1103,29 @@
+@@ -1074,6 +1103,35 @@
  			};
  		};
  
@@ -57,10 +57,16 @@
 +		/* Bring-up test: powers cam-main and opens the CAMSV-path clocks while bound. */
 +		camera-power-test {
 +			compatible = "nothing,tetris-camera-power-test";
-+			power-domains = <&cmf_cam_pc 13>;
++			power-domains = <&cmf_cam_pc 13>, <&cmf_cam_pc 3>;
++			power-domain-names = "cam", "csi";
 +			clocks = <&cmf_camsys_main 3>, <&cmf_camsys_main 8>, <&cmf_camsys_main 9>,
-+				 <&cmf_camsys_main 10>, <&cmf_camsys_main 19>, <&cmf_cam_vcore 1>;
-+			clock-names = "cam", "seninf", "camsv", "cam2mm0", "camsv-con", "smi-apb";
++				 <&cmf_camsys_main 10>, <&cmf_camsys_main 19>, <&cmf_cam_vcore 1>,
++				 <&cmf_camsys_main 1>, <&cmf_camsys_main 7>, <&cmf_camsys_main 11>,
++				 <&cmf_camsys_main 14>, <&cmf_md_topckgen 34>, <&cmf_md_topckgen 35>,
++				 <&cmf_md_topckgen 61>;
++			clock-names = "cam", "seninf", "camsv", "cam2mm0", "camsv-con", "smi-apb",
++				      "larb14", "camtg", "cam2mm1", "camsv-a", "top-seninf",
++				      "top-seninf1", "top-camtm";
 +		};
 +
  		spmi@1cc04000 {

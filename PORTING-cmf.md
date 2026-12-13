@@ -28,6 +28,30 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-13: camera capture path (`tetris-0015`)
+
+- `tetris-0015` (sha256 `348b4610…`) on `boot_a`, boots. Patch 0003 gives the `camera-power-test` node both camera
+  domains (cam-main, csi-rx) and 13 clocks: cam, seninf, camsv, cam2mm0/1, camsv-con, cam-vcore smi-apb, larb14,
+  camtg, camsv-a, top seninf/seninf1/camtm. `cmf_cam_power.c` attaches the domain list.
+- New test module `devices/tetris/camera/cmf_cam_tm.c` (+ `seninf_stubs.c`, linked with the vendor
+  `mtk_cam-seninf-hw_phy_3_1.c`): SENINF_1 test model -> mux 0 -> cammux 0 -> CAMSV A tag 0 -> coherent buffer,
+  debugfs `cmf-cam/status` and `cmf-cam/frame`. Params width/height/fmt/pixmode/dt/filter/tmw/tmh.
+- Seen on the phone:
+  - larb14 NON_SEC_CON ports 0/1 read 0x1 (MMU on) after power-up; the module clears bit 0, larb then idle (STAT 0),
+    OSTDL 0x7f7f.
+  - The SMI path also needs larb13, larb29, mraw and the cam_vcore c2mm0 DCM gate open (stock DT sub-common1 clocks);
+    the module opens them by hand for now. Without them larb14 STAT stayed 1.
+  - CAMSV config latches (inner == outer), SOF seen, but ERR_STATUS 0x600 (overrun + DB load) at once, no DONE, buffer
+    untouched, FRMSIZE_ST 0. Same with buffer above and below 4 GiB, filter 0/1, TM 640x480 or vendor default size.
+  - SENINF mux 0 SIZE reads hsize 0xbd50, vsize 0; frame monitor (mux +0xa8..0xbc) H valid 218074 / blank 173,
+    V valid 172 / blank 218075 clocks. Hsync/vsync polarity bits and forcing mux ready change nothing.
+    So the mux never sees a line end from the test model; the stall is upstream of CAMSV.
+- Guesses, not checked: TM needs a pixel mode other than 1 or the vendor's DFS step; or the TM output is only valid
+  in stagger/VC mode with a matching cammux VC filter. Next: compare with the real sensor path (GC16B3C streaming
+  through the CSI PHY), which the vendor code also drives.
+- Never devmem camsys while cam-main is off (bus hang, watchdog reboot). Modules cannot be unloaded (no rmmod in this
+  kernel); reboot with `echo b > /proc/sysrq-trigger` between tries.
+
 ### 2026-12-13: towards Denial (`tetris-0002`/`0003`)
 
 - Rescue shell on `/dev/ttyACM0` works (host: `setfacl -m u:tay:rw /dev/ttyACM0`). `uname`: `7.2.0-cmf-wifi-pmic+`,

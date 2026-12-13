@@ -7,13 +7,18 @@
 #include <linux/clk.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
+#include <linux/pm_domain.h>
 #include <linux/pm_runtime.h>
 
 static int cmf_cam_power_probe(struct platform_device *pdev)
 {
+	struct dev_pm_domain_list *pds;
 	struct clk_bulk_data *clks;
 	int ret, n;
 
+	ret = devm_pm_domain_attach_list(&pdev->dev, NULL, &pds);
+	if (ret < 0)
+		return dev_err_probe(&pdev->dev, ret, "power domains\n");
 	pm_runtime_enable(&pdev->dev);
 	ret = pm_runtime_resume_and_get(&pdev->dev);
 	if (ret) {
