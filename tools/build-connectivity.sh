@@ -93,3 +93,8 @@ for f in soc7_0_ram_mcu_1_1_hdr.bin soc7_0_ram_mcu_1a_1_hdr.bin soc7_0_ram_mcu_1
     tar -xf "$VENDOR/vendor-firmware.tar" -O "firmware/$f" > "$FW/$f"
 done
 install -m 0644 "$VENDOR/WIFI.nvram" "$FW/cmf-wifi-nvram.bin"
+
+# Bluetooth: the vendor driver speaks H4 on /dev/stpbt; cmf-mainline's bridge
+# hands it to the kernel through hci_vhci.
+install -m 0755 "$TOP/refs/cmf-mainline/rootfs/overlay/opt/cmf-bluetooth/cmf-bluetooth-hci.py" \
+    "$MODROOT/lib/modules/cmf-wifi/"

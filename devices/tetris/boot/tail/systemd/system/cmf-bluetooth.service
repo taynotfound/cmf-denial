@@ -1,0 +1,18 @@
+[Unit]
+Description=CMF Phone 1 Bluetooth HCI bridge (stpbt to hci_vhci)
+Documentation=https://github.com/rajmahavir/cmf-mainline
+After=cmf-wifi-calibrate.service
+Requires=cmf-wifi-calibrate.service
+ConditionPathExists=/usr/lib/modules/cmf-wifi/cmf-bluetooth-hci.py
+
+[Service]
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do [ -c /dev/stpbt ] && exit 0; sleep 1; done; exit 1'
+ExecStartPre=/usr/bin/modprobe hci_vhci
+ExecStart=/usr/bin/python3 /usr/lib/modules/cmf-wifi/cmf-bluetooth-hci.py --stpbt /dev/stpbt
+# bluetooth.service only starts once a controller exists.
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 10); do [ -e /sys/class/bluetooth/hci0 ] && exec systemctl --no-block start bluetooth.service; sleep 1; done; exit 1'
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

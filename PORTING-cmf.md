@@ -21,7 +21,7 @@ Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_
 `preloader_raw_a/b`, and there are Nothing partitions `nt_kmsg`, `nt_log`, `nt_reserve1/2`, `nt_uefi`. Treat `modem_*`
 and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root access is disabled by system setting"; Developer options → Rooted debugging enables it (works, uid 0).
 
-**Next step:** user connects Wi-Fi in Denial; then Bluetooth bridge, audio, modem, camera.
+**Next step:** audio, modem, camera.
 Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.../tetris-debug.conf`) and SSH
 `root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: Wi-Fi (out-of-tree drivers), modem,
 `slot-success.service`, GLES 3.2.
@@ -59,8 +59,12 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   `android_kernel_modules_nothing_mt6878` and `…device_modules_6.1…` branch `mt6878/Tetris/16b`, connectivity
   fingerprint matches cmf-mainline's `1c5d154b…`, its three patches) in the module tail with the phone's firmware.
   `cmf-wifi-calibrate.service`: NVRAM accepted, BT and Wi-Fi calibration ret 0, `wlan0` up in 5 s. NetworkManager
-  scans 20 networks, 2.4 and 5 GHz. Not yet: connecting (needs the user's network), Bluetooth (no HCI device; needs
+  scans 20 networks, 2.4 and 5 GHz. The user connected to their network from Denial's Settings. Not yet: Bluetooth (no HCI device; needs
   cmf-mainline's `cmf-bluetooth` bridge). `mtk_connfem` probe returns -95, same as cmf-mainline's unbound FEM.
+- `tetris-0007` (sha256 `128fa1d1…`): `cmf-bluetooth.service` in the tail runs cmf-mainline's H4 bridge
+  (`/dev/stpbt` to `hci_vhci`) and then starts BlueZ. `hci0` powered at boot, scan finds 17 devices; the user saw
+  Bluetooth work. Address is `00:00:46:67:61:01`, a placeholder from the vendor driver (phonewave's `radio-addr`
+  could derive a real one). Pairing and audio not tested.
 
 ### 2026-12-13: first boot (`tetris-0001`)
 
