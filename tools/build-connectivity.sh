@@ -50,6 +50,11 @@ fi
 D=$BSP/kernel_device_modules-6.1
 V=$BSP/vendor/mediatek/kernel_modules/connectivity
 ADP=$D/drivers/misc/mediatek/connectivity
+# This phone's own fixes (devices/tetris/connectivity), each applied once.
+for p in "$TOP"/devices/tetris/connectivity/*.patch; do
+    m=$BSP/.applied-$(basename "$p")
+    [ -e "$m" ] || { patch -s -d "$V" -p1 < "$p"; touch "$m"; }
+done
 # Kbuild does not rebuild these out-of-tree objects when the kernel config
 # changes (struct layouts move, e.g. CONFIG_DMA_CMA adds a field to struct
 # device), so clean them whenever autoconf.h differs from the last build.

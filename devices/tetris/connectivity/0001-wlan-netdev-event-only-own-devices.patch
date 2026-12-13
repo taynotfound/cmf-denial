@@ -1,0 +1,16 @@
+--- a/wlan/core/gen4m/os/linux/platform.c	2026-12-13 18:52:02.500918307 +0100
++++ b/wlan/core/gen4m/os/linux/platform.c	2026-12-13 18:52:02.509754864 +0100
+@@ -138,6 +138,13 @@
+ 		/* DBGLOG(REQ, INFO, ("netdev_event: xxx\n")); */
+ 		return NOTIFY_DONE;
+ 	}
++	/*
++	 * The name is no proof the device is ours: something Droidloom sets up for
++	 * Android is named like ours, and its private data is not a GLUE_INFO pointer
++	 * (the phone oopsed here holding rtnl_lock). Ours all have a wdev.
++	 */
++	if (!prDev->ieee80211_ptr)
++		return NOTIFY_DONE;
+ #if 0				/* CFG_SUPPORT_PASSPOINT */
+ 	{
+ 		prGlueInfo->fgIsDad = FALSE;

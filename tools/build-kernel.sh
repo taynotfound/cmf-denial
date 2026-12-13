@@ -81,6 +81,11 @@ CONFIG_VIDEO_V4L2_SUBDEV_API=y
 CONFIG_V4L_TEST_DRIVERS=y
 CONFIG_VIDEO_VIVID=m
 CAMERA
+# Droidloom's Mali backend allocates Android's buffers from /dev/dma_heap/system.
+cat >> "$SRC/kernel/config-7.2.0-cmf" <<'DROIDLOOM'
+CONFIG_DMABUF_HEAPS=y
+CONFIG_DMABUF_HEAPS_SYSTEM=y
+DROIDLOOM
 # Build the modules with the Image.
 sed -i -e 's/-j"$(nproc)" Image$/-j"$(nproc)" Image modules/' "$SRC/scripts/build-kernel.sh"
 grep -q 'Image modules$' "$SRC/scripts/build-kernel.sh"

@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0025` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0026` (our cmf-mainline build) is on `boot_a`; `tetris-0027` is built, not flashed, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,35 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: Droidloom boots Android; the Wi-Fi driver oopses (`tetris-0026`, `tetris-0027`)
+
+`droidloomctl start` first failed: "stat auxiliary graphics device: No such file or directory". Its Mali backend
+(`drm_dma_heap`) needs `/dev/dma_heap/system`. `tetris-0026` adds `CONFIG_DMABUF_HEAPS` and `CONFIG_DMABUF_HEAPS_SYSTEM`.
+
+Seen on 0026: `/dev/dma_heap/system` exists, and Android booted ("Droidloom is running; Android is ready").
+`droidloomctl launch com.android.settings` then hung, and no Android window showed. After that, SSH stopped
+answering: TCP connects, no banner. sshd logs "drop connection ... MaxStartups", and 20+ `sshd-session` and `mdnsd`
+sit in D state.
+
+Read through kitty over VNC: the kernel oopsed at 58 s.
+- The trace: `netlink` RTM_NEWADDR, `__inet_insert_ifa`, `netdev_event` [wlan_drv_gen4m_6878],
+  then `kalSetNetAddressFromInterface`.
+- The task held `rtnl_lock` when it died, so every later netlink user blocks.
+
+The driver's `netdev_event` (gen4m `os/linux/platform.c`) takes any device whose name starts with `wlan` or `p2p` as its
+own. It reads a `GLUE_INFO` pointer out of that device's private data. Guess: the address went onto a device Droidloom
+made for Android with such a name.
+
+`devices/tetris/connectivity/0001-wlan-netdev-event-only-own-devices.patch` returns early unless the device has an
+`ieee80211_ptr`. The driver sets one on all its devices: `gl_init.c`, `gl_p2p.c`. `tools/build-connectivity.sh` applies
+the patch. `tetris-0027` carries the fixed module. It is not flashed: SSH was gone. `systemctl reboot` from kitty then
+stalled in shutdown, with ping answering, no VNC and no SSH.
+
+Droidloom's user service is disabled for now (`systemctl --user disable droidloom.service`) so it cannot hang the next
+boot before 0027 is on.
+
+Note for VNC typing: the compositor drops shifted keys (`|`, `:`, `>`). Use backticks and `--grep`, not pipes.
 
 ### 2026-12-13: resets under load were protected memory (`tetris-0025`)
 
