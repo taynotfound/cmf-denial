@@ -79,9 +79,17 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   sometimes not at all; same with Wi-Fi and BT radios off and with cpuidle `state1` disabled. ASoC DAPM shows
   `APLL2`, `I2SOUT4`, `Speaker` on throughout; no runtime-PM change of audio devices. (APLL2 for 48 kHz is the
   driver's documented choice.) No newer audio fix in cmf-mainline. Guess, not verified: something outside the audio
-  driver gates APLL2 or the ETDM out clock. Next: read the AFE's ETDM/APLL registers during playback; ask
-  cmf-mainline whether long playback works on their phone. **Do not read `/sys/kernel/debug/clk/clk_summary`**: it
+  driver gates APLL2 or the ETDM out clock. **Do not read `/sys/kernel/debug/clk/clk_summary`**: it
   hung the SoC and the watchdog reset the phone (13:31).
+- Speaker **works** (user heard it clean in Amberol). The stutter depends on the rate: with `aplay -D hw:0,0`,
+  48 kHz lost the amp clock in about 2 of 3 plays, 44.1 kHz in 0 of 11. Read through `/dev/mem`
+  (`busybox devmem`), the hardware stays constant while the amp reports NOCLKS: `AUDIO_TOP_CON4` 0x2614,
+  `AUDIO_ENGEN_CON0` 0x9, ETDM_IN4/OUT4 CON0 0x109ff801 (32-bit slots, 64 fs), cowork 0x88b2a008, APLL2 PCW 0x78fd5264.
+  The APLL2 tuner only toggles the PCW's last bit; with the tuner off (0x11050038 = 0x374) the clock still drops.
+  Tuner and mux settings equal Nothing's downstream driver. The amp's I2SCTRL follows the rate (0x34e8 at 48 kHz,
+  0x34e7 at 44.1 kHz). Root cause still unknown. Workaround: `51-tetris-audio.conf` pins the card to 44.1 kHz
+  (`audio.rate`, `audio.allowed-rates`) and PipeWire resamples; the earlier tsched/period settings are removed,
+  because they did not help. The regmap debugfs of the AFE shows the register cache (REGCACHE_FLAT), not the hardware.
 - `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
 

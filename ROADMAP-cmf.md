@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**41 % under Denial** (`tetris-0007`, 2026-12-13). Seen on the phone: boot from `boot_a`, root on `userdata`, Denial session and Settings, touch, battery level and charging, USB network and serial, Wi-Fi (scan 2.4 and 5 GHz, connect from Settings), Bluetooth (controller up at boot, scan; the user saw it work in Settings). Partial: GPU (GLES 3.0, 3.2 fails; PanVK untested), display backlight untested, buttons untested.
+**43 % under Denial** (`tetris-0008`, 2026-12-13). Seen on the phone: boot from `boot_a`, root on `userdata`, Denial session and Settings, touch, battery level and charging, USB network and serial, Wi-Fi (scan 2.4 and 5 GHz, connect from Settings), Bluetooth (controller up at boot, scan; the user saw it work in Settings), speaker (44.1 kHz; 48 kHz stutters). Partial: GPU (GLES 3.0, 3.2 fails; PanVK untested), display backlight untested, buttons untested.
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -22,7 +22,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Sleep and battery life | 7 | 0 | s2idle in progress |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
-| Speaker and vibration | 3 | 0 | speaker works, vibration untested |
+| Speaker and vibration | 3 | 2 | speaker works, vibration untested |
 | Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 3 | basic |
