@@ -43,3 +43,42 @@ Total weight 100.
 3. Track B kernel in perpetua; same rows must stay green.
 4. Modem under Denial (ModemManager vs phonewave's stack), then sleep.
 5. Camera, GNSS, fingerprint: borrow from Titan 2.
+
+## Plan (2026-12-13, after the camera driver)
+
+Goal from the user: a phone that works like a phone, every feature, nothing for show. The user is away and
+cannot test, so every item below must be checked by the agent on the phone (SSH, screenshots, input injection)
+before it is scored. Ordered by what blocks most.
+
+### Fix first (broken or regressed)
+
+1. **Wi-Fi regressed on `tetris-0016`.** `conninfra` oopses in probe on every boot (`string+0xb8`, right after
+   "failed to parse 'coex_wmt_epa_elna'"). Worked on `tetris-0009`. Find what 0016 changed (CMA, media config,
+   rebuilt modules) and fix; Discord, updates and screenshots-by-network all need it.
+2. **Camera GPU path.** braun segfaults importing CAMSV buffers into Vulkan; `BRAUN_CPU=1` is the workaround.
+3. **Camera in the build.** `cmf_cam_drv.ko`, sensor tables and braun profiles are copied by hand. Build them with
+   the kernel, load the module at boot, extract the tables from the phone's vendor files at build time.
+4. **GLES 3.2** fails (3.0 works); PanVK untested. Needed for some apps and for braun's GPU path.
+
+### Add (missing features the user named)
+
+5. **Screen access for the agent.** `grim` is on the phone (deniald speaks wlr-screencopy). Add a small VNC
+   server (RFB over the USB network, frames from screencopy, touch through uinput) so the screen can be seen and
+   driven without the user; also used for screenshots.
+6. **Audio for calls and VoIP** (Discord etc.): microphone capture, earpiece routing, speaker 48 kHz stutter,
+   echo cancellation in PipeWire. Discord itself needs Android apps (Droidloom) or a browser; check which runs.
+7. **Vibration.** Stock DT has `haptic_f0=2338` on the command line (an LRA driver IC, not yet identified).
+   phonewave has `hapticd`. Find the IC, bring up the driver, check feedback on touch and on calls.
+8. **Ringtone, notification and unlock settings, touch sounds.** Check what Denial Settings offers on this phone;
+   wire the sound theme and haptics events to the hardware that works.
+9. **Fingerprint.** Stock DT has an FPC sensor (`fpc*` pins, `fingerprint_irq`). phonewave's `fpc` route serves an
+   FPC1542 in a Beanpod TEE on a MediaTek phone; check this phone's TEE and trusted app against it.
+10. **GNSS.** MT6878 GPS is in connsys (`conn_gps_base` in the stock DT); needs the connectivity GPS driver and a
+    location daemon. Depends on item 1.
+11. **Credits.** About page in Settings: name the person who tested and drove this port.
+12. **Look and feel.** A finished theme (wallpaper, accent, icons, lock screen) that looks native, not a demo;
+    then a set of screenshots of real use.
+
+### Later
+
+- Cellular (no SIM at hand), sleep and battery life, stability runs, Track B kernel (perpetua), official image.
