@@ -111,7 +111,14 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   x = +g, flat z = +g). `steinerd/top` = `-y` in the tail turns it back; tried live through an overlay on
   `/usr/lib/modules/<release>`, and the user confirmed upright and both sideways orientations right.
 - `tetris-0010` (sha256 `258d762e…`): the device tail (`devices/tetris/boot/tail`) is now also copied into the module
-  erofs's release folder, phonewave's layout, so `steinerd/top` is there. Flashed and booted: steinerd reads `-y` from the erofs (no overlay), axes right. (A first 0010 build
+  erofs's release folder, phonewave's layout, so `steinerd/top` is there. Flashed and booted: steinerd reads `-y` from the erofs (no overlay), axes right.
+- `tetris-0011` (sha256 `9b246138…`): patch 0022, first version: the SCP's `sip3510_ps` (type 8) enabled and logged.
+  Records: word 0 = distance the SCP decided (0 near, 5 far), word 1 = raw count (about 2400 uncovered, 3160-3360
+  covered by a hand). Seen over three covers.
+- `tetris-0012` (sha256 `52c39897…`): patch 0022, final: `in_proximity_raw` = 1 when the SCP says near,
+  `in_proximity_nearlevel` = 1. steinerd picks it up (`iio proximity: cmf-scp-sip3510-ps near>=1`);
+  `steinerctl watch proximity` showed Near true/false for both of the user's two covers. Not tried in a call
+  (no SIM). Note: `busctl call ... Claim` drops the claim when busctl exits; use `steinerctl watch` to test. (A first 0010 build
   copied into two folders, came out 1.3 MiB too big for `boot_a` and was discarded unflashed.)
 - `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
