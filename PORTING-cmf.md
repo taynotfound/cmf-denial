@@ -53,9 +53,14 @@ a debug braun that logs its grey: under a warm lamp the raw means were R/G 0.26,
 (front), which fit the stock locus only with R and B swapped. With RGGB braun put the red gain on blue pixels
 (photos cyan). With 0019, under the user's green lamp, both cameras give green photos and a red LED is red.
 
+Under the same lamp set to white, photos lean magenta (wall green about 12% below red and blue). The debug grey:
+rear R/G 0.665, B/G 0.724 (stock locus near 5100 K: 0.575, 0.581), front 0.657, 0.664. The ratios stay flat from
+very dark frames to normal ones, so the black level is right. The user says the lamp's white looks magenta by eye,
+so this is taken as the lamp, not the calibration. Not yet checked under daylight or a known white source.
+`/etc/braun` removed from the phone: the files come from the boot tail now.
+
 Earlier, seen: `braunctl list` shows both cameras "tuned: 4 locus points, 4 matrices", turned 90 and 270, and shots work.
-The room was dark, so colour and rotation are not checked yet. The files are also in `/etc/braun/` on the phone
-(a test copy; remove it once an image with the tail copy boots).
+The room was dark, so colour and rotation are not checked yet. 
 
 Also seen: during a recursive `grep` over the mounted vendor image, the phone reset ("Unhandled 64-bit el1h sync
 exception on CPU2, ESR 0x92000000 -- DABT (lower EL)" as the last journal line). Cause unknown; it came back by

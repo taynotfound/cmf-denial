@@ -26,7 +26,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 3 | basic |
-| Camera | 5 | 3 | front and rear photos through braun (V4L2 driver, CPU path); no GPU path, colour untuned, app untested |
+| Camera | 5 | 3 | front and rear photos through braun (V4L2 driver, CPU path), stock colour (locus, matrices); no lens shading, no GPU path, rotation and app unchecked |
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
 | Fingerprint | 2 | 0 | missing (Titan 2 has a route) |
