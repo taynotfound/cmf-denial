@@ -1,0 +1,28 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 17:17:41.515872533 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 17:17:41.525007241 +0100
+@@ -785,12 +785,25 @@
+ 		};
+ 
+ 		i2c@11c20000 {
++			clock-frequency = <400000>;
+ 			compatible = "mediatek,mt6878-i2c", "mediatek,mt8188-i2c";
++			#address-cells = <0x01>;
++			#size-cells = <0x00>;
+ 			reg = <0x11c20000 0x1000 0x11300200 0x80>;
+ 			interrupts = <0x00 0x190 0x04 0x00>;
+ 			clocks = <0x21 0x00 0x18 0x11>;
+ 			clock-names = "main", "dma";
+ 			clock-div = <0x01>;
++
++			/* tetris: ICS RT6010 LRA driver, as stock (vibrator_nt there; hapticd looks for "vibrator") */
++			haptic@5f {
++				compatible = "ics,haptic_rt";
++				reg = <0x5f>;
++				device-name = "vibrator";
++				richtap-name = "aac_richtap";
++				en-gpios = <0x16 74 0>;
++				irq-gpios = <0x16 9 0>;
++			};
+ 		};
+ 
+ 		i2c@11c21000 {

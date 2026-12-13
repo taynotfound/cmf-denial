@@ -22,7 +22,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Sleep and battery life | 7 | 0 | s2idle in progress |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
-| Speaker and vibration | 3 | 2 | speaker works, vibration untested |
+| Speaker and vibration | 3 | 2 | speaker works; vibration driver and hapticd run (chip reports playing), not yet felt |
 | Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 3 | basic |
@@ -73,7 +73,8 @@ before it is scored. Ordered by what blocks most.
    driven without the user; also used for screenshots.
 6. **Audio for calls and VoIP** (Discord etc.): microphone capture, earpiece routing, speaker 48 kHz stutter,
    echo cancellation in PipeWire. Discord itself needs Android apps (Droidloom) or a browser; check which runs.
-7. **Vibration.** Stock DT has `haptic_f0=2338` on the command line (an LRA driver IC, not yet identified).
+7. **Vibration.** ICS RT6010 on I2C0 0x5f, Nothing's driver ported (`tetris-0022`), hapticd drives it.
+   Left: someone feels it; Denial's taps and ring/unlock patterns. Before that, stock DT has `haptic_f0=2338` on the command line.
    phonewave has `hapticd`. Find the IC, bring up the driver, check feedback on touch and on calls.
 8. **Ringtone, notification and unlock settings, touch sounds.** Check what Denial Settings offers on this phone;
    wire the sound theme and haptics events to the hardware that works.

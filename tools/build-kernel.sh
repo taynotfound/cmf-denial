@@ -123,6 +123,24 @@ install -D -m644 "$CAM/cmf_cam_drv.ko" "$MODROOT/lib/modules/$KREL/extra/cmf_cam
 llvm-objcopy --strip-debug "$MODROOT/lib/modules/$KREL/extra/cmf_cam_drv.ko"
 "$WORK/out/scripts/sign-file" sha512 "$WORK/out/certs/signing_key.pem" "$WORK/out/certs/signing_key.x509" \
     "$MODROOT/lib/modules/$KREL/extra/cmf_cam_drv.ko"
+# Haptics: Nothing's ICS RT6010 driver (GPL) at a pinned commit, with our
+# changes for this kernel (devices/tetris/haptic/), and its config from the phone.
+HAP=$TOP/out/haptic
+HAPREV=957dac185efe46cbf6336b0fff9516d84c8cd78f
+rm -rf "$HAP" && mkdir -p "$HAP"
+for f in haptic_drv.c haptic_drv.h rt6010.c rt6010.h richtap_drv.c richtap_drv.h; do
+    curl -sfL "https://raw.githubusercontent.com/NothingOSS/android_kernel_device_modules_6.1_nothing_mt6878/$HAPREV/drivers/misc/haptic/$f" -o "$HAP/$f"
+done
+sed -i 's/\r$//' "$HAP"/*
+patch -d "$HAP" -p1 --no-backup-if-mismatch < "$TOP/devices/tetris/haptic/0001-build-on-7.x.patch"
+printf 'obj-m := haptic.o\nhaptic-y := haptic_drv.o rt6010.o richtap_drv.o\n' > "$HAP/Kbuild"
+make -j"$(nproc)" -C "$WORK/linux" O="$WORK/out" ARCH=arm64 LLVM=1 LOCALVERSION=+ M="$HAP" modules
+install -D -m644 "$HAP/haptic.ko" "$MODROOT/lib/modules/$KREL/extra/haptic.ko"
+llvm-objcopy --strip-debug "$MODROOT/lib/modules/$KREL/extra/haptic.ko"
+"$WORK/out/scripts/sign-file" sha512 "$WORK/out/certs/signing_key.pem" "$WORK/out/certs/signing_key.x509" \
+    "$MODROOT/lib/modules/$KREL/extra/haptic.ko"
+tar -xf "$TOP/vault/phone/vendor-files/vendor-firmware.tar" -O firmware/haptic_config.bin \
+    > "$MODROOT/lib/modules/$KREL/firmware/haptic_config.bin"
 depmod -b "$MODROOT" "$KREL"
 T=$MODROOT/lib/modules/$KREL/firmware/cmf-cam
 S=$NM/imgsensor/src-v4l2/common

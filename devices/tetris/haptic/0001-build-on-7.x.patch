@@ -1,0 +1,146 @@
+diff --color -ru -x '*.o' -x '*.ko' -x '*.mod*' -x '.*' -x Kbuild -x Makefile -x Kconfig -x '*.orig' -x modules.order -x Module.symvers haptic-orig/haptic_drv.c haptic/haptic_drv.c
+--- a/haptic_drv.c
++++ b/haptic_drv.c
+@@ -12,7 +12,8 @@
+ #include <linux/module.h>
+ #include <linux/kernel.h>
+ #include <linux/i2c.h>
+-#include <linux/of_gpio.h>
++#include <linux/gpio.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
+ #include <linux/firmware.h>
+@@ -74,7 +75,7 @@
+ 	}
+ 	for (i = 0; i < byte_count; ++i)
+ 	{
+-		strlcpy(str_u8, str + i * 2, sizeof(str_u8));
++		strscpy(str_u8, str + i * 2, sizeof(str_u8));
+ 		ret = kstrtou8(str_u8, 16, &buf[i]);
+ 		if (ret < 0)
+ 		{
+@@ -195,8 +196,11 @@
+ 	int32_t ret = 0;
+ 	uint32_t reg_val = 0;
+ 
+-	ret = kstrtouint(buf, 16, &reg_val);
++	/* tetris: decimal, as gain_show prints it (was base 16); 0x80 is full scale */
++	ret = kstrtouint(buf, 0, &reg_val);
+ 	check_error_return(ret);
++	if (reg_val > 0x80)
++		return -EINVAL;
+ 
+ 	mutex_lock(&haptic_data->lock);
+ 	ret = haptic_data->func->set_gain(haptic_data, reg_val);
+@@ -326,8 +330,6 @@
+ 	int ret = 0;
+ 	uint32_t val = 0;
+ 
+-	return count;
+-
+ 	ret = kstrtouint(buf, 0, &val);
+ 	check_error_return(ret);
+ 
+@@ -1113,8 +1115,7 @@
+ 		return ret;
+ 	}
+ #endif
+-	hrtimer_init(&haptic_data->timer, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+-	haptic_data->timer.function = vibrator_timer_func;
++	hrtimer_setup(&haptic_data->timer, vibrator_timer_func, CLOCK_MONOTONIC, HRTIMER_MODE_REL);
+ 	INIT_WORK(&haptic_data->vibrator_work, vibrator_work_routine);
+ 	INIT_WORK(&haptic_data->preset_work, preset_work_routine);
+ 	mutex_init(&haptic_data->lock);
+@@ -1196,7 +1197,10 @@
+ 		return -EINVAL;
+ 	}
+ 
+-	haptic_data->gpio_en = of_get_named_gpio(dev_node, "gpio-en", 0);
++	{
++		struct gpio_desc *d = devm_gpiod_get(haptic_data->dev, "en", GPIOD_OUT_HIGH);
++		haptic_data->gpio_en = IS_ERR(d) ? PTR_ERR(d) : desc_to_gpio(d);
++	}
+ 	if (haptic_data->gpio_en < 0)
+ 	{
+ 		ics_err("%s: no gpio-en provided\n", __func__);
+@@ -1207,7 +1211,10 @@
+ 		ics_info("gpio-en provided ok\n");
+ 	}
+ 
+-	haptic_data->gpio_irq = of_get_named_gpio(dev_node, "gpio-irq", 0);
++	{
++		struct gpio_desc *d = devm_gpiod_get(haptic_data->dev, "irq", GPIOD_IN);
++		haptic_data->gpio_irq = IS_ERR(d) ? PTR_ERR(d) : desc_to_gpio(d);
++	}
+ 	if (haptic_data->gpio_irq < 0)
+ 	{
+ 		ics_err("%s: no gpio-irq provided\n", __func__);
+@@ -1262,7 +1269,7 @@
+ 	.val_bits = 8,
+ };
+ 
+-static int ics_haptic_probe(struct i2c_client *client, const struct i2c_device_id *id)
++static int ics_haptic_probe(struct i2c_client *client)
+ {
+ 	int32_t ret = 0;
+ 	struct ics_haptic_data *haptic_data;
+@@ -1399,7 +1406,6 @@
+ 	if (gpio_is_valid(haptic_data->gpio_en))
+ 	{
+ 		//devm_gpio_free(&client->dev, haptic_data->gpio_en);
+-		gpio_free(haptic_data->gpio_en);
+ 	}
+ 	if (haptic_data != NULL)
+ 	{
+@@ -1437,7 +1443,6 @@
+ 	if (gpio_is_valid(haptic_data->gpio_en))
+ 	{
+ 		//devm_gpio_free(&client->dev, haptic_data->gpio_en);
+-		gpio_free(haptic_data->gpio_en);
+ 	}
+ 
+ 	return 0;
+@@ -1468,6 +1473,7 @@
+ 	{ .compatible = "ics,haptic_rt" },
+ 	{ },
+ };
++MODULE_DEVICE_TABLE(of, ics_haptic_dt_match);
+ 
+ static struct i2c_driver ics_haptic_driver = {
+ 	.driver = {
+diff --color -ru -x '*.o' -x '*.ko' -x '*.mod*' -x '.*' -x Kbuild -x Makefile -x Kconfig -x '*.orig' -x modules.order -x Module.symvers haptic-orig/richtap_drv.c haptic/richtap_drv.c
+--- a/richtap_drv.c
++++ b/richtap_drv.c
+@@ -10,7 +10,8 @@
+ #include <linux/module.h>
+ #include <linux/kernel.h>
+ #include <linux/i2c.h>
+-#include <linux/of_gpio.h>
++#include <linux/gpio.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
+ #include <linux/firmware.h>
+@@ -252,7 +253,7 @@
+ 
+ #if LINUX_VERSION_CODE > KERNEL_VERSION(4,7,0)
+ 	//only accept PROT_READ, PROT_WRITE and MAP_SHARED from the API of mmap
+-	vm_flags_t vm_flags = calc_vm_prot_bits(PROT_READ|PROT_WRITE, 0) | calc_vm_flag_bits(MAP_SHARED);
++	vm_flags_t vm_flags = calc_vm_prot_bits(PROT_READ|PROT_WRITE, 0) | calc_vm_flag_bits(NULL, MAP_SHARED);
+ 	vm_flags |= current->mm->def_flags | VM_MAYREAD | VM_MAYWRITE | VM_MAYEXEC| VM_SHARED | VM_MAYSHARE;
+ 	if (vma && (pgprot_val(vma->vm_page_prot) != pgprot_val(vm_get_page_prot(vm_flags))))
+ 		return -EPERM;
+diff --color -ru -x '*.o' -x '*.ko' -x '*.mod*' -x '.*' -x Kbuild -x Makefile -x Kconfig -x '*.orig' -x modules.order -x Module.symvers haptic-orig/rt6010.c haptic/rt6010.c
+--- a/rt6010.c
++++ b/rt6010.c
+@@ -10,7 +10,8 @@
+ #include <linux/module.h>
+ #include <linux/kernel.h>
+ #include <linux/i2c.h>
+-#include <linux/of_gpio.h>
++#include <linux/gpio.h>
++#include <linux/gpio/consumer.h>
+ #include <linux/delay.h>
+ #include <linux/device.h>
+ #include <linux/firmware.h>

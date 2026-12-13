@@ -1,0 +1,6 @@
+{
+  "default_device": "builtin",
+  "devices": [
+    {"id": "builtin", "backend": "sysfs", "path": "/sys/class/leds/vibrator", "gain": "gain", "gain_max": 127}
+  ]
+}

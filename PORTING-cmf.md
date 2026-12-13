@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0004` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0022` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,28 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: vibration driver (`tetris-0020` to `tetris-0022`)
+
+The haptic IC is an ICS RT6010 (stock node `ics,haptic_rt` on I2C0 at 0x5f, enable GPIO 74, IRQ GPIO 9).
+Nothing's GPL driver is at `drivers/misc/haptic/` in `NothingOSS/android_kernel_device_modules_6.1_nothing_mt6878`
+(`mt6878/Tetris/u`). `tools/build-kernel.sh` fetches it at commit `957dac18…`, strips CRLF, applies
+`devices/tetris/haptic/0001-build-on-7.x.patch` and builds `haptic.ko`. The patch:
+- gpiod instead of `of_gpio.h` (DT properties `en-gpios`/`irq-gpios`);
+- `hrtimer_setup`, `strscpy`, the one-argument probe, `calc_vm_flag_bits(NULL, …)`;
+- an OF module alias, so udev loads it;
+- `activate` re-enabled (Nothing returned early there; Android played through RichTap);
+- `gain` parsed as decimal, as it is printed, at most 0x80.
+
+`cmf-mainline/0004-dts-haptics.patch` adds the node as `vibrator` (stock: `vibrator_nt`), because hapticd's
+sysfs backend expects `/sys/class/leds/vibrator`. `haptic_config.bin` comes from the phone's vendor firmware.
+The tail has `hapticd/config.json` (sysfs, gain 0..127) and a hapticd drop-in that waits up to 15 s for the LED device.
+
+Seen on 0022: the module loads at boot, and the chip ID reads 0x6b. f0 reads 232.4–232.7 Hz (stock cmdline
+`haptic_f0=2338`), and the LRA reads 28.2 Ω. hapticd finds `builtin sysfs intensity=true` at 4.4 s.
+`hapticctl vibrate` sets gain 127 at 1.0 and 38 at 0.3; `hapticctl pattern` plays. While playing, the chip's
+`state` is 1, and the done IRQ (EINT 9) fires when the waveform ends.
+Not seen: nobody has felt it yet. Taps in Denial, and the ring and unlock patterns, are untested.
 
 ### 2026-12-13: camera colour from the stock tuning (no image yet)
 
