@@ -9,7 +9,7 @@
 | RAM / storage | 8 GB / 128 GB (MemTotal 7624588 kB, /data 108G) |
 | Firmware | Runs Matrixx 14.0 (Android 14, LineageOS-based, `lineage_tetris`, user build). Vendor firmware from Nothing OS `UP1A.231005.007` / `2412042338` |
 | Bootloader | Unlocked: `fastboot getvar unlocked` = `yes`, `secure` = `no`, product `k6878v1_64`, boot_a 64 MiB. Android props say `locked`/`green` (spoofed by the ROM) |
-| Slot for Linux | `boot_a`, active slot `a`. User decision 2026-12-13: Linux replaces Android (Matrixx), no dual boot |
+| Slot for Linux | `boot_a`, active slot `a`. User decision 2026-12-13: Linux replaces Android (Matrixx), no dual boot. Standing OK (2026-12-13): agents may flash test images to `boot_a` without asking each time |
 | Backups | None, by user decision 2026-12-13. Kept in `vault/phone/`: LK's DTB (`lk.dtb` from `/sys/firmware/fdt`), `/vendor/firmware` tar, Wi-Fi NVRAM. Matrixx restore = reflash its release zip |
 
 ## Current state
@@ -111,7 +111,7 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   x = +g, flat z = +g). `steinerd/top` = `-y` in the tail turns it back; tried live through an overlay on
   `/usr/lib/modules/<release>`, and the user confirmed upright and both sideways orientations right.
 - `tetris-0010` (sha256 `258d762e…`): the device tail (`devices/tetris/boot/tail`) is now also copied into the module
-  erofs's release folder, phonewave's layout, so `steinerd/top` is there. Built, not yet flashed. (A first 0010 build
+  erofs's release folder, phonewave's layout, so `steinerd/top` is there. Flashed and booted: steinerd reads `-y` from the erofs (no overlay), axes right. (A first 0010 build
   copied into two folders, came out 1.3 MiB too big for `boot_a` and was discarded unflashed.)
 - `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
