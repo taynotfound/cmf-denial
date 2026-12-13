@@ -1,0 +1,171 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Sun, 13 Dec 2026 14:34:39 +0100
+Subject: [PATCH] pmdomain: mediatek: mt6878: camera power domains
+
+Add a camera power controller with csi-rx, cam-vcore and cam-main (below
+cam-vcore), taken from MediaTek's mtk-scpsys-mt6878.c. All stay off until
+a consumer asks. The controller's top domains are linked below the
+domain its power-domains property names (mm-infra, which the display
+controller provides).
+---
+ .../mediatek/mt6878-camera-pm-domains.h       | 61 +++++++++++++++++++
+ drivers/pmdomain/mediatek/mtk-pm-domains.c    | 37 +++++++++++
+ .../dt-bindings/power/mediatek,mt6878-power.h |  3 +
+ 3 files changed, 101 insertions(+)
+ create mode 100644 drivers/pmdomain/mediatek/mt6878-camera-pm-domains.h
+
+diff --git a/drivers/pmdomain/mediatek/mt6878-camera-pm-domains.h b/drivers/pmdomain/mediatek/mt6878-camera-pm-domains.h
+new file mode 100644
+index 000000000000..e2d9315c78a9
+--- /dev/null
++++ b/drivers/pmdomain/mediatek/mt6878-camera-pm-domains.h
+@@ -0,0 +1,61 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/* MT6878 camera domains from MediaTek's mtk-scpsys-mt6878.c. */
++#ifndef __PMDOMAIN_MEDIATEK_MT6878_CAMERA_PM_DOMAINS_H
++#define __PMDOMAIN_MEDIATEK_MT6878_CAMERA_PM_DOMAINS_H
++
++#include <dt-bindings/power/mediatek,mt6878-power.h>
++#include "mtk-pm-domains.h"
++
++static const struct scpsys_domain_data mt6878_camera_domains[] = {
++	[MT6878_POWER_DOMAIN_CSI_RX] = {
++		.name = "csi-rx",
++		.ctl_offs = 0x0e9c,
++		.pwr_sta_offs = 0x0e9c,
++		.pwr_sta2nd_offs = 0x0e9c,
++		.sta_mask = BIT(30),
++		.sta2nd_mask = BIT(31),
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++	},
++	[MT6878_POWER_DOMAIN_CAM_VCORE] = {
++		.name = "cam-vcore",
++		.ctl_offs = 0x0e5c,
++		.pwr_sta_offs = 0x0e5c,
++		.pwr_sta2nd_offs = 0x0e5c,
++		.sta_mask = BIT(30),
++		.sta2nd_mask = BIT(31),
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++		.bp_cfg = {
++			BUS_PROT_WR_IGN(INFRA, BIT(31), 0x0c14, 0x0c18, 0x0c1c),
++			BUS_PROT_WR_IGN(INFRA, BIT(9) | BIT(10), 0x0c24, 0x0c28, 0x0c2c),
++		},
++	},
++	[MT6878_POWER_DOMAIN_CAM_MAIN] = {
++		.name = "cam-main",
++		.ctl_offs = 0x0e48,
++		.pwr_sta_offs = 0x0e48,
++		.pwr_sta2nd_offs = 0x0e48,
++		.sta_mask = BIT(30),
++		.sta2nd_mask = BIT(31),
++		.sram_pdn_bits = BIT(8),
++		.sram_pdn_ack_bits = BIT(12),
++		.caps = MTK_SCPD_KEEP_DEFAULT_OFF,
++		.bp_cfg = {
++			BUS_PROT_WR_IGN(INFRA, BIT(29), 0x0c14, 0x0c18, 0x0c1c),
++			BUS_PROT_WR_IGN(INFRA, BIT(30), 0x0c14, 0x0c18, 0x0c1c),
++		},
++	},
++};
++
++static enum scpsys_bus_prot_block mt6878_camera_bus_prot_blocks[] = {
++	BUS_PROT_BLOCK_INFRA,
++};
++
++static const struct scpsys_soc_data mt6878_camera_scpsys_data = {
++	.domains_data = mt6878_camera_domains,
++	.num_domains = ARRAY_SIZE(mt6878_camera_domains),
++	.bus_prot_blocks = mt6878_camera_bus_prot_blocks,
++	.num_bus_prot_blocks = ARRAY_SIZE(mt6878_camera_bus_prot_blocks),
++	.type = SCPSYS_MTCMOS_TYPE_DIRECT_CTL,
++};
++
++#endif /* __PMDOMAIN_MEDIATEK_MT6878_CAMERA_PM_DOMAINS_H */
+diff --git a/drivers/pmdomain/mediatek/mtk-pm-domains.c b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+index df19d283002f..8807f60b6ebc 100644
+--- a/drivers/pmdomain/mediatek/mtk-pm-domains.c
++++ b/drivers/pmdomain/mediatek/mtk-pm-domains.c
+@@ -27,6 +27,7 @@
+ #include "mt6795-pm-domains.h"
+ #include "mt6878-pm-domains.h"
+ #include "mt6878-display-pm-domains.h"
++#include "mt6878-camera-pm-domains.h"
+ #include "mt6893-pm-domains.h"
+ #include "mt8167-pm-domains.h"
+ #include "mt8173-pm-domains.h"
+@@ -2078,6 +2079,10 @@ static const struct of_device_id scpsys_of_match[] = {
+ 		.compatible = "mediatek,mt6795-power-controller",
+ 		.data = &mt6795_scpsys_data,
+ 	},
++	{
++		.compatible = "mediatek,mt6878-camera-power-controller",
++		.data = &mt6878_camera_scpsys_data,
++	},
+ 	{
+ 		.compatible = "mediatek,mt6878-display-power-controller",
+ 		.data = &mt6878_display_scpsys_data,
+@@ -2141,6 +2146,32 @@ static const struct of_device_id scpsys_of_match[] = {
+ 	{ }
+ };
+ 
++/*
++ * The camera controller's top-level domains sit below a domain of another
++ * controller (mm-infra, from the display controller), named by its own
++ * power-domains property.
++ */
++static int scpsys_link_parent_domain(struct device_node *np)
++{
++	struct of_phandle_args parent, child = { .np = np, .args_count = 1 };
++	int ret;
++
++	ret = of_parse_phandle_with_args(np, "power-domains", "#power-domain-cells", 0, &parent);
++	if (ret)
++		return ret == -ENOENT ? 0 : ret;
++
++	for_each_available_child_of_node_scoped(np, node) {
++		ret = of_property_read_u32(node, "reg", &child.args[0]);
++		if (!ret)
++			ret = of_genpd_add_subdomain(&parent, &child);
++		if (ret)
++			break;
++	}
++	of_node_put(parent.np);
++
++	return ret;
++}
++
+ static int scpsys_probe(struct platform_device *pdev)
+ {
+ 	struct device *dev = &pdev->dev;
+@@ -2232,6 +2263,12 @@ static int scpsys_probe(struct platform_device *pdev)
+ 		goto err_cleanup_domains;
+ 	}
+ 
++	ret = scpsys_link_parent_domain(np);
++	if (ret) {
++		of_genpd_del_provider(np);
++		goto err_cleanup_domains;
++	}
++
+ 	return 0;
+ 
+ err_cleanup_domains:
+diff --git a/include/dt-bindings/power/mediatek,mt6878-power.h b/include/dt-bindings/power/mediatek,mt6878-power.h
+index f97094580898..0267ee95cfba 100644
+--- a/include/dt-bindings/power/mediatek,mt6878-power.h
++++ b/include/dt-bindings/power/mediatek,mt6878-power.h
+@@ -4,7 +4,10 @@
+ 
+ #define MT6878_POWER_DOMAIN_CONN 1
+ #define MT6878_POWER_DOMAIN_AUDIO 2
++#define MT6878_POWER_DOMAIN_CSI_RX 3
+ #define MT6878_POWER_DOMAIN_MM_INFRA 7
+ #define MT6878_POWER_DOMAIN_DISP 8
++#define MT6878_POWER_DOMAIN_CAM_VCORE 10
++#define MT6878_POWER_DOMAIN_CAM_MAIN 13
+ 
+ #endif
+-- 
+2.56.1
+

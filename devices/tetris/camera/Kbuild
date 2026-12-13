@@ -1,1 +1,1 @@
-obj-m := cmf_cam_mclk.o
+obj-m := cmf_cam_mclk.o cmf_cam_power.o

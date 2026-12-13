@@ -121,7 +121,17 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   (no SIM). Note: `busctl call ... Claim` drops the claim when busctl exits; use `steinerctl watch` to test.
 - Automatic brightness (Settings, Display) works on `tetris-0012`: Denial claims steinerd's light sensor and sets the
   backlight (the user saw it change; 1177 lux gave 1065/2047). The light sensor reads up to about 1200 lux under a
-  lamp, 4-14 lux indoors. (A first 0010 build
+  lamp, 4-14 lux indoors.
+- `tetris-0013` (sha256 `cd83e8ce…`): camera step 1, power. Kernel patch 0023 adds a camera power controller
+  (`mediatek,mt6878-camera-power-controller`: csi-rx 0xe9c, cam-vcore 0xe5c, cam-main 0xe48 below cam-vcore; offsets
+  and bus-protection bits from downstream `drivers/soc/mediatek/mtk-scpsys-mt6878.c`). Its top domains are linked
+  below mm-infra from the display controller, named by `power-domains`; the display controller's own code paths
+  stay untouched. DT in `devices/tetris/cmf-mainline/0003`, with a test node at 0x1a000000. Seen: all three off at
+  boot; `devices/tetris/camera/cmf_cam_power.ko` bound = cam-vcore and cam-main on (PWR_CON 0xc200000d), camsys
+  CG_CON at 0x1a000000 reads 0x0fffffff (all gates closed); unbind = back to 0x02000012/0x02001112; second cycle
+  clean, display unaffected. Not tried: csi-rx, the ISP domains, cam-suba/subb, CCU.
+- Camera next: camsys clock gates (downstream `clk-mt6878-cam.c`; cam_main, cam_vcore including the SMI APB gate
+  cmf-mainline found essential), then SMI common/larb, then SENINF + CSI PHY, CAMSV, IOMMU, sensor driver. (A first 0010 build
   copied into two folders, came out 1.3 MiB too big for `boot_a` and was discarded unflashed.)
 - `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.

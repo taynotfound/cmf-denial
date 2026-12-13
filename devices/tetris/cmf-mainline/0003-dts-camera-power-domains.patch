@@ -1,0 +1,52 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 14:34:27.644567080 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 14:34:27.645453726 +0100
+@@ -1045,6 +1045,35 @@
+ 				};
+ 			};
+ 
++			/* Front camera bring-up (tetris): domains from MediaTek's mtk-scpsys-mt6878.c. */
++			cmf_cam_pc: camera-power-controller {
++				compatible = "mediatek,mt6878-camera-power-controller";
++				access-controllers = <0x26>;
++				power-domains = <0x43 7>;	/* mm-infra */
++				#address-cells = <0x01>;
++				#size-cells = <0x00>;
++				#power-domain-cells = <0x01>;
++
++				power-domain@3 {	/* csi-rx */
++					reg = <3>;
++					#power-domain-cells = <0x00>;
++				};
++
++				power-domain@10 {	/* cam-vcore */
++					reg = <10>;
++					#address-cells = <0x01>;
++					#size-cells = <0x00>;
++					#power-domain-cells = <0x00>;
++
++					power-domain@13 {	/* cam-main */
++						reg = <13>;
++						clocks = <0x1a 59>;	/* CLK_TOP_CAM_SEL */
++						clock-names = "cam";
++						#power-domain-cells = <0x00>;
++					};
++				};
++			};
++
+ 			display-power-controller {
+ 				compatible = "mediatek,mt6878-display-power-controller";
+ 				#address-cells = <0x01>;
+@@ -1074,6 +1103,13 @@
+ 			};
+ 		};
+ 
++		/* Bring-up test: powers cam-main while bound (devices/tetris/camera). */
++		camera-power-test@1a000000 {
++			compatible = "nothing,tetris-camera-power-test";
++			reg = <0x1a000000 0x1000>;
++			power-domains = <&cmf_cam_pc 13>;
++		};
++
+ 		spmi@1cc04000 {
+ 			compatible = "mediatek,mt6878-spmi";
+ 			reg = <0x1cc04000 0x8ff 0x1cc01000 0x100>;
