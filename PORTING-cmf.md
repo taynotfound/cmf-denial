@@ -28,13 +28,35 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-13: rear IMX882 link over C-PHY (`tetris-0015`, module only)
+
+Seen on the phone:
+- Wiring from the stock DT and Nothing's `imx882mipiraw_Sensor.c`:
+  - i2c-8 at 0x1a, `seninf-csi-port-1`, C-PHY with 3 trios. MCLK is CAMTG2 on pin 93, func 1.
+  - Power order: reset GPIO25 low, then AFVDD GPIO1, AVDD 22, DVDD 21, DOVDD 23, then reset high.
+  - Scripts: `cmf_cam_mclk.ko rear=1`, then `cam-power.sh rear` (renamed from `front-sensor-id.sh`).
+  - 0x0016 reads `82 02 11`.
+- Sensor tables via `sensor.py` (renamed from `gc16b3c.py`, now takes bus and address): init (951 regs),
+  then slim_video (103 regs, 2048x1152).
+  - Mode choice: preview 4000x3000 would need a 15 MB buffer, and the phone has no CMA.
+  - custom2 sets 0x0114 = 3 (4 trios), which does not fit this port.
+- Module: `csi=1 port=1 cphy=1 lanes=3 pixrate=741940000 width=2048 height=1152`, then `0x0100 = 1`.
+  - CSI MAC IRQ status 0x00210324, the same as the front.
+  - Cammux 0 CHK_RES 0x04800800 (1152 x 2048).
+  - Mux 0 SIZE reads 0x05a00a00. That is more than the image; probably other data types (embedded/PDAF),
+    not checked.
+  - CAMSV DONE.
+- The frame is at black level (61-69) even with exposure 0x06f0 and gain 0x3c00. Guess: the phone lay face up,
+  so the rear lens was against the table. Not yet seen with light on it.
+
 ### 2026-12-13: first front-camera frame (`tetris-0015`, module only)
 
 Seen on the phone:
 - `cmf_cam_tm_drv.ko csi=1 width=2304 height=1296` sets up CSI port 0 as 4-lane D-PHY (vendor `_set_csi_mipi`, all
   defaults: settle from the 100 ns formula at SENINF_CK 312 MHz) and routes SENINF_1, mux 0, cammux 0 to CAMSV A,
   with the same pixmode 3 / filter 1 / m4u 3 as the test pattern.
-- Sensor: `devices/tetris/camera/gc16b3c.py`. Power with `front-sensor-id.sh` (after `cmf_cam_mclk.ko`). Then write
+- Sensor: `devices/tetris/camera/gc16b3c.py` (now `sensor.py 4 0x10`). Power with `front-sensor-id.sh` (now
+  `cam-power.sh front`, after `cmf_cam_mclk.ko`). Then write
   the init table (247 regs), then the 2304x1296 table (358 regs), then load the module, then `0x0100 = 1`.
   - With only the mode table, the lanes stay in LP-11 (CDPHY_RX_ANA_AD_0 0x333 / 0x33) and the CSI MAC counts
     nothing. The init table is needed first.
