@@ -28,7 +28,7 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
-### 2026-12-13: rear IMX882 link over C-PHY (`tetris-0015`, module only)
+### 2026-12-13: first rear-camera frame, IMX882 over C-PHY (`tetris-0015`, module only)
 
 Seen on the phone:
 - Wiring from the stock DT and Nothing's `imx882mipiraw_Sensor.c`:
@@ -46,8 +46,17 @@ Seen on the phone:
   - Mux 0 SIZE reads 0x05a00a00. That is more than the image; probably other data types (embedded/PDAF),
     not checked.
   - CAMSV DONE.
-- The frame is at black level (61-69) even with exposure 0x06f0 and gain 0x3c00. Guess: the phone lay face up,
-  so the rear lens was against the table. Not yet seen with light on it.
+- Face up (lens on the table): black level, 61-69.
+- Turned over at the driver's exposure (0x06f0 of 0x0718 lines at 120 fps, about 8 ms): still near black in this
+  room.
+- Seen working:
+  - Sensor test pattern (0x0601 = 2) comes through with values 0-1023.
+  - With frame length 0x1c60, exposure 0x1c20 (about 30 fps) and gain 0x3800 (8x by the driver's
+    16384/(16384-code)), the frame shows the room (wall, picture frame): 2x2 means 69/97/97/76.
+  - Change frame length and exposure inside grouped hold: 0x0104 = 1 ... 0x0104 = 0.
+- After the init table, 0x0218 and 0x3015 read 0. The driver sets them to 1 and 0x40 when it leaves test-pattern
+  mode. Setting them made no visible difference.
+- QSC (quad-Bayer calibration from the EEPROM) and mirror/flip are not written. AE/AWB: none yet.
 
 ### 2026-12-13: first front-camera frame (`tetris-0015`, module only)
 

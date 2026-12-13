@@ -26,7 +26,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 3 | basic |
-| Camera | 5 | 0 | front: raw frames via test module (no V4L2 yet), rear not started |
+| Camera | 5 | 0 | front and rear: raw frames via test module (no V4L2, no AE/AWB yet) |
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
 | Fingerprint | 2 | 0 | missing (Titan 2 has a route) |
