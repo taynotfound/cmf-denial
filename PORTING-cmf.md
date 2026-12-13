@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0027` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0028` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,24 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: surfaceflinger oops fixed; Aurora Store (`tetris-0028`)
+
+The 114 s oops on 0027:
+- `fixup_exception` faulted inside `ex_handler_load_unaligned_zeropad`. It re-read the address that `sized_strscpy`
+  had faulted on (`0x100000`), all of it unmapped. So the real fault was a bad string pointer from
+  `SYNC_IOC_FILE_INFO`.
+- Of the fence types in this kernel, only `drm_sched_fence_get_timeline_name` follows a pointer that can dangle:
+  `fence->sched->name`. Panthor frees a scheduler with each group.
+- Seen after the oops: Android's framework restarted, and the first `droidloomctl install` failed ("Broken pipe").
+
+`kernel/0025-drm-sched-no-scheduler-name-for-a-signaled-fence.patch` names a signaled fence without touching its
+scheduler. Seen on 0028: no oops through Android boot, three app launches and an APK install (watched for about
+2 min of use so far).
+
+Aurora Store 4.8.4 (F-Droid `com.aurora.store_76.apk`, F-Droid's PGP signature checked) is installed with
+`droidloomctl install`. The anonymous login works, and it lists Play apps. Installing Discord needs Android's
+"Install unknown apps" for Aurora. That is left off until the user says to turn it on.
 
 ### 2026-12-13: Android apps run under Droidloom (`tetris-0027`)
 
