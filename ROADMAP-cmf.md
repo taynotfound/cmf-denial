@@ -30,7 +30,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
 | Fingerprint | 2 | 0 | missing (Titan 2 has a route) |
-| Android apps (Droidloom) | 4 | 2 | n/a |
+| Android apps (Droidloom) | 4 | 3 | n/a |
 | USB to a computer (network, serial) | 2 | 2 | works: ACM serial |
 | Official Denial image (perpetua + phonewave) | 2 | 0 | n/a |
 

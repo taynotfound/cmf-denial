@@ -43,8 +43,10 @@ scheduler. Seen on 0028: no oops through Android boot, three app launches and an
 2 min of use so far).
 
 Aurora Store 4.8.4 (F-Droid `com.aurora.store_76.apk`, F-Droid's PGP signature checked) is installed with
-`droidloomctl install`. The anonymous login works, and it lists Play apps. Installing Discord needs Android's
-"Install unknown apps" for Aurora. That is left off until the user says to turn it on.
+`droidloomctl install`. The anonymous login works, and it lists Play apps. The user turned on Android's "Install
+unknown apps" for Aurora. Discord (Play beta 358.14, 256 MB) then installed through Aurora, and
+`droidloomctl launch com.discord` opens its welcome screen. Logging in needs the user. Voice through Droidloom is
+untested. Still no oops on 0028 after the install.
 
 ### 2026-12-13: Android apps run under Droidloom (`tetris-0027`)
 
