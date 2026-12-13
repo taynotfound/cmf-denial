@@ -88,6 +88,8 @@ before it is scored. Ordered by what blocks most.
 12. **Look and feel.** A finished theme (wallpaper, accent, icons, lock screen) that looks native, not a demo;
     then a set of screenshots of real use.
 
+13. **CPU thermal (LVTS) for MT6878.** No CPU thermal zone; resets under long full load, CPUs capped meanwhile.
+
 ### Later
 
 - Cellular (no SIM at hand), sleep and battery life, stability runs, Track B kernel (perpetua), official image.

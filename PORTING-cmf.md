@@ -28,6 +28,32 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-13: microphone for calls and VoIP; resets under load
+
+Microphone (`tetris-0024`, rootfs only):
+- The main mic (`pro-input-1`, AUX0) hears the speaker. A 1 kHz tone at amplitude 0.1, with media volume at
+  31 %, read about 22 of 32767 at `PGA1 Volume` 2 (+12 dB). It read 87 at 4 (+24 dB, the maximum).
+  `cmf-audio-mixer` now sets 4.
+- `pro-input-2` delivered no frames.
+- `/etc/pipewire/pipewire.conf.d/60-tetris-voice.conf` loads WebRTC echo cancellation with the speaker's monitor as
+  reference, noise suppression and automatic gain. Its output, `voice.source` ("Microphone"), is the default source.
+- Seen: during the tone the raw mic read 87, and `voice.source` read 0.1–4.5.
+- Not separated: a steady tone is also removed by noise suppression.
+- Not tested: speech, the gain on a voice, the earpiece, and a call (the `Voice Call` PCM needs the modem).
+
+Resets: the phone reset twice under long full load:
+- a cargo build with 6 jobs, at about 520 s;
+- pacman's integrity check after a 1 GB download. The partly written packages were left corrupt in the cache.
+
+The persistent journal had not been flushed, and the ramoops console shows nothing.
+
+Seen: the only thermal zone is `gpu-thermal`. Our kernel has no LVTS entry for MT6878, so the CPUs have no
+thermal zone and nothing throttles them. `mtk-cpufreq-hw` runs the little cores up to 2.0 GHz and the big cores up
+to 2.5 GHz.
+
+Guess, not proven: the SoC overheats and its hardware protection resets it. Until LVTS is ported,
+`cmf-cpu-cap.service` caps the little cores at 1.8 GHz and the big cores at 2.0 GHz.
+
 ### 2026-12-13: ringtone, call vibration, touch sounds, credits (`tetris-0023`)
 
 Denial's Settings greys out Ringtone, Vibrate for calls and Touch sounds ("fixed"). Nothing in Denial reads them.
