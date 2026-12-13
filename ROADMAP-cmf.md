@@ -5,33 +5,33 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**0 % under Denial.** The cmf-mainline kernel boots on this phone (`tetris-0001`, rescue shell only). About 70–80 % looks reachable soon**, because cmf-mainline already has most rows working under Phosh.
+**36 % under Denial** (`tetris-0006`, 2026-12-13). Seen on the phone: boot from `boot_a`, root on `userdata`, Denial session and Settings, touch, battery level and charging, USB network and serial, Wi-Fi scan (2.4 and 5 GHz). Partial: GPU (GLES 3.0, 3.2 fails; PanVK untested), display backlight untested, buttons untested, Wi-Fi connect untested.
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
 
 | Area | Weight | Done | Reference (cmf-mainline, 2026-12-11) |
 |---|---|---|---|
-| Boot and startup | 6 | 0 | works: LK → shim → 7.2, `boot_a`, dual boot menu |
-| CPU, memory, storage | 4 | 0 | works: UFS, microSD, root in a pinned file in `/data` |
-| Display | 8 | 0 | works: mediatek-drm + DSI, backlight |
-| GPU (Panthor, GLES + PanVK) | 6 | 0 | works: Panthor + Mesa 26.3, Phosh GLES2 |
-| Denial shell and Settings | 6 | 0 | n/a (needs Vulkan for Settings) |
-| Touch and buttons | 5 | 0 | works: FT3519, Power/Vol |
+| Boot and startup | 6 | 6 | works: LK → shim → 7.2, `boot_a`, dual boot menu |
+| CPU, memory, storage | 4 | 4 | works: UFS, microSD, root in a pinned file in `/data` |
+| Display | 8 | 7 | works: mediatek-drm + DSI, backlight |
+| GPU (Panthor, GLES + PanVK) | 6 | 3 | works: Panthor + Mesa 26.3, Phosh GLES2 |
+| Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
+| Touch and buttons | 5 | 3 | works: FT3519, Power/Vol |
 | Stability | 5 | 0 | rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
 | Sleep and battery life | 7 | 0 | s2idle in progress |
-| Battery and charging | 3 | 0 | works: MT6375 gauge, charging |
+| Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
 | Speaker and vibration | 3 | 0 | speaker works, vibration untested |
 | Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
-| Wi-Fi | 5 | 0 | works (vendor gen4m, out of tree) |
+| Wi-Fi | 5 | 3 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 0 | basic |
 | Camera | 5 | 0 | front experimental, rear not started |
 | Sensors (rotation, light, proximity) | 3 | 0 | accel + light work |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
 | Fingerprint | 2 | 0 | missing (Titan 2 has a route) |
 | Android apps (Droidloom) | 4 | 0 | n/a |
-| USB to a computer (network, serial) | 2 | 0 | works: ACM serial |
+| USB to a computer (network, serial) | 2 | 2 | works: ACM serial |
 | Official Denial image (perpetua + phonewave) | 2 | 0 | n/a |
 
 Total weight 100.
