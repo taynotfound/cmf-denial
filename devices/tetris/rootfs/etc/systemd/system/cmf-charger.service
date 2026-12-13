@@ -1,0 +1,10 @@
+[Unit]
+Description=CMF Phone 1 charger limits (4.48 V, 1.5 A)
+After=systemd-udevd.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/cmf-charger
+
+[Install]
+WantedBy=multi-user.target

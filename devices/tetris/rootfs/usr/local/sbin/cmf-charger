@@ -1,0 +1,22 @@
+#!/bin/sh
+# The MT6375 charger keeps LK's settings: 4.35 V (88 % of this battery) and
+# 500 mA, which the screen alone uses up. Stock (Android's device tree):
+# battery-cv 4.49 V, 2.05 A charge, 1.5 A input on a wall charger.
+# Set 4.48 V, 1.5 A charge, 1.5 A input. The input-voltage loop (MIVR, 4.8 V)
+# still lowers the input current on a port that cannot give it.
+# Registers on I2C bus 5, PMU at 0x34 (0x1xx in Nothing's mt6375-charger.c),
+# upper bits kept: 0x22 AICR bits 6..0 = (mA - 100) / 25 + 2,
+# 0x25 CV bits 6..0 = (mV - 3900) / 10, 0x26 ICHG bits 5..0 = (mA - 300) / 50 + 6.
+# Needs i2c-tools.
+# Not done here: stock's lower voltage and current when the battery is cold or
+# hot (JEITA); this kernel reads no battery temperature yet.
+set -e
+modprobe i2c-dev 2>/dev/null || true
+for i in $(seq 1 30); do [ -e /dev/i2c-5 ] && break; sleep 1; done
+set_bits() {  # set_bits REG MASK VALUE
+    v=$(i2cget -f -y 5 0x34 "$1")
+    i2cset -f -y 5 0x34 "$1" $(( (v & ~$2 & 0xff) | $3 ))
+}
+set_bits 0x25 0x7f $(( (4480 - 3900) / 10 ))
+set_bits 0x26 0x3f $(( (1500 - 300) / 50 + 6 ))
+set_bits 0x22 0x7f $(( (1500 - 100) / 25 + 2 ))
