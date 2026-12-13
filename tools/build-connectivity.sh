@@ -81,6 +81,12 @@ build "$V/wlan/core/gen4m" MODULE_NAME=wlan_drv_gen4m_6878 SEGMENT=SP \
     "KBUILD_EXTRA_SYMBOLS=$ADP/Module.symvers $V/conninfra/Module.symvers $V/connfem/Module.symvers $V/wlan/adaptor/Module.symvers"
 build "$V/bt/mt66xx/6878" \
     "KBUILD_EXTRA_SYMBOLS=$ADP/Module.symvers $V/conninfra/Module.symvers $V/connfem/Module.symvers"
+# GNSS data link: its Kbuild expects an in-tree build, so the folders it
+# derives from $(srctree) are passed in; gps-sip.h adds the SiP call ID.
+G=$V/gps/data_link/plat/v051
+build "$G" CONFIG_MTK_GPS_SUPPORT=y GPS_SRC_FOLDER="$V/gps/data_link" CONNINFRA_SRC_FOLDER="$V/conninfra" \
+    "KCFLAGS=-Wno-error=missing-prototypes -I$G -I$G/inc -I$G/hw/inc -include $TOP/devices/tetris/gps/gps-sip.h" \
+    "KBUILD_EXTRA_SYMBOLS=$ADP/Module.symvers $V/conninfra/Module.symvers"
 
 # Outside <release>/ so depmod and udev never load them early: the vendor
 # probe is one-shot and must wait for its suppliers.
@@ -88,7 +94,7 @@ M=$MODROOT/lib/modules/cmf-wifi/$REL
 rm -rf "$MODROOT/lib/modules/cmf-wifi" && mkdir -p "$M"
 for ko in "$ADP/connadp.ko" "$V/connfem/connfem.ko" "$V/conninfra/conninfra.ko" \
           "$V/wlan/adaptor/wmt_chrdev_wifi_connac2.ko" "$V/wlan/core/gen4m/wlan_drv_gen4m_6878.ko" \
-          "$V/bt/mt66xx/6878/bt_drv_6878.ko"; do
+          "$V/bt/mt66xx/6878/bt_drv_6878.ko" "$G/gps_drv_dl_v051.ko"; do
     out=$M/${ko##*/}
     llvm-objcopy --strip-debug --remove-section=.BTF --remove-section=.BTF.base "$ko" "$out"
     "$K/out/scripts/sign-file" sha512 "$K/out/certs/signing_key.pem" "$K/out/certs/signing_key.x509" "$out"

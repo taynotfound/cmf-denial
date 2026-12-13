@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0030` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0033` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,56 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: GNSS engine runs, no fix yet (`tetris-0031` to `tetris-0033`)
+
+Kernel:
+- `gps_drv_dl_v051.ko` is MediaTek's GPS data-link driver from the NothingOSS connectivity tree
+  (`gps/data_link/plat/v051`). `tools/build-connectivity.sh` builds it after Bluetooth with
+  `devices/tetris/connectivity/0002-gps-build-on-7.x.patch`, which covers `class_create`, `strncpy`, `del_timer` and
+  the void `remove`. The SiP call number (0x537) comes from `devices/tetris/gps/gps-sip.h`. `cmf-wifi-calibrate` loads
+  it after Wi-Fi.
+- DT (`devices/tetris/cmf-mainline/0007-dts-gps.patch`): `gps@18c00000` from the stock DT. 0031 had it in `/soc`;
+  0032 had it at the root, where Titan 2 has it. LK filled `emi-addr` in neither. LK's strings name
+  `/soc/gps@18c00000` and `conninfra_smc_set_gps_emi_addr`; why it skips ours is not known.
+- 0033 hardcodes `emi-addr` 0x86a00000, size 1 MiB. LK's mblock `consys_emi_reserved` is 0x85e00000 + 0xd00000 and
+  connsys uses the first 0xc00000. Guess: the rest is GPS. Seen on 0033: dmesg "emi_addr 86a00000", the DMA buffers
+  map, `/dev/gpsdl0`, `/dev/gpsdl1` and `/dev/gps_emi` appear.
+- Reading LK's log_store in DRAM through `/dev/mem` reset the phone, like the efuse read before. No more `/dev/mem`.
+
+User space, Titan 2's way (`tools/build-gnss.sh`, builds on the phone):
+- `cmf-vendor.service` (`cmf-vendor-up`) builds a bionic chroot in `/var/lib/cmf-vendor` once, from the phone's own
+  `system_a` and `vendor_a`, read-only loop mounts of `super`. It binds `/dev`, `/proc` and `/sys` at every boot.
+  `cmf-vendor-propd` and `cmf-vendor-logd` are Titan 2's property service and log writer.
+- `cmf-mnld.service`: stock `mnld` in the chroot behind `t2-initsock`, after `/dev/gpsdl0` appears. It fetches EPO
+  (MediaTek's orbit predictions) first. `t2-epo-fetch` needed `grep -a`: GNU grep takes the server's `.MD5` file for
+  binary.
+- `cmf-gnss.service`: `t2-gnssd -r /var/lib/cmf-vendor -S` loads the stock `gps.default.so` through bionic_translation
+  and serves NMEA on `/run/t2-gnss/nmea.sock`. bionic_translation has to be built with GCC: with clang/lld its
+  `__start_` section symbols stay undefined.
+- `devices/tetris/gps/00-base.props` replaces Titan 2's board properties (the first file wins in the merge).
+- GeoClue reads the socket (`/etc/geoclue/conf.d/99-cmf-gnss.conf`, after phonewave's `90-dmail.conf`, whose socket
+  is a Pixel modem's).
+
+Seen after a reboot: all five services start. `mnld` reports chip 0x6878, A-die 0x6637 (MT6637, L1 and L5), engine on,
+session begun. Sentences arrive once a second with correct UTC; AGC values are nonzero (2707 to 6989). In 10 min, with
+the phone indoors and before EPO was installed: no satellites (no `GSV`, empty `GSA`, fix quality 0). GeoClue's
+`where-am-i` gets a client, opens the socket, and returns GeoIP only (25 km). **Not yet known:** whether a fix comes
+under open sky. Antenna LNAs: GPIO143/144 have `GPS_L1/L5_ELNA_EN` functions; both are still in mode 7 and unclaimed,
+since our DT has no GPS pinctrl. Guess: the connsys firmware drives them. Check this first if open sky gives nothing.
+Harmless `mnld` errors: no `/dev/gps_pwr`, `/dev/gps2scp` (modules not built) or `mtk_mnl2agps` (no AGPS daemon).
+
+denial-portal crash (Denial bug, not ours):
+- Seen: `denial-portal` died with SIGILL each time GeoClue's bus name changed owner. That happens on a restart, or
+  when GeoClue exits after 60 s idle and comes back on demand. The portal also serves Settings' colour scheme and accent.
+- Cause: the agent thread runs `ldp x8, x8, [x29, #-0x70]` (vaddr 0x119384 in the shipped binary). Two loads into
+  one register is CONSTRAINED UNPREDICTABLE in ARMv8, and these cores raise undefined instruction. A compiler
+  problem in Denial's build; not reported upstream.
+- Workaround here: `geoclue.service.d/cmf-stay.conf` starts GeoClue at boot with `--timeout=0`.
+  `denial-portal.service.d/cmf-restart.conf` restarts the portal on failure. Seen after a reboot: GeoClue up, the
+  portal registered as its agent, `where-am-i` ran and the portal stayed up.
+
+Charger: `cmf-charger.timer` re-fires every minute (seen: last run 6 s before, next in 53 s); battery at 98 %.
 
 ### 2026-12-13: CPU thermal (`tetris-0029`, `tetris-0030`); charger limits
 

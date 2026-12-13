@@ -83,7 +83,8 @@ before it is scored. Ordered by what blocks most.
 9. **Fingerprint.** Stock DT has an FPC sensor (`fpc*` pins, `fingerprint_irq`). phonewave's `fpc` route serves an
    FPC1542 in a Beanpod TEE on a MediaTek phone; check this phone's TEE and trusted app against it.
 10. **GNSS.** MT6878 GPS is in connsys (`conn_gps_base` in the stock DT); needs the connectivity GPS driver and a
-    location daemon. Depends on item 1.
+    location daemon. Depends on item 1. Status (`tetris-0033`): driver, `mnld`, NMEA and GeoClue run from boot; no
+    satellites seen yet (indoors only). Score stays 0 until a fix is seen.
 11. ~~**Credits.**~~ Done in `tetris-0023` ("This phone" in About Denial). Was: About page in Settings: name the person who tested and drove this port.
 12. **Look and feel.** A finished theme (wallpaper, accent, icons, lock screen) that looks native, not a demo;
     then a set of screenshots of real use.

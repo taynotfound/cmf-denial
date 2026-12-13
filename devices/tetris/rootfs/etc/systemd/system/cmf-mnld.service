@@ -1,0 +1,17 @@
+[Unit]
+Description=MediaTek GNSS daemon (mnld, from this phone's vendor partition)
+Requires=cmf-vendor-propd.service cmf-vendor-logd.service
+After=cmf-vendor-propd.service cmf-vendor-logd.service cmf-wifi-calibrate.service
+
+[Service]
+Environment=LD_LIBRARY_PATH=/vendor/lib64:/system/lib64:/vendor/lib64/hw ANDROID_DATA=/data ANDROID_ROOT=/system
+# /dev/gpsdl0 comes from gps_drv_dl_v051, loaded after Wi-Fi by cmf-wifi-calibrate.
+ExecStartPre=/bin/sh -c 'i=0; until [ -c /dev/gpsdl0 ]; do i=$((i+1)); [ $i -le 120 ] || exit 1; sleep 0.5; done'
+# Assistance data (EPO) for a faster first fix; t2-gnssd refreshes it when stale.
+ExecStartPre=-/usr/bin/t2-epo-fetch -q --install /var/lib/cmf-vendor
+ExecStart=/usr/bin/t2-initsock mnld -- /usr/bin/chroot /var/lib/cmf-vendor /vendor/bin/mnld
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

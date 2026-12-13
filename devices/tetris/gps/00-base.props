@@ -1,0 +1,11 @@
+# CMF Phone 1 (tetris): build and board properties for the vendor chroot.
+# system_a holds Android 14, whose bionic runs mnld.
+ro.build.version.sdk=34
+ro.build.version.release=14
+ro.board.platform=mt6878
+ro.product.brand=Nothing
+ro.product.model=CMF Phone 1
+ro.product.name=Tetris
+ro.arch=arm64
+ro.hardware=mt6878
+ro.debuggable=0

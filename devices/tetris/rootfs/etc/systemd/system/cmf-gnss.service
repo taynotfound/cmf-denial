@@ -1,0 +1,13 @@
+[Unit]
+Description=GNSS: MediaTek GPS HAL to an NMEA socket for GeoClue
+Requires=cmf-mnld.service
+After=cmf-mnld.service
+
+[Service]
+# Receiver on while a client reads /run/t2-gnss/nmea.sock, off 10 s after.
+ExecStart=/usr/bin/t2-gnssd -r /var/lib/cmf-vendor -S
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts
++++ b/kernel/dts/mt6878-cmf-phone-1.dts
+@@ -1921,6 +1921,25 @@
+ 		};
+ 	};
+ 
++	/*
++	 * tetris: GNSS in connsys, as stock's gps node. This LK does not fill
++	 * emi-addr here (seen with the node in /soc and at /), so it is set to the
++	 * 1 MiB LK reserves after the connsys EMI: mblock-41 is 0xd00000 at
++	 * 0x85e00000, connsys emi-size 0xc00000.
++	 */
++	gps@18c00000 {
++		compatible = "mediatek,mt6878-gps";
++		reg = <0x00 0x18c00000 0x00 0x100000 0x00 0x18000000 0x00 0x100000 0x00 0x1c000000 0x00 0x04 0x00 0x1c013058 0x00 0x04 0x00 0x1c013060 0x00 0x04 0x00 0x1c0130f8 0x00 0x28>;
++		reg-names = "conn_gps_base", "conn_infra_base", "status_dummy_cr", "tia2_gps_on", "tia2_gps_rc_sel", "tia2_gps_debug";
++		interrupts = <0x00 0x17b 0x04 0x00 0x00 0x17c 0x04 0x00 0x00 0x17d 0x04 0x00 0x00 0x17e 0x04 0x00 0x00 0x17f 0x04 0x00 0x00 0x185 0x04 0x00 0x00 0x81 0x04 0x00>;
++		emi-connac-ver = <0x02>;
++		emi-addr = /bits/ 64 <0x86a00000>;
++		emi-size = <0x100000>;
++		emi-alignment = <0x100000>;
++		emi-max-addr = <0xc0000000>;
++		b13b14-status-addr = <0x1c000008>;
++	};
++
+ 	consys@18000000 {
+ 		compatible = "mediatek,mt6878-6631-consys";
+ 		#thermal-sensor-cells = <0x00>;

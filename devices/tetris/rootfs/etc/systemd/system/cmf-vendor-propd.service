@@ -1,0 +1,8 @@
+[Unit]
+Description=Android property service for the vendor chroot
+Requires=cmf-vendor.service
+After=cmf-vendor.service
+
+[Service]
+ExecStart=/usr/bin/t2-propd -D -f /var/lib/cmf-vendor/t2-props
+Restart=on-failure

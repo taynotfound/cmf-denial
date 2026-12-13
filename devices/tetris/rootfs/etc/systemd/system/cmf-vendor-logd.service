@@ -1,0 +1,8 @@
+[Unit]
+Description=Android log collector for the vendor chroot
+Requires=cmf-vendor.service
+After=cmf-vendor.service
+
+[Service]
+ExecStart=/usr/bin/t2-logd -s /dev/socket/logdw -o /var/log/cmf-vendor/logcat.log
+Restart=on-failure

@@ -1,0 +1,72 @@
+GPS data link (gps_drv_dl_v051) on Linux 7.x: class_create without owner, void
+platform remove, no strncpy, timer_delete.
+--- a/gps/data_link/linux/gps_dl_emi.c
++++ b/gps/data_link/linux/gps_dl_emi.c
+@@ -218,7 +218,7 @@
+ 		goto err_out;
+ 	}
+ 
+-	gps_icap_dev_ptr->cls = class_create(THIS_MODULE, "gpsemi");
++	gps_icap_dev_ptr->cls = class_create("gpsemi");
+ 	if (IS_ERR(gps_icap_dev_ptr->cls)) {
+ 		GDL_LOGE("unable to create class, err = %d\n", (int)PTR_ERR(gps_icap_dev_ptr->cls));
+ 		goto err_out;
+--- a/gps/data_link/linux/gps_dl_linux_plat_drv.c
++++ b/gps/data_link/linux/gps_dl_linux_plat_drv.c
+@@ -580,14 +580,13 @@
+ 	return 0;
+ }
+ 
+-static int gps_dl_remove(struct platform_device *pdev)
++static void gps_dl_remove(struct platform_device *pdev)
+ {
+ 	struct gps_each_device *p_each_dev = gps_dl_device_get(GPS_DATA_LINK_ID0);
+ 
+ 	GDL_LOGW_INI("do gps_dl_remove");
+ 	platform_set_drvdata(pdev, NULL);
+ 	p_each_dev->private_data = NULL;
+-	return 0;
+ }
+ 
+ static int gps_dl_drv_suspend(struct device *dev)
+--- a/gps/data_link/linux/gps_dl_osal.c
++++ b/gps/data_link/linux/gps_dl_osal.c
+@@ -11,7 +11,8 @@
+ 
+ char *gps_dl_osal_strncpy(char *dst, const char *src, unsigned int len)
+ {
+-	return strncpy(dst, src, len);
++	strscpy_pad(dst, src, len);
++	return dst;
+ }
+ 
+ char *gps_dl_osal_strsep(char **str, const char *c)
+@@ -345,7 +346,7 @@
+ {
+ 	struct timer_list *timer = &pTimer->timer;
+ 
+-	del_timer(timer);
++	timer_delete(timer);
+ 	return 0;
+ }
+ 
+@@ -353,7 +354,7 @@
+ {
+ 	struct timer_list *timer = &pTimer->timer;
+ 
+-	del_timer_sync(timer);
++	timer_delete_sync(timer);
+ 	return 0;
+ }
+ 
+--- a/gps/data_link/linux/gps_each_device.c
++++ b/gps/data_link/linux/gps_each_device.c
+@@ -567,7 +567,7 @@
+ 		return result;
+ 	}
+ 
+-	dev->cls = class_create(THIS_MODULE, dev->cfg.dev_name);
++	dev->cls = class_create(dev->cfg.dev_name);
+ 	if (IS_ERR(dev->cls)) {
+ 		GDL_LOGE("class_create fail on %s", dev->cfg.dev_name);
+ 		return -1;
