@@ -65,6 +65,14 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   (`/dev/stpbt` to `hci_vhci`) and then starts BlueZ. `hci0` powered at boot, scan finds 17 devices; the user saw
   Bluetooth work. Address is `00:00:46:67:61:01`, a placeholder from the vendor driver (phonewave's `radio-addr`
   could derive a real one). Pairing and audio not tested.
+- `tetris-0008` (sha256 `1c87e38b…`): `CONFIG_SECURITY_LANDLOCK=y`. pacman 7 refused to sync without it
+  ("Landlock is not supported by the kernel"); now `pacman -Syu firefox` works (Firefox 162 installed). The image
+  has no browser; `mobile-config-firefox` is not in the repos.
+- Sound: the card (`CMF_Phone_1`) probes, but there is no UCM, so PipeWire offers only Pro Audio and it was off, and the
+  mixer paths were unset. `devices/tetris/rootfs/` (installed with `tools/install-rootfs.sh`, phonewave's layout) adds a
+  WirePlumber rule for `pro-audio` and cmf-mainline's `cmf-audio-mixer` at boot. After a reboot the profile is
+  active and the speaker sink is default; playback opens without error. Not yet heard by the user.
+- Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
 
 ### 2026-12-13: first boot (`tetris-0001`)
 

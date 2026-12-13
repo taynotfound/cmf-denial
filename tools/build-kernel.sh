@@ -61,6 +61,9 @@ EOF
 
 # erofs built in: it mounts the module tail, so it cannot be a module itself.
 sed -i -e 's/^CONFIG_EROFS_FS=m$/CONFIG_EROFS_FS=y/' "$SRC/kernel/config-7.2.0-cmf"
+# Landlock: pacman 7 sandboxes its downloads with it and refuses to sync without.
+sed -i -e 's/^# CONFIG_SECURITY_LANDLOCK is not set$/CONFIG_SECURITY_LANDLOCK=y/' "$SRC/kernel/config-7.2.0-cmf"
+grep -q '^CONFIG_SECURITY_LANDLOCK=y$' "$SRC/kernel/config-7.2.0-cmf"
 # Build the modules with the Image.
 sed -i -e 's/-j"$(nproc)" Image$/-j"$(nproc)" Image modules/' "$SRC/scripts/build-kernel.sh"
 grep -q 'Image modules$' "$SRC/scripts/build-kernel.sh"
