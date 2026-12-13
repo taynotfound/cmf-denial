@@ -136,7 +136,25 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   now takes cam, seninf, camsv, cam2mm0, camsv-con and smi-apb. Seen: domains off at boot; test module bound =
   both domains on, CG0 0x0ffef3ef (bits 4, 10, 11, 16 open), CG1 0x1f (bit 5 open), vcore 0x2c = 0x2, rate 624 MHz;
   unbind = domains off, PWR_CON back to boot values. Display unaffected.
-- Camera next: SMI common/larb, then SENINF + CSI PHY, CAMSV, IOMMU, sensor driver. (A first 0010 build
+- Camera plan (survey, 2026-12-13; facts from the stock DT `vault/phone/lk.dtb` and downstream sources):
+  - Target: braun (Denial's camera service) already has a MediaTek route (`Pipeline::MtkSeninf`): a media graph whose
+    driver is `mtk-seninf`, sensor -> seninf subdev -> camsv subdev -> video node, 16-bit Bayer, standard sensor
+    controls (exposure, analogue gain, hblank, pixel rate, orientation, rotation). It was written for linux-perpetua's
+    `drivers/media/platform/mediatek/isp6s` (MT6877, OnePlus ivan, working since 2026-12-06). MT6878 is isp7sp, a
+    different register layout, so only the shape carries over.
+  - Front GC16B3C (i2c4 0x10) is on `seninf-csi-port-0`, 4-lane D-PHY, RAW10 RGGB, MCLK 24 MHz. Mode 2304x1296
+    (`gc16b3_2304x1296_30fps_addr_data`): pclk 612 MHz, line 5508, frame 3664, pixel rate 280.32 Mpix/s (701 Mbit/s
+    per lane). Exposure 0x0202/3, frame length 0x0340/1, gain 0x0204/5 (0x400 = 1x, max 16x), stream 0x0100
+    (0x01 on, 0x80 off). Pedestal 64.
+  - SENINF (`mtk-csi-phy-3-1`, iomem mt6878): if base 0x1a00e000 (0x18000), ana 0x11c80000 (0x30000); IRQ SPI 152.
+    Port 0 4-lane = SENINF_1. Domains csi-rx + cam-main. Downstream `mtk_csi_phy_3_1/mtk_cam-seninf-hw_phy_3_1.c`
+    compiles unchanged against this kernel as a module (8 small missing symbols); its headers are plain #defines.
+  - CAMSV1 (camsv-id 0, cammux 0): base 0x1a100000, DMA 0x1a110000, SCQ 0x1a120000, inner +0x8000; IRQs SPI
+    651-653, 669; larb14 port 1 (imgo); clocks cam, larb14, camsv_top, cam2mm0/1 gals, camsv_a. Image DMA per tag:
+    WDMA_BASE_ADDR_IMG1 0x200 (+0x40 per tag), MSB 0x204, BASIC 0x210.
+  - No IOMMU node in our DT: the display already DMAs untranslated, so camera larb ports should too (to verify).
+  - Kernel has no media support yet; boot_a is 64 MiB with ~1.6 MiB free. The module tail erofs is uncompressed
+    (32.9 MiB); the kernel has LZ4/zstd erofs, so compressing it frees the room. (A first 0010 build
   copied into two folders, came out 1.3 MiB too big for `boot_a` and was discarded unflashed.)
 - `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
