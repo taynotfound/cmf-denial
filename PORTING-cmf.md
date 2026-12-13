@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0026` (our cmf-mainline build) is on `boot_a`; `tetris-0027` is built, not flashed, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0027` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,25 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: Android apps run under Droidloom (`tetris-0027`)
+
+The user force-restarted the phone (power key) out of the stalled shutdown, and `tetris-0027` went on. Right after the
+flash, one boot lasted 6 s and reset by itself. The next boot came up normally; cause unknown.
+
+Seen on 0027:
+- No Wi-Fi oops after `droidloomctl start`. `dlh1000` (10.177.0.1/30) is up next to `wlan0`. SSH stays up.
+- `droidloomctl launch com.android.settings` opens Android Settings full screen, rendered on the Mali GPU.
+  Taps work: Network & internet opened and shows "Internet: Droidloom".
+- Play Store opens and shows "Updating Google apps…" with a moving progress bar, so Android reaches the network.
+  Signing in needs the user.
+- Exported apps: Files, Settings, Play Store. Autostart (`droidloom.service`) is enabled again.
+
+New oops at 114 s, in `surfaceflinger` (Android's):
+- The trace: `ioctl`, then `sized_strscpy`, then `fixup_exception` itself faults at `0x100000`.
+- The only `strscpy` on an ioctl path that fits is `sync_file`'s fence info, which copies the fence's driver and
+  timeline names. That is a guess.
+- Afterwards there were no RCU stalls and no hung tasks, and Android kept drawing. Not fixed yet.
 
 ### 2026-12-13: Droidloom boots Android; the Wi-Fi driver oopses (`tetris-0026`, `tetris-0027`)
 
