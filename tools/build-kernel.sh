@@ -107,6 +107,31 @@ make -C "$WORK/linux" O="$WORK/out" ARCH=arm64 LLVM=1 LOCALVERSION=+ \
     INSTALL_MOD_PATH="$MODROOT" INSTALL_MOD_STRIP=1 modules_install
 rm -f "$MODROOT"/lib/modules/*/build
 "$TOP/tools/build-connectivity.sh" "$MODROOT"
+
+# Camera: cmf_cam_drv.ko (V4L2) and the sensor register tables, cut from
+# Nothing's sensor drivers (GPL), loaded by the driver as cmf-cam/*.bin.
+CAM=$TOP/out/camera
+NM=$TOP/out/nothing-modules/mtkcam
+rm -rf "$CAM" && mkdir -p "$CAM"
+cp "$TOP"/devices/tetris/camera/{cmf_cam.c,seninf_stubs.c} "$CAM/"
+ln -s "$NM/camsys/isp7sp/cam/mtk_csi_phy_3_1/mtk_cam-seninf-hw_phy_3_1.c" "$CAM/seninf_hw.c"
+sed -e 's#\.\./\.\./\.\./out/#../#' -e 's/^obj-m := .*/obj-m := cmf_cam_drv.o/' \
+    "$TOP/devices/tetris/camera/Kbuild" > "$CAM/Kbuild"
+make -j"$(nproc)" -C "$WORK/linux" O="$WORK/out" ARCH=arm64 LLVM=1 LOCALVERSION=+ M="$CAM" modules
+KREL=$(cat "$WORK/out/include/config/kernel.release")
+install -D -m644 "$CAM/cmf_cam_drv.ko" "$MODROOT/lib/modules/$KREL/extra/cmf_cam_drv.ko"
+llvm-objcopy --strip-debug "$MODROOT/lib/modules/$KREL/extra/cmf_cam_drv.ko"
+"$WORK/out/scripts/sign-file" sha512 "$WORK/out/certs/signing_key.pem" "$WORK/out/certs/signing_key.x509" \
+    "$MODROOT/lib/modules/$KREL/extra/cmf_cam_drv.ko"
+depmod -b "$MODROOT" "$KREL"
+T=$MODROOT/lib/modules/$KREL/firmware/cmf-cam
+S=$NM/imgsensor/src-v4l2/common
+mkdir -p "$T"
+tables() { python3 "$TOP/devices/tetris/camera/sensor.py" tables "$@"; }
+tables "$S/imx882_mipi_raw/imx882mipiraw_Sensor.c" "$T/imx882_init.bin" imx882_init_setting
+tables "$S/imx882_mipi_raw/imx882mipiraw_Sensor.c" "$T/imx882_slim.bin" imx882_slim_video_setting
+tables "$S/gc16b3c_mipi_raw/gc16b3_Sensor_setting.h" "$T/gc16b3_init.bin" gc16b3_init_setting
+tables "$S/gc16b3c_mipi_raw/gc16b3_Sensor_setting.h" "$T/gc16b3_2304.bin" gc16b3_2304x1296_30fps_addr_data
 # The device tail also goes next to the modules, as in phonewave's layout:
 # services read it there (steinerd/top, the accelerometer's top axis).
 REL=$(dirname "$MODROOT"/lib/modules/*/modules.dep)

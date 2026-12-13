@@ -28,6 +28,34 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-13: Wi-Fi and Bluetooth back, camera in the build, VNC (`tetris-0017`, `tetris-0018`)
+
+Flashing is now done from Linux on the phone: `tools/flash-boot.sh NNNN` copies the image over SSH, writes `boot_a`
+with `dd`, reads it back, then reboots through `/proc/sysrq-trigger`. Reason: a reboot to the bootloader through
+systemd hung twice in shutdown (session scope stop timeout, then "watchdog0: watchdog did not stop!"), and the user
+had to force the phone into fastboot by hand. fastboot is the fallback for when Linux does not boot.
+
+`tetris-0017` (sha256 not recorded):
+- Seen: Wi-Fi connects again; `conninfra` no longer oopses. Cause of the 0016 oops: vendor modules built before
+  the 0016 config change (CMA, media) were linked against the new kernel. `tools/build-connectivity.sh` now hashes
+  `autoconf.h` and rebuilds each vendor tree when it changes.
+- Seen: the camera module loads at boot ("camera ready: imx882, gc16b3c"). `tools/build-kernel.sh` builds
+  `cmf_cam_drv.ko` and generates the sensor tables from the vendor sources; braun's sensor profiles moved into the
+  rootfs overlay (`/usr/share/braun/sensors/`).
+- Seen: Bluetooth broken. `BT_open` oopsed every 20 s when `cmf-bluetooth` opened `/dev/stpbt`. Cause: `make
+  clean` does not follow the `6878/btif` symlink, so the btif objects were from before the config change, and
+  they read `hci_dev->open` at 0x1510 while the rebuilt `btmtk_main.o` stored it at 0x1518 (KCFI then trapped on
+  the NULL). The clean step now deletes objects itself, through symlinks.
+
+`tetris-0018` (sha256 `a7b7409f…`), same sources, clean vendor build:
+- Seen: no oops, Wi-Fi connected, `hci0` up through `cmf-bluetooth`, a scan finds 15 devices, camera ready.
+
+VNC: `cmf-vnc` (`/usr/local/bin`, started by `cmf-vnc.service`) serves the screen on 10.77.71.2:5900, no password,
+USB network only. Frames from `grim` at half size, the pointer as a uinput touchscreen, keys as a uinput keyboard.
+Seen: frames match the screen, taps open apps.
+
+Not done: braun's patched binary is still installed by hand; camera tuning; Vulkan import crash.
+
 ### 2026-12-13: V4L2 camera driver, photos through braun (`tetris-0016` + `cmf_cam_drv.ko`)
 
 `tetris-0016` adds CMA (96 MiB), the media/V4L2 core as modules, and the CAMSV IRQ and sensor GPIOs to the

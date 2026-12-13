@@ -52,17 +52,23 @@ before it is scored. Ordered by what blocks most.
 
 ### Fix first (broken or regressed)
 
-1. **Wi-Fi regressed on `tetris-0016`.** `conninfra` oopses in probe on every boot (`string+0xb8`, right after
+1. ~~**Wi-Fi regressed on `tetris-0016`.**~~ Done in `tetris-0017` (stale vendor objects; the connectivity build now
+   cleans when the kernel config changes). Bluetooth broke the same way and is fixed in `tetris-0018`.
+   Was: `conninfra` oopses in probe on every boot (`string+0xb8`, right after
    "failed to parse 'coex_wmt_epa_elna'"). Worked on `tetris-0009`. Find what 0016 changed (CMA, media config,
    rebuilt modules) and fix; Discord, updates and screenshots-by-network all need it.
 2. **Camera GPU path.** braun segfaults importing CAMSV buffers into Vulkan; `BRAUN_CPU=1` is the workaround.
-3. **Camera in the build.** `cmf_cam_drv.ko`, sensor tables and braun profiles are copied by hand. Build them with
+3. ~~**Camera in the build.**~~ Done in `tetris-0017`: the module and tables come from `tools/build-kernel.sh`,
+   the profiles from the rootfs overlay. braun's patched binary is still installed by hand. Was: `cmf_cam_drv.ko`, sensor tables and braun profiles are copied by hand. Build them with
    the kernel, load the module at boot, extract the tables from the phone's vendor files at build time.
 4. **GLES 3.2** fails (3.0 works); PanVK untested. Needed for some apps and for braun's GPU path.
+4b. **Camera tuning.** Calibration files (`braun/<id>.toml` in the boot tail) for both sensors: illuminant
+   locus, colour matrices, lens shading, rotation. Rear photos come out magenta. Source: the sensor OTP or the
+   stock tuning.
 
 ### Add (missing features the user named)
 
-5. **Screen access for the agent.** `grim` is on the phone (deniald speaks wlr-screencopy). Add a small VNC
+5. ~~**Screen access for the agent.**~~ Done: `cmf-vnc` on 10.77.71.2:5900, taps work. Was: `grim` is on the phone (deniald speaks wlr-screencopy). Add a small VNC
    server (RFB over the USB network, frames from screencopy, touch through uinput) so the screen can be seen and
    driven without the user; also used for screenshots.
 6. **Audio for calls and VoIP** (Discord etc.): microphone capture, earpiece routing, speaker 48 kHz stutter,

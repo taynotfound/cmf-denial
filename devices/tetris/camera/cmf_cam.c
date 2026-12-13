@@ -692,7 +692,6 @@ static int q_setup(struct vb2_queue *q, unsigned int *nbufs, unsigned int *nplan
 
 static int buf_init(struct vb2_buffer *vb)
 {
-	struct cmf_cam *cam = vb2_get_drv_priv(vb->vb2_queue);
 	dma_addr_t a = vb2_dma_contig_plane_dma_addr(vb, 0);
 
 	if (a < M4U_BASE || upper_32_bits(a + vb2_plane_size(vb, 0) - 1))

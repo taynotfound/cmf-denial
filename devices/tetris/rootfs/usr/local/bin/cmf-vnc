@@ -1,0 +1,199 @@
+#!/usr/bin/env python3
+"""Small VNC server for bring-up: the screen through grim (wlr-screencopy),
+pointer as a uinput touchscreen, keys as a uinput keyboard.
+
+No password: it listens on the USB network address only (10.77.71.2), which
+only the computer at the other end of the cable can reach.
+
+usage: cmf-vnc [ADDR [PORT [SCALE]]]     default 10.77.71.2 5900 0.5
+"""
+import fcntl, hashlib, os, pwd, socket, struct, subprocess, sys, threading, time
+
+ADDR = sys.argv[1] if len(sys.argv) > 1 else '10.77.71.2'
+PORT = int(sys.argv[2]) if len(sys.argv) > 2 else 5900
+SCALE = float(sys.argv[3]) if len(sys.argv) > 3 else 0.5
+USER = os.environ.get('CMF_VNC_USER', 'tay')
+
+EV_SYN, EV_KEY, EV_ABS = 0, 1, 3
+BTN_TOUCH, ABS_X, ABS_Y = 0x14a, 0, 1
+ABS_MT_SLOT, ABS_MT_X, ABS_MT_Y, ABS_MT_ID = 0x2f, 0x35, 0x36, 0x39
+UI_SET_EVBIT, UI_SET_KEYBIT, UI_SET_ABSBIT, UI_SET_PROPBIT = 0x40045564, 0x40045565, 0x40045567, 0x4004556e
+UI_DEV_CREATE, INPUT_PROP_DIRECT = 0x5501, 1
+
+# X keysyms to Linux key codes, enough to type text and move around.
+KEYS = {0xff08: 14, 0xff09: 15, 0xff0d: 28, 0xff1b: 1, 0xffff: 111, 0xff51: 105, 0xff52: 103,
+        0xff53: 106, 0xff54: 108, 0xffe1: 42, 0xffe2: 54, 0xffe3: 29, 0xffe9: 56, 0x20: 57,
+        0xff50: 102, 0xff57: 107, 0x1008ff13: 115, 0x1008ff11: 114}
+for i, c in enumerate('1234567890'):
+    KEYS[ord(c)] = 2 + i
+for row, base in (('qwertyuiop', 16), ('asdfghjkl', 30), ('zxcvbnm', 44)):
+    for i, c in enumerate(row):
+        KEYS[ord(c)] = base + i
+        KEYS[ord(c.upper())] = base + i
+KEYS.update({ord('-'): 12, ord('='): 13, ord('['): 26, ord(']'): 27, ord(';'): 39, ord("'"): 40,
+             ord('`'): 41, ord('\\'): 43, ord(','): 51, ord('.'): 52, ord('/'): 53})
+
+
+def uinput(name, setup, absinfo=None):
+    fd = os.open('/dev/uinput', os.O_WRONLY | os.O_NONBLOCK)
+    setup(fd)
+    absmax = [0] * 64
+    for code, top in (absinfo or {}).items():
+        absmax[code] = top
+    dev = struct.pack('80sHHHHi64i64i64i64i', name.encode(), 3, 0x1d6b, 0x0104, 1, 0,
+                      *absmax, *([0] * 64), *([0] * 64), *([0] * 64))
+    os.write(fd, dev)
+    fcntl.ioctl(fd, UI_DEV_CREATE)
+    return fd
+
+
+def emit(fd, events):
+    t = time.time()
+    s, us = int(t), int((t % 1) * 1e6)
+    os.write(fd, b''.join(struct.pack('qqHHi', s, us, ty, code, val)
+                          for ty, code, val in events + [(EV_SYN, 0, 0)]))
+
+
+class Screen:
+    def __init__(self):
+        u = pwd.getpwnam(USER)
+        self.env = dict(os.environ, XDG_RUNTIME_DIR=f'/run/user/{u.pw_uid}',
+                        WAYLAND_DISPLAY=os.environ.get('WAYLAND_DISPLAY', 'wayland-1'))
+        self.uid, self.gid = u.pw_uid, u.pw_gid
+        # grim -s counts in logical pixels; the touchscreen in physical ones.
+        self.s = None
+        self.grab()
+        self.full = (self.w, self.h)
+        self.s = 1
+        self.grab()
+        self.s = SCALE * self.full[0] / self.w
+        self.grab()
+
+    def grab(self):
+        scale = ['-s', f'{self.s:.4f}'] if self.s else []
+        out = subprocess.run(['grim', *scale, '-t', 'ppm', '-'], env=self.env,
+                             capture_output=True, user=self.uid, group=self.gid, check=True).stdout
+        parts = out.split(b'\n', 3)  # P6, "W H", 255, pixels
+        self.w, self.h = map(int, parts[1].split())
+        self.rgb = parts[3][:self.w * self.h * 3]
+        return self.rgb
+
+
+def pixels(rgb, fmt):
+    """RGB bytes to the client's 32 bpp true-colour format (byte-aligned shifts)."""
+    bpp, big, rs, gs, bs = fmt
+    n = len(rgb) // 3
+    out = bytearray(n * 4)
+    for src, shift in ((0, rs), (1, gs), (2, bs)):
+        pos = shift // 8
+        if big:
+            pos = 3 - pos
+        out[pos::4] = rgb[src::3]
+    return bytes(out)
+
+
+def serve(conn, screen, touch, keys):
+    def recv(n):
+        b = b''
+        while len(b) < n:
+            c = conn.recv(n - len(b))
+            if not c:
+                raise ConnectionError
+            b += c
+        return b
+
+    conn.sendall(b'RFB 003.008\n')
+    recv(12)
+    conn.sendall(b'\x01\x01')  # one security type: None
+    recv(1)
+    conn.sendall(struct.pack('>I', 0))
+    recv(1)
+    fmt = (32, 0, 16, 8, 0)
+    name = b'CMF Phone 1'
+    conn.sendall(struct.pack('>HHBBBBHHHBBB3xI', screen.w, screen.h, 32, 24, 0, 1, 255, 255, 255,
+                             16, 8, 0, len(name)) + name)
+    last, down = None, False
+    sx, sy = screen.full[0] / screen.w, screen.full[1] / screen.h
+    while True:
+        t = recv(1)[0]
+        if t == 0:  # SetPixelFormat
+            pf = recv(19)[3:]
+            bpp, _, big, true, _, _, _, rs, gs, bs = struct.unpack('>BBBBHHHBBB3x', pf)
+            if bpp == 32 and true and rs % 8 == gs % 8 == bs % 8 == 0:
+                fmt = (bpp, big, rs, gs, bs)
+        elif t == 2:  # SetEncodings: raw only
+            n = struct.unpack('>xH', recv(3))[0]
+            recv(4 * n)
+        elif t == 3:  # FramebufferUpdateRequest
+            incremental = recv(9)[0]
+            while True:
+                rgb = screen.grab()
+                h = hashlib.blake2b(rgb, digest_size=16).digest()
+                if not incremental or h != last:
+                    break
+                time.sleep(0.15)
+            last = h
+            conn.sendall(struct.pack('>BxHHHHHi', 0, 1, 0, 0, screen.w, screen.h, 0) + pixels(rgb, fmt))
+        elif t == 4:  # KeyEvent
+            press, sym = struct.unpack('>B2xI', recv(7))
+            code = KEYS.get(sym)
+            if code:
+                emit(keys, [(EV_KEY, code, press)])
+        elif t == 5:  # PointerEvent: button 1 is a finger
+            mask, x, y = struct.unpack('>BHH', recv(5))
+            x, y = min(int(x * sx), screen.full[0] - 1), min(int(y * sy), screen.full[1] - 1)
+            if mask & 1:
+                ev = [(EV_ABS, ABS_MT_SLOT, 0)]
+                if not down:
+                    ev += [(EV_ABS, ABS_MT_ID, 1), (EV_KEY, BTN_TOUCH, 1)]
+                ev += [(EV_ABS, ABS_MT_X, x), (EV_ABS, ABS_MT_Y, y), (EV_ABS, ABS_X, x), (EV_ABS, ABS_Y, y)]
+                emit(touch, ev)
+                down = True
+            elif down:
+                emit(touch, [(EV_ABS, ABS_MT_SLOT, 0), (EV_ABS, ABS_MT_ID, -1), (EV_KEY, BTN_TOUCH, 0)])
+                down = False
+        elif t == 6:  # ClientCutText
+            n = struct.unpack('>3xI', recv(7))[0]
+            recv(n)
+        else:
+            raise ConnectionError(f'message type {t}')
+
+
+def main():
+    screen = Screen()
+    w, h = screen.full
+
+    def touch_setup(fd):
+        fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+        fcntl.ioctl(fd, UI_SET_EVBIT, EV_ABS)
+        fcntl.ioctl(fd, UI_SET_KEYBIT, BTN_TOUCH)
+        for code in (ABS_X, ABS_Y, ABS_MT_SLOT, ABS_MT_X, ABS_MT_Y, ABS_MT_ID):
+            fcntl.ioctl(fd, UI_SET_ABSBIT, code)
+        fcntl.ioctl(fd, UI_SET_PROPBIT, INPUT_PROP_DIRECT)
+
+    def key_setup(fd):
+        fcntl.ioctl(fd, UI_SET_EVBIT, EV_KEY)
+        for code in set(KEYS.values()):
+            fcntl.ioctl(fd, UI_SET_KEYBIT, code)
+
+    touch = uinput('cmf-vnc touch', touch_setup,
+                   {ABS_X: w - 1, ABS_Y: h - 1, ABS_MT_X: w - 1, ABS_MT_Y: h - 1, ABS_MT_ID: 65535})
+    keys = uinput('cmf-vnc keys', key_setup)
+    srv = socket.create_server((ADDR, PORT))
+    print(f'cmf-vnc: {ADDR}:{PORT}, {screen.w}x{screen.h} of {w}x{h}', flush=True)
+    while True:
+        conn, peer = srv.accept()
+        conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
+
+        def run(c=conn, p=peer):
+            try:
+                serve(c, screen, touch, keys)
+            except (ConnectionError, OSError):
+                pass
+            finally:
+                c.close()
+        threading.Thread(target=run, daemon=True).start()
+
+
+if __name__ == '__main__':
+    main()

@@ -50,10 +50,20 @@ fi
 D=$BSP/kernel_device_modules-6.1
 V=$BSP/vendor/mediatek/kernel_modules/connectivity
 ADP=$D/drivers/misc/mediatek/connectivity
+# Kbuild does not rebuild these out-of-tree objects when the kernel config
+# changes (struct layouts move, e.g. CONFIG_DMA_CMA adds a field to struct
+# device), so clean them whenever autoconf.h differs from the last build.
+CONF=$(sha256sum "$K/out/include/generated/autoconf.h" | cut -d' ' -f1)
 build() {
     local dir=$1; shift
-    make -j"$(nproc)" -C "$K/linux" O="$K/out" ARCH=arm64 LLVM=1 M="$dir" TOP="$BSP" \
-        DEVICE_MODULES_PATH="$D" KCFLAGS=-Wno-error=missing-prototypes "$@" modules
+    local args=(-C "$K/linux" O="$K/out" ARCH=arm64 LLVM=1 M="$dir" TOP="$BSP"
+        DEVICE_MODULES_PATH="$D" KCFLAGS=-Wno-error=missing-prototypes "$@")
+    if [ "$(cat "$dir/.kconfig" 2>/dev/null)" != "$CONF" ]; then
+        # Not make clean: it misses objects behind symlinks (bt's 6878/btif).
+        find -L "$dir" \( -name '*.o' -o -name '*.ko' -o -name '*.mod' -o -name '.*.cmd' \) -delete
+        echo "$CONF" > "$dir/.kconfig"
+    fi
+    make -j"$(nproc)" "${args[@]}" modules
 }
 build "$ADP" CONFIG_MTK_COMBO=m
 build "$V/connfem"

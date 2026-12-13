@@ -1,0 +1,12 @@
+[Unit]
+Description=VNC server on the USB network (bring-up)
+After=network.target
+
+[Service]
+ExecStart=/usr/local/bin/cmf-vnc
+# Waits for the Denial session's Wayland socket.
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
