@@ -118,7 +118,10 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 - `tetris-0012` (sha256 `52c39897…`): patch 0022, final: `in_proximity_raw` = 1 when the SCP says near,
   `in_proximity_nearlevel` = 1. steinerd picks it up (`iio proximity: cmf-scp-sip3510-ps near>=1`);
   `steinerctl watch proximity` showed Near true/false for both of the user's two covers. Not tried in a call
-  (no SIM). Note: `busctl call ... Claim` drops the claim when busctl exits; use `steinerctl watch` to test. (A first 0010 build
+  (no SIM). Note: `busctl call ... Claim` drops the claim when busctl exits; use `steinerctl watch` to test.
+- Automatic brightness (Settings, Display) works on `tetris-0012`: Denial claims steinerd's light sensor and sets the
+  backlight (the user saw it change; 1177 lux gave 1065/2047). The light sensor reads up to about 1200 lux under a
+  lamp, 4-14 lux indoors. (A first 0010 build
   copied into two folders, came out 1.3 MiB too big for `boot_a` and was discarded unflashed.)
 - `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
