@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0023` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0024` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -52,7 +52,8 @@ Seen on 0023, over VNC:
 - The three rows are editable, and a toggle and a pick are written to `values.json`.
 - Picking Pulse starts a playback (PCM running).
 - A home-screen swipe gives a 15 ms `PlayPattern`, and with Touch sounds on the PCM starts.
-- About Denial lists taynotfound under "This phone".
+- About Denial lists taynotfound under "This phone". `tetris-0024` changes only the credit, to "Tay Maerz
+  (taynotfound)" with taymaerz.de, as the user asked; its tail file was read back on the phone.
 
 Not seen:
 - nobody has heard the sounds;
