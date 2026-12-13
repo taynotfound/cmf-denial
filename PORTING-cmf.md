@@ -46,7 +46,20 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   - SENINF mux 0 SIZE reads hsize 0xbd50, vsize 0; frame monitor (mux +0xa8..0xbc) H valid 218074 / blank 173,
     V valid 172 / blank 218075 clocks. Hsync/vsync polarity bits and forcing mux ready change nothing.
     So the mux never sees a line end from the test model; the stall is upstream of CAMSV.
-- Guesses, not checked: TM needs a pixel mode other than 1 or the vendor's DFS step; or the TM output is only valid
+- Later the same day, seen:
+  - With mux pixel mode 2 or 3 (4/8 pixels per clock) the test model gives clean frames: mux 0 and cammux 0 read
+    640x480 (0x01e00280). In 1-pixel mode the mux never gets a line end. With `filter=1` (VC/DT on, cammux tag 0 on
+    DT 0x2b) CAMSV counts 640x480 (FRMSIZE_ST_R 0x028001e0), ERR 0, DONE set, WCNT counts up per enqueued buffer.
+  - The buffer stays untouched. The larb14 monitor (+0x400..0x41c, port 1) counts 0x5dc00 = 384000 bytes, one whole
+    frame, so the writes leave the larb.
+  - The non-secure SMPU at 0x10351000 latches a violation exactly when capture runs (clean before insmod):
+    e00 0x2204, AID e18 0xc1, region e20 0, e0c 0x80000000, e10 7, e28 0x1e055.
+  - Reading the EMI MPU at 0x10226000 hangs the bus (watchdog reboot). Do not read it.
+- Guess, not checked: the SMPU refuses DRAM writes from multimedia masters that bypass the IOMMU (display larbs run
+  in bypass too but only read). Stock always routes the camera through `disp_iommu` (0x1e802000, M4U, page table
+  0xc0000000 left by LK). Next: bring up that IOMMU (kernel has `CONFIG_MTK_IOMMU`, closest match
+  `mediatek,mt8189-iommu-mm`) and map the capture buffer through it.
+- Older guesses (before the above): TM needs a pixel mode other than 1 or the vendor's DFS step; or the TM output is only valid
   in stagger/VC mode with a matching cammux VC filter. Next: compare with the real sensor path (GC16B3C streaming
   through the CSI PHY), which the vendor code also drives.
 - Never devmem camsys while cam-main is off (bus hang, watchdog reboot). Modules cannot be unloaded (no rmmod in this

@@ -25,13 +25,14 @@
 
 extern struct mtk_cam_seninf_ops mtk_csi_phy_3_1;
 
-static unsigned int width = 640, height = 480, fmt = 1, pixmode, dt = 0x2b;
+/* The test model only makes line ends in 4- or 8-pixel mode (2, 3); 1-pixel mode overruns. */
+static unsigned int width = 640, height = 480, fmt = 1, pixmode = 3, dt = 0x2b;
 module_param(width, uint, 0444);
 module_param(height, uint, 0444);
 module_param(fmt, uint, 0444);
 module_param(pixmode, uint, 0444);
 module_param(dt, uint, 0444);
-static unsigned int filter = 1, tmw, tmh;
+static unsigned int filter = 1, tmw = 640, tmh = 480;
 module_param(filter, uint, 0444);
 module_param(tmw, uint, 0444);	/* test model size, 0 = vendor default */
 module_param(tmh, uint, 0444);
