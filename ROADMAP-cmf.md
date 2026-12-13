@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**43 % under Denial** (`tetris-0008`, 2026-12-13). Seen on the phone: boot from `boot_a`, root on `userdata`, Denial session and Settings, touch, battery level and charging, USB network and serial, Wi-Fi (scan 2.4 and 5 GHz, connect from Settings), Bluetooth (controller up at boot, scan; the user saw it work in Settings), speaker (44.1 kHz; 48 kHz stutters). Partial: GPU (GLES 3.0, 3.2 fails; PanVK untested), display backlight untested, buttons untested.
+**45 % under Denial** (`tetris-0009`, 2026-12-13). Seen on the phone: boot from `boot_a`, root on `userdata`, Denial session and Settings, touch, battery level and charging, USB network and serial, Wi-Fi (scan 2.4 and 5 GHz, connect from Settings), Bluetooth (controller up at boot, scan; the user saw it work in Settings), speaker (44.1 kHz; 48 kHz stutters), screen rotation (steinerd). Partial: GPU (GLES 3.0, 3.2 fails; PanVK untested), display backlight untested, buttons untested.
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -27,7 +27,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 3 | basic |
 | Camera | 5 | 0 | front experimental, rear not started |
-| Sensors (rotation, light, proximity) | 3 | 0 | accel + light work |
+| Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; light reads, auto-brightness untested; proximity missing |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
 | Fingerprint | 2 | 0 | missing (Titan 2 has a route) |
 | Android apps (Droidloom) | 4 | 0 | n/a |

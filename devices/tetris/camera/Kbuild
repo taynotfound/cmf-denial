@@ -1,0 +1,1 @@
+obj-m := cmf_cam_mclk.o

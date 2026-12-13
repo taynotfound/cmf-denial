@@ -90,6 +90,10 @@ make -C "$WORK/linux" O="$WORK/out" ARCH=arm64 LLVM=1 LOCALVERSION=+ \
     INSTALL_MOD_PATH="$MODROOT" INSTALL_MOD_STRIP=1 modules_install
 rm -f "$MODROOT"/lib/modules/*/build
 "$TOP/tools/build-connectivity.sh" "$MODROOT"
+# The device tail also goes next to the modules, as in phonewave's layout:
+# services read it there (steinerd/top, the accelerometer's top axis).
+REL=$(dirname "$MODROOT"/lib/modules/*/modules.dep)
+cp -a "$TOP/devices/tetris/boot/tail/." "$REL/"
 rm -f "$WORK/tail.erofs"
 mkfs.erofs -T0 --all-root "$WORK/tail.erofs" "$MODROOT/lib/modules"
 

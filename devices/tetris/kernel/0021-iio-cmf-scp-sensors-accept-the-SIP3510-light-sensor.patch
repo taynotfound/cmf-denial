@@ -1,0 +1,31 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Sun, 13 Dec 2026 13:47:08 +0100
+Subject: [PATCH] iio: cmf-scp-sensors: accept the SIP3510 light sensor
+
+Some CMF Phone 1 units carry a SIP3510 ambient light sensor instead of
+the LTR569. The SCP firmware lists it as sip3510_als; without a match the
+driver failed with -ENODEV and registered neither sensor.
+---
+ drivers/iio/cmf-scp-sensors.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/iio/cmf-scp-sensors.c b/drivers/iio/cmf-scp-sensors.c
+index b1d6753597bd..894413c32daa 100644
+--- a/drivers/iio/cmf-scp-sensors.c
++++ b/drivers/iio/cmf-scp-sensors.c
+@@ -402,8 +402,10 @@ static int sensor_read_list(struct cmf_scp *scp)
+ 		if (record[0] == SENSOR_ACCEL &&
+ 		    !strncmp((const char *)record + 8, "icm4n607_acc", 16))
+ 			scp->accel_gain = get_unaligned_le32(record + 4);
++		/* Phones of the same model ship either light sensor. */
+ 		if (record[0] == SENSOR_LIGHT &&
+-		    !strncmp((const char *)record + 8, "ltr569_als", 16))
++		    (!strncmp((const char *)record + 8, "ltr569_als", 16) ||
++		     !strncmp((const char *)record + 8, "sip3510_als", 16)))
+ 			scp->light_gain = get_unaligned_le32(record + 4);
+ 	}
+ 	if (!scp->accel_gain || scp->accel_gain > INT_MAX ||
+-- 
+2.56.1
+

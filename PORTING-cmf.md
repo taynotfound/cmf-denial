@@ -90,6 +90,29 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   0x34e7 at 44.1 kHz). Root cause still unknown. Workaround: `51-tetris-audio.conf` pins the card to 44.1 kHz
   (`audio.rate`, `audio.allowed-rates`) and PipeWire resamples; the earlier tsched/period settings are removed,
   because they did not help. The regmap debugfs of the AFE shows the register cache (REGCACHE_FLAT), not the hardware.
+- **Camera, first step:** cmf-mainline's camera kernel patches are not published (their status page, 2026-12-11),
+  and the MT6878 kernel tree has no camera drivers. Stock DT (`vault/phone/lk.dtb`): front GC16B3C on `i2c4`
+  (0x11c23000) at 0x10, EEPROM 0x50; DOVDD = fixed regulator on GPIO23, AVDD GPIO19, DVDD GPIO20, reset GPIO24,
+  MCLK on pin 96 function 1 from `camtg5_sel` (parent `uvpll192m_d8`, 24 MHz). Rear IMX882 and SC202CS are also in the
+  stock DT. With `devices/tetris/camera/cmf_cam_mclk.ko` (MCLK on) and `front-sensor-id.sh`, the sensor answered:
+  chip ID **0x16b3** (observed). Downstream sources: Nothing's `android_kernel_modules_nothing_mt6878`,
+  `mtkcam/imgsensor/src-v4l2/common/gc16b3c_mipi_raw` (sensor) and `mtkcam/camsys/isp7sp` (seninf, CAMSV; MT6878
+  uses `isp7sp`). Still missing: camera power domains, camsys clocks, seninf/CSI PHY, CAMSV DMA, IOMMU, a V4L2
+  sensor driver. Denial's camera service (phonewave `braun`) expects a Qualcomm camss graph. This kernel has no
+  module unloading: the MCLK test stays on until reboot.
+- **Sensors:** `cmf-scp-sensors` failed with "Sensor enumeration failed": this phone's SCP lists `sip3510_als`, not
+  `ltr569_als` (also `icm4n607_acc`/`_gyro`, `af6133e` magnetometer, `sip3510_ps` proximity, SAR). Patch 0021 accepts
+  it.
+- `tetris-0009` (sha256 `73959fe8…`): patch 0021. Accelerometer and light sensor probe ("SCP accelerometer and
+  ambient-light sensor available"); light reads 17-57 lux indoors (not checked against a meter; IIO name still says
+  `ltr569`). Rotation was wrong in every direction: Denial takes rotation from `steinerd` (IIO backend), not
+  `iio-sensor-proxy`, and steinerd applies the kernel's `in_accel_mount_matrix` (-1, -1, 1), which udev's
+  `ACCEL_MOUNT_MATRIX` cannot override. The raw axes already match steinerd's frame (upright y = +g, right edge up
+  x = +g, flat z = +g). `steinerd/top` = `-y` in the tail turns it back; tried live through an overlay on
+  `/usr/lib/modules/<release>`, and the user confirmed upright and both sideways orientations right.
+- `tetris-0010` (sha256 `258d762e…`): the device tail (`devices/tetris/boot/tail`) is now also copied into the module
+  erofs's release folder, phonewave's layout, so `steinerd/top` is there. Built, not yet flashed. (A first 0010 build
+  copied into two folders, came out 1.3 MiB too big for `boot_a` and was discarded unflashed.)
 - `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
 
