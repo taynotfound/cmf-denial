@@ -2,7 +2,7 @@
 
 Denial Mobile on the **Nothing CMF Phone 1** (`tetris`, A015, MediaTek Dimensity 7300 / MT6878, Mali-G615 MC2).
 
-Status: **research done, nothing flashed yet.** See [ROADMAP-cmf.md](ROADMAP-cmf.md) for the score and
+Status: **cmf-mainline's kernel boots on the phone; Denial not running yet.** See [ROADMAP-cmf.md](ROADMAP-cmf.md) for the score and
 [PORTING-cmf.md](PORTING-cmf.md) for the log.
 
 ## The short version
@@ -37,6 +37,7 @@ Details: [docs/RESEARCH-baseline.md](docs/RESEARCH-baseline.md), [docs/PORT-PLAN
 |---|---|
 | `PORTING-cmf.md` | Log: hardware facts, every test image and its result, current blocker, next step |
 | `ROADMAP-cmf.md` | What is left, with a score |
+| `AGENTS.md` | Rules for anyone (human or agent) working here |
 | `docs/RESEARCH-baseline.md` | What exists for this phone and for Denial, with sources and pinned commits |
 | `docs/BOOT-tetris.md` | How the stock LK boots an image, AVB, partitions, recovery |
 | `docs/HARDWARE-tetris.md` | Component list with drivers and where each one comes from |

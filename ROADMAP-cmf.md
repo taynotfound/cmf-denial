@@ -3,9 +3,9 @@
 Written 2026-12-13 from `docs/RESEARCH-baseline.md`. Update the Score whenever a row changes. Credit only what was
 seen working **under Denial on this phone**; built but untested counts as 0.
 
-## The honest number
+## Score so far
 
-**0 % so far. About 70–80 % looks reachable soon**, because cmf-mainline already has most rows working under Phosh.
+**0 % under Denial.** The cmf-mainline kernel boots on this phone (`tetris-0001`, rescue shell only). About 70–80 % looks reachable soon**, because cmf-mainline already has most rows working under Phosh.
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
