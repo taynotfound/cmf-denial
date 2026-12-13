@@ -67,8 +67,13 @@ Charging (the user: "not charging past 88"):
 - Missing: battery temperature, so there are no JEITA limits (stock lowers voltage and current when cold or hot).
 
 Clipboard under Droidloom: copying in Bitwarden reaches the Linux clipboard (ext-data-control bridge), and Ctrl+V pastes
-it in Discord (user). Long-press in a text field shows the cursor handle, but tapping the handle shows no Paste menu
-(seen in Android Settings' search). Not solved yet.
+it in Discord (user). Long-press selects text and shows the handles, but no Cut/Copy/Paste toolbar appears (seen in
+Android Settings' search). Cause, from logcat: Android 17 has `android.permission.flags.system_selection_toolbar_enabled`
+(read-only, on), so apps ask `SelectionToolbarManagerService` to draw the toolbar through SystemUI's
+`SysUiSelectionToolbarRenderService`. Droidloom's SystemUI (`/system_ext/priv-app/SystemUI`) has no such service
+("Unable to start service ... not found", `pm query-services` empty). The service only falls back to the in-app toolbar
+on TV and watch builds. Each long-press also logs `scene turned down: invalid layers` in droidloom-wayland. The fix
+belongs in Droidloom's image (droidloom-image 0.1.0-66); not reported upstream yet. Workaround: Ctrl+V.
 
 ### 2026-12-13: surfaceflinger oops fixed; Aurora Store (`tetris-0028`)
 
