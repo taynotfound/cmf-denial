@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0028` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0030` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,48 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: CPU thermal (`tetris-0029`, `tetris-0030`); charger limits
+
+LVTS, the SoC's temperature sensors:
+- The driver is MediaTek's `soc_temp_lvts.c` from Nothing's tree (same pinned commit as the haptics), built out of
+  tree as `cmf_lvts.ko` with `devices/tetris/lvts/0001-build-on-7.x.patch`. The patch covers the 7.x trip callback,
+  drops the two calls into MediaTek's `thermal_interface` module, makes zones optional and loads the calibration from
+  firmware.
+- Calibration: stock reads 21 efuse words through `mediatek,devinfo`, a copy of the efuse that LK hands to Android as
+  `atag,devinfo` in `/chosen`. That copy does not reach our kernel. Reading the efuse block (0x11f10000) through
+  `/dev/mem` reset the phone (seen once, uptime 7 s afterwards). `tools/build-kernel.sh` now takes the words from
+  `vault/phone/lk.dtb` into the boot tail as `firmware/cmf-lvts/efuse.bin`, so they stay out of git. Seen in the data:
+  golden temperature 58 and count_r 14254 to 14660, close to the driver's defaults. Word 22 (GPU count_rc) does not
+  exist in the four cells, so stock reads 0 there as well.
+- DT (`devices/tetris/cmf-mainline/0006-dts-lvts-cpu-thermal.patch`) adds the LVTS node at 0x10315000, 0x10316000 and
+  0x13ff0000, with IRQs 218, 219 and 277. It adds zones `soc-max` (sensor 0, the hottest of the 24), `cpu-big` (1),
+  `cpu-little` (9) and `soc-top` (15), and `#cooling-cells` on cpu@0 and cpu@100.
+- `soc-max` throttles both cpufreq policies from 85 °C (step_wise) and is critical at 115 °C. The LVTS hardware reset is
+  at 119 °C.
+- `CONFIG_CPU_FREQ_THERMAL` was off; 0029 had zones but no CPU cooling devices. It is on from 0030.
+- Seen on 0030:
+  - Idle readings are 35.5 to 36.1 °C, with `gpu-thermal` at 38 °C.
+  - Load test, all 8 cores busy for 4 min: `soc-max` went from 38 °C to 85.7 °C in 15 s. It then held at 83 to 91.6 °C
+    while policy0 dropped 2.0 to 1.8 GHz and policy4 2.5 to 2.3 GHz. No reset, no oops.
+- Sensor 24 (GPU controller) returned "No data available" on 0029. Guess: its power domain was off. It has no zone
+  since 0030; `gpu-thermal` covers the GPU.
+- Throttling is slow: a 1 to 2 step drop held about 88 °C. Fine for now, worth a power_allocator look later.
+
+Charging (the user: "not charging past 88"):
+- Seen: the MT6375 charger stopped at 4.35 V, which is its reset value (register 0x125 = 0x2d) and 88 % on the stock
+  curve. It ran at 500 mA charge current (0x126) and 1000 mA input. Stock, from Android's DT: `battery-cv` 4.49 V,
+  `ac-charger-current` 2.05 A, `ac-charger-input-current` 1.5 A.
+- `cmf-charger.service` with `cmf-charger.timer` (every minute, since plugging in may reset it) sets 4.48 V, 1.5 A
+  charge and 1.5 A input over I2C. It needs `i2c-tools`, installed by hand.
+- After setting it: charging resumed at 4.36 V, +495 mA. On the PC port the net current is about +580 mA: the port reads
+  as SDP (BC1.2 status 13) and MIVR regulation is active (CHG_STAT1 bit 7), so the PC port is the limit there. Not
+  yet tried on a wall charger.
+- Missing: battery temperature, so there are no JEITA limits (stock lowers voltage and current when cold or hot).
+
+Clipboard under Droidloom: copying in Bitwarden reaches the Linux clipboard (ext-data-control bridge), and Ctrl+V pastes
+it in Discord (user). Long-press in a text field shows the cursor handle, but tapping the handle shows no Paste menu
+(seen in Android Settings' search). Not solved yet.
 
 ### 2026-12-13: surfaceflinger oops fixed; Aurora Store (`tetris-0028`)
 

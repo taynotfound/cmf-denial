@@ -1,0 +1,91 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts
++++ b/kernel/dts/mt6878-cmf-phone-1.dts
+@@ -69,6 +69,58 @@
+ 				};
+ 			};
+ 		};
++
++		/*
++		 * tetris: LVTS sensor 0 is the hottest of the 24 (stock's soc_max).
++		 * Stock throttles in SSPM firmware; here the kernel does it, both
++		 * clusters, from 85 C. Critical stays under the LVTS hardware
++		 * reset at 119 C.
++		 */
++		soc-max {
++			thermal-sensors = <&lvts 0>;
++			polling-delay-passive = <0xfa>;
++			polling-delay = <0x3e8>;
++
++			trips {
++				soc_alert: trip-alert {
++					type = "passive";
++					hysteresis = <0x7d0>;
++					temperature = <0x14c08>;
++				};
++
++				trip-critical {
++					type = "critical";
++					hysteresis = <0x00>;
++					temperature = <0x1c138>;
++				};
++			};
++
++			cooling-maps {
++				map0 {
++					trip = <&soc_alert>;
++					cooling-device = <0x02 0xffffffff 0xffffffff>,
++							 <0x06 0xffffffff 0xffffffff>;
++				};
++			};
++		};
++
++		cpu-big {
++			thermal-sensors = <&lvts 1>;
++			polling-delay-passive = <0x00>;
++			polling-delay = <0x7d0>;
++		};
++
++		cpu-little {
++			thermal-sensors = <&lvts 9>;
++			polling-delay-passive = <0x00>;
++			polling-delay = <0x7d0>;
++		};
++
++		soc-top {
++			thermal-sensors = <&lvts 15>;
++			polling-delay-passive = <0x00>;
++			polling-delay = <0x7d0>;
++		};
+ 	};
+ 
+ 	cpus {
+@@ -124,6 +182,7 @@
+ 			enable-method = "psci";
+ 			cpu-idle-states = <0x0b>;
+ 			capacity-dmips-mhz = <0x10b>;
++			#cooling-cells = <0x02>;
+ 			phandle = <0x02>;
+ 		};
+ 
+@@ -168,6 +227,7 @@
+ 			enable-method = "psci";
+ 			cpu-idle-states = <0x10>;
+ 			capacity-dmips-mhz = <0x400>;
++			#cooling-cells = <0x02>;
+ 			phandle = <0x06>;
+ 		};
+ 
+@@ -340,6 +400,13 @@
+ 		#address-cells = <0x01>;
+ 		#size-cells = <0x01>;
+ 
++		lvts: thermal-sensor@10315000 {
++			compatible = "mediatek,mt6878-lvts";
++			#thermal-sensor-cells = <0x01>;
++			reg = <0x10315000 0x1000 0x10316000 0x1000 0x13ff0000 0x1000>;
++			interrupts = <0x00 0xda 0x04 0x00 0x00 0xdb 0x04 0x00 0x00 0x115 0x04 0x00>;
++		};
++
+ 		cmf_dpmaif: dpmaif@10014000 {
+ 			phandle = <0x50b>;
+ 			mediatek,infracfg-ao = <0x26>;

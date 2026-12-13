@@ -18,7 +18,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | GPU (Panthor, GLES + PanVK) | 6 | 3 | works: Panthor + Mesa 26.3, Phosh GLES2 |
 | Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
 | Touch and buttons | 5 | 3 | works: FT3519, Power/Vol |
-| Stability | 5 | 1 | rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
+| Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
 | Sleep and battery life | 7 | 0 | s2idle in progress |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
@@ -88,7 +88,7 @@ before it is scored. Ordered by what blocks most.
 12. **Look and feel.** A finished theme (wallpaper, accent, icons, lock screen) that looks native, not a demo;
     then a set of screenshots of real use.
 
-13. **CPU thermal (LVTS) for MT6878.** No CPU thermal zone, so nothing throttles the CPUs. The resets under load were protected memory instead (fixed in `tetris-0025`). Nothing's `soc_temp_lvts.c` has the MT6878 tables.
+13. **Done in `tetris-0030`: CPU thermal (LVTS) for MT6878.** No CPU thermal zone, so nothing throttles the CPUs. The resets under load were protected memory instead (fixed in `tetris-0025`). Nothing's `soc_temp_lvts.c` has the MT6878 tables.
 
 ### Later
 

@@ -86,6 +86,11 @@ cat >> "$SRC/kernel/config-7.2.0-cmf" <<'DROIDLOOM'
 CONFIG_DMABUF_HEAPS=y
 CONFIG_DMABUF_HEAPS_SYSTEM=y
 DROIDLOOM
+# CPU throttling from the LVTS zones (cooling-maps on the cpufreq policies).
+cat >> "$SRC/kernel/config-7.2.0-cmf" <<'THERMAL'
+CONFIG_CPU_THERMAL=y
+CONFIG_CPU_FREQ_THERMAL=y
+THERMAL
 # Build the modules with the Image.
 sed -i -e 's/-j"$(nproc)" Image$/-j"$(nproc)" Image modules/' "$SRC/scripts/build-kernel.sh"
 grep -q 'Image modules$' "$SRC/scripts/build-kernel.sh"
@@ -146,6 +151,35 @@ llvm-objcopy --strip-debug "$MODROOT/lib/modules/$KREL/extra/haptic.ko"
     "$MODROOT/lib/modules/$KREL/extra/haptic.ko"
 tar -xf "$TOP/vault/phone/vendor-files/vendor-firmware.tar" -O firmware/haptic_config.bin \
     > "$MODROOT/lib/modules/$KREL/firmware/haptic_config.bin"
+# Temperature sensors (LVTS): MediaTek's driver from the same commit, with our
+# changes (devices/tetris/lvts/). Its calibration is this phone's efuse, which
+# reaches only Android (LK's atag,devinfo): taken from the saved LK DTB.
+LVTS=$TOP/out/lvts
+rm -rf "$LVTS" && mkdir -p "$LVTS"
+for f in soc_temp_lvts.c soc_temp_lvts.h thermal_interface.h; do
+    curl -sfL "https://raw.githubusercontent.com/NothingOSS/android_kernel_device_modules_6.1_nothing_mt6878/$HAPREV/drivers/thermal/mediatek/$f" -o "$LVTS/$f"
+done
+sed -i 's/\r$//' "$LVTS"/*
+patch -d "$LVTS" -p1 --no-backup-if-mismatch < "$TOP/devices/tetris/lvts/0001-build-on-7.x.patch"
+printf 'obj-m := cmf_lvts.o\ncmf_lvts-y := soc_temp_lvts.o\nccflags-y := -I$(srctree)/drivers/thermal\n' > "$LVTS/Kbuild"
+make -j"$(nproc)" -C "$WORK/linux" O="$WORK/out" ARCH=arm64 LLVM=1 LOCALVERSION=+ M="$LVTS" modules
+install -D -m644 "$LVTS/cmf_lvts.ko" "$MODROOT/lib/modules/$KREL/extra/cmf_lvts.ko"
+llvm-objcopy --strip-debug "$MODROOT/lib/modules/$KREL/extra/cmf_lvts.ko"
+"$WORK/out/scripts/sign-file" sha512 "$WORK/out/certs/signing_key.pem" "$WORK/out/certs/signing_key.x509" \
+    "$MODROOT/lib/modules/$KREL/extra/cmf_lvts.ko"
+mkdir -p "$MODROOT/lib/modules/$KREL/firmware/cmf-lvts"
+python3 -I - "$TOP/vault/phone/lk.dtb" "$MODROOT/lib/modules/$KREL/firmware/cmf-lvts/efuse.bin" <<'EOF'
+import struct, subprocess, sys
+words = subprocess.run(["fdtget", "-tx", sys.argv[1], "/chosen", "atag,devinfo"],
+                       capture_output=True, text=True, check=True).stdout.split()
+raw = b"".join(struct.pack(">I", int(w, 16)) for w in words)
+size = struct.unpack_from("<I", raw)[0]
+data = raw[4:4 + 4 * size]
+assert len(data) == 4 * size
+# stock mt6878.dts: lvts_e_data1..4, read in this order
+cells = ((0x1ac, 0x30), (0x140, 0x14), (0x310, 0xc), (0x2d8, 0x4))
+open(sys.argv[2], "wb").write(b"".join(data[o:o + n] for o, n in cells))
+EOF
 depmod -b "$MODROOT" "$KREL"
 T=$MODROOT/lib/modules/$KREL/firmware/cmf-cam
 S=$NM/imgsensor/src-v4l2/common

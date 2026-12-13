@@ -1,0 +1,108 @@
+# MediaTek's LVTS driver (soc_temp_lvts.c) on Linux 7.x, for tetris: trip callbacks
+# take the trip, no thermal_interface module, calibration from firmware, zones optional.
+--- a/soc_temp_lvts.c
++++ b/soc_temp_lvts.c
+@@ -21,6 +21,7 @@
+ #include <linux/bits.h>
+ #include <linux/string.h>
+ #include <linux/iopoll.h>
++#include <linux/firmware.h>
+ #include "soc_temp_lvts.h"
+ #include "thermal_interface.h"
+ #include "thermal_core.h"
+@@ -948,27 +949,23 @@
+ 		tc[i].hw_reboot_trip_point = trip_point;
+ }
+ 
++/*
++ * tetris (Linux 7.x): trips come as pointers now. The reboot temperature is
++ * not passed on to MediaTek's thermal_interface (no such module here).
++ */
+ static int soc_temp_lvts_set_trip_temp(struct thermal_zone_device *tz,
+-		int trip, int temp)
++		const struct thermal_trip *trip, int temp)
+ {
+ 	struct soc_temp_tz *lvts_tz = (struct soc_temp_tz *)tz->devdata;
+ 	struct lvts_data *lvts_data = lvts_tz->lvts_data;
+-	const struct thermal_trip *trip_points;
+-	int ret;
+-
+-	trip_points = of_thermal_get_trip_points(lvts_data->tz_dev);
+-	if (!trip_points)
+-		return -EINVAL;
+ 
+-	if (trip_points[trip].type != THERMAL_TRIP_CRITICAL || lvts_tz->id != 0)
++	if (trip->type != THERMAL_TRIP_CRITICAL || lvts_tz->id != 0)
+ 		return 0;
+ 
+ 	update_all_tc_hw_reboot_point(lvts_data, temp);
+ 	set_all_tc_hw_reboot(lvts_data);
+ 
+-	ret = set_reboot_temperature(temp);
+-
+-	return ret;
++	return 0;
+ }
+ 
+ static const struct thermal_zone_device_ops soc_temp_lvts_ops = {
+@@ -1144,6 +1141,27 @@
+ 	if (!lvts_data->efuse)
+ 		return -ENOMEM;
+ 
++	/*
++	 * tetris: the efuse copy (LK's atag,devinfo) does not reach this kernel,
++	 * and reading the efuse block directly resets the phone. The build puts
++	 * the cells' words, in order, in this firmware file instead.
++	 */
++	if (!of_property_present(dev->of_node, "nvmem-cells")) {
++		const struct firmware *fw;
++
++		ret = request_firmware(&fw, "cmf-lvts/efuse.bin", dev);
++		if (ret)
++			return ret;
++		if (fw->size % sizeof(u32) ||
++		    fw->size > lvts_data->num_efuse_addr * sizeof(u32)) {
++			release_firmware(fw);
++			return -EINVAL;
++		}
++		memcpy(lvts_data->efuse, fw->data, fw->size);
++		release_firmware(fw);
++		return prepare_calibration_data(lvts_data);
++	}
++
+ 	for (i = 0; i < lvts_data->num_efuse_block; i++) {
+ 		cell_name[6] = '1' + i;
+ 		cell = nvmem_cell_get(dev, cell_name);
+@@ -1312,7 +1330,8 @@
+ #endif
+ 
+ 				change_cold = (ignore_dump_log == HOT)?1:0;
+-				set_cold_interrupt_enable_addr(change_cold);
++				/* tetris: MT6989 SCP path; no thermal_interface module here */
++				(void)change_cold;
+ 				/* Write back to clear interrupt status */
+ 				writel(ret, LVTSMONINTSTS_0 + base);
+ 				return;
+@@ -1456,6 +1475,11 @@
+ 	*tzdev = devm_thermal_of_zone_register(dev, lvts_tz->id,
+ 			lvts_tz, &soc_temp_lvts_ops);
+ 
++	/* tetris: only the sensors the device tree has zones for */
++	if (*tzdev == ERR_PTR(-ENODEV)) {
++		*tzdev = NULL;
++		return 0;
++	}
+ 	if (IS_ERR(*tzdev)) {
+ 		ret = PTR_ERR(*tzdev);
+ 		dev_err(dev,
+@@ -1556,9 +1580,8 @@
+ 	return 0;
+ }
+ 
+-static int lvts_remove(struct platform_device *pdev)
++static void lvts_remove(struct platform_device *pdev)
+ {
+-	return 0;
+ }
+ 
+ static int lvts_suspend_noirq(struct device *dev)
