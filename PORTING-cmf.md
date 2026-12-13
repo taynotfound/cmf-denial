@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0024` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0025` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,35 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: resets under load were protected memory (`tetris-0025`)
+
+The phone reset with no kernel log in these cases:
+- cargo builds;
+- pacman installing Droidloom (several times);
+- a bulk `grep` over the vendor partition;
+- a stress run.
+
+The ramoops console holds an old record and was no help.
+
+Ruled out on 0024:
+- the systemd hardware watchdog: still reset with it off;
+- CPU heat: 8 cores at full load for 3 min, no reset, `gpu-thermal` 56 °C;
+- 2 GB of writes alone, 2.5 GB of reads alone, and CPU plus writes together.
+
+Seen: one process filling RAM reset the phone every time. The repro is `memfind.py`, which touches 64 MiB at a time and
+prints each chunk's physical pages from `/proc/self/pagemap`. The last chunk reported ended at `0x77bfffff`. The next
+one runs into `0x7b800000`, which is stock's `mblock-18-platform_mtksmmu_protpgd` (40 MiB).
+
+LK moves that node in the DT it hands us (to `0xf9e00000`, 66 MiB, as in cmf-mainline's DTS). On our boots,
+`0x7b800000` was in System RAM. So the stock address is still protected, guessed to be done by firmware before LK.
+`cmf-mainline/0005-dts-reserve-stock-protpgd.patch` reserves it `no-map` under a name LK does not rewrite.
+
+Seen on 0025: `7b800000-7dffffff : reserved`. Three fills to 5.6 GiB passed, the last in the middle of the stress
+run (8 cores, 4 GB of writes, image reads); uptime 32 to 156 s, no reset.
+
+Droidloom 0.1.0-66 (`droidloom-runtime`, `-image`, `-gapps`; `-base` 0.1.0-49) is installed from its pacman repository
+(`/etc/pacman.d/droidloom.conf`, unsigned over HTTPS, as its `install.sh` sets up). Not started yet.
 
 ### 2026-12-13: microphone for calls and VoIP; resets under load
 
@@ -41,18 +70,8 @@ Microphone (`tetris-0024`, rootfs only):
 - Not separated: a steady tone is also removed by noise suppression.
 - Not tested: speech, the gain on a voice, the earpiece, and a call (the `Voice Call` PCM needs the modem).
 
-Resets: the phone reset twice under long full load:
-- a cargo build with 6 jobs, at about 520 s;
-- pacman's integrity check after a 1 GB download. The partly written packages were left corrupt in the cache.
-
-The persistent journal had not been flushed, and the ramoops console shows nothing.
-
-Seen: the only thermal zone is `gpu-thermal`. Our kernel has no LVTS entry for MT6878, so the CPUs have no
-thermal zone and nothing throttles them. `mtk-cpufreq-hw` runs the little cores up to 2.0 GHz and the big cores up
-to 2.5 GHz.
-
-Guess, not proven: the SoC overheats and its hardware protection resets it. Until LVTS is ported,
-`cmf-cpu-cap.service` caps the little cores at 1.8 GHz and the big cores at 2.0 GHz.
+Resets under load: found and fixed in `tetris-0025` (see the next entry). The CPU cap and the watchdog change
+tried on the way are removed again.
 
 ### 2026-12-13: ringtone, call vibration, touch sounds, credits (`tetris-0023`)
 

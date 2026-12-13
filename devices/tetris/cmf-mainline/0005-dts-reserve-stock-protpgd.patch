@@ -1,0 +1,19 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 18:27:50.656563806 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-13 18:27:50.665717004 +0100
+@@ -1661,6 +1661,16 @@
+ 			compatible = "mediatek,unmap2";
+ 		};
+ 
++		/*
++		 * tetris: LK moves mblock-18 below (to 0xf9e00000 on our boots), but the
++		 * stock address stays protected: writing pages there resets the phone
++		 * (found by filling RAM, PORTING-cmf.md). A name LK leaves alone.
++		 */
++		tetris-protpgd-stock@7b800000 {
++			reg = <0x00 0x7b800000 0x00 0x2800000>;
++			no-map;
++		};
++
+ 		mblock-18-platform_mtksmmu_protpgd {
+ 			reg = <0x00 0xf9e00000 0x00 0x4200000>;
+ 			no-map;
