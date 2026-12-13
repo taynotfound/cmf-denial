@@ -1,21 +1,18 @@
 // SPDX-License-Identifier: GPL-2.0
 /*
- * Bring-up test: cam-main (with cam-vcore and mm-infra above it) is on while
- * this driver is bound. Unbind through sysfs to power it off again.
+ * Bring-up test: cam-main (with cam-vcore and mm-infra above it) is on and the
+ * clocks the device tree names are open while this driver is bound. Unbind
+ * through sysfs to close and power off again.
  */
-#include <linux/io.h>
+#include <linux/clk.h>
 #include <linux/module.h>
 #include <linux/platform_device.h>
 #include <linux/pm_runtime.h>
 
 static int cmf_cam_power_probe(struct platform_device *pdev)
 {
-	void __iomem *camsys;
-	int ret;
-
-	camsys = devm_platform_ioremap_resource(pdev, 0);
-	if (IS_ERR(camsys))
-		return PTR_ERR(camsys);
+	struct clk_bulk_data *clks;
+	int ret, n;
 
 	pm_runtime_enable(&pdev->dev);
 	ret = pm_runtime_resume_and_get(&pdev->dev);
@@ -23,7 +20,13 @@ static int cmf_cam_power_probe(struct platform_device *pdev)
 		pm_runtime_disable(&pdev->dev);
 		return dev_err_probe(&pdev->dev, ret, "cam-main power on failed\n");
 	}
-	dev_info(&pdev->dev, "cam-main on; camsys CG_CON 0x%08x\n", readl(camsys));
+	n = devm_clk_bulk_get_all_enabled(&pdev->dev, &clks);
+	if (n < 0) {
+		pm_runtime_put_sync(&pdev->dev);
+		pm_runtime_disable(&pdev->dev);
+		return dev_err_probe(&pdev->dev, n, "camera clocks failed\n");
+	}
+	dev_info(&pdev->dev, "cam-main on, %d clocks open\n", n);
 	return 0;
 }
 

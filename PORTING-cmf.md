@@ -130,8 +130,13 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   boot; `devices/tetris/camera/cmf_cam_power.ko` bound = cam-vcore and cam-main on (PWR_CON 0xc200000d), camsys
   CG_CON at 0x1a000000 reads 0x0fffffff (all gates closed); unbind = back to 0x02000012/0x02001112; second cycle
   clean, display unaffected. Not tried: csi-rx, the ISP domains, cam-suba/subb, CCU.
-- Camera next: camsys clock gates (downstream `clk-mt6878-cam.c`; cam_main, cam_vcore including the SMI APB gate
-  cmf-mainline found essential), then SMI common/larb, then SENINF + CSI PHY, CAMSV, IOMMU, sensor driver. (A first 0010 build
+- `tetris-0014` (sha256 `ff1621bc…`): camera step 2, clocks. Kernel patch 0024 adds `clk-mt6878-cam.c` (built in):
+  `mediatek,mt6878-camsys-main` at 0x1a000000 (20 gates, two banks) in cam-main and `mediatek,mt6878-cam-vcore`
+  at 0x1b204000 (the two DCM-disable gates, bit 1 = SMI APB) in cam-vcore, both with runtime PM. The test node
+  now takes cam, seninf, camsv, cam2mm0, camsv-con and smi-apb. Seen: domains off at boot; test module bound =
+  both domains on, CG0 0x0ffef3ef (bits 4, 10, 11, 16 open), CG1 0x1f (bit 5 open), vcore 0x2c = 0x2, rate 624 MHz;
+  unbind = domains off, PWR_CON back to boot values. Display unaffected.
+- Camera next: SMI common/larb, then SENINF + CSI PHY, CAMSV, IOMMU, sensor driver. (A first 0010 build
   copied into two folders, came out 1.3 MiB too big for `boot_a` and was discarded unflashed.)
 - `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
