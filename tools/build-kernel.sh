@@ -1,6 +1,6 @@
 #!/bin/bash
 # Build a tetris boot image: cmf-mainline's kernel, DTB and boot shim, with our
-# initramfs change (root on the whole userdata partition, devices/tetris/initramfs/).
+# patches (devices/tetris/cmf-mainline/ and devices/tetris/kernel/).
 #
 # usage: tools/build-kernel.sh NNNN
 #   writes vault/images/tetris-NNNN/boot.img
@@ -32,6 +32,8 @@ git -C "$TOP/refs/cmf-mainline" archive HEAD | tar -x -C "$SRC"
 for p in "$TOP"/devices/tetris/cmf-mainline/*.patch; do
     patch -d "$SRC" -p1 --no-backup-if-mismatch < "$p"
 done
+# Our kernel patches go behind cmf-mainline's series (git am, in name order).
+cp "$TOP"/devices/tetris/kernel/*.patch "$SRC/kernel/patches/"
 # cmf-dmarea is only for the reserved-file root in Android's /data, which this
 # phone does not use; drop it so no aarch64 gcc is needed.
 sed -i -e '/cmf-dmarea/d' "$SRC/scripts/build-kernel.sh"

@@ -1,0 +1,38 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Sun, 13 Dec 2026 12:50:55 +0100
+Subject: [PATCH] power: supply: cmf-mt6375: report charge_full
+
+UPower turns charge into energy only from charge_full. Without it every
+energy value is 0 Wh and desktops that weigh batteries by energy_full
+(Denial's Settings) see no battery. Report the design capacity, which the
+fuel gauge's own curve already assumes as the full charge.
+---
+ drivers/power/supply/cmf-mt6375-battery.c | 4 +++-
+ 1 file changed, 3 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/power/supply/cmf-mt6375-battery.c b/drivers/power/supply/cmf-mt6375-battery.c
+index bf56851e96fa..26c945a99985 100644
+--- a/drivers/power/supply/cmf-mt6375-battery.c
++++ b/drivers/power/supply/cmf-mt6375-battery.c
+@@ -182,7 +182,8 @@ static enum power_supply_property battery_props[] = {
+ 	POWER_SUPPLY_PROP_PRESENT, POWER_SUPPLY_PROP_STATUS,
+ 	POWER_SUPPLY_PROP_VOLTAGE_NOW, POWER_SUPPLY_PROP_CURRENT_NOW,
+ 	POWER_SUPPLY_PROP_CAPACITY, POWER_SUPPLY_PROP_CHARGE_NOW,
+-	POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN, POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN,
++	POWER_SUPPLY_PROP_CHARGE_FULL, POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
++	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN,
+ };
+ 
+ static int battery_property(struct power_supply *psy,
+@@ -220,6 +221,7 @@ static int battery_property(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_CHARGE_NOW:
+ 		val->intval = sample.charge_uah;
+ 		break;
++	case POWER_SUPPLY_PROP_CHARGE_FULL:
+ 	case POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN:
+ 		val->intval = CMF_FULL_UAH;
+ 		break;
+-- 
+2.56.1
+

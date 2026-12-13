@@ -49,6 +49,12 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   stays `active`, 0 restarts; modules mounted from `boot_a`. GLES 3.2 context fails, falls back to 3.0. Failed unit:
   `slot-success` (phonewave's A/B marker). Screen not yet confirmed.
 - Reboot to fastboot works from Linux: `systemctl reboot --reboot-argument=bootloader`.
+- After `tetris-0004` the user saw Denial on screen, logged in; touch works. Settings said "No battery" while the
+  status bar showed the right percent: Settings counts a battery only with UPower `EnergyFull > 0`, and UPower 1.91
+  derives energy only from `charge_full`, which the driver lacked.
+- `tetris-0005` (sha256 `210e1e75…`): kernel patch `devices/tetris/kernel/0020` reports `charge_full`. UPower now
+  shows 16.5 Wh full; the user confirmed Settings shows the battery. Camera does not work yet (user).
+- eSIM: the phone has none (Nothing support page); physical SIM only.
 
 ### 2026-12-13: first boot (`tetris-0001`)
 
