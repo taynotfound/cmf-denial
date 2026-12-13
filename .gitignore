@@ -1,0 +1,8 @@
+/refs/
+/vault/
+/out/
+*.img
+*.bin
+*.pem
+*.key
+*.log

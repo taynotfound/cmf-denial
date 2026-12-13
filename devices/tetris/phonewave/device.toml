@@ -1,0 +1,16 @@
+# Nothing CMF Phone 1. DRAFT: facts from cmf-mainline docs/status.md (2026-12-11);
+# confirm each against the device tree and the stock firmware of this phone.
+codename = "tetris"
+model = "Nothing CMF Phone 1"
+chassis = "phone"
+soc = "mt6878"
+dtb = "mediatek/mt6878-nothing-tetris.dtb"
+
+[display]
+panel = "samsung,s6e8fc3x02"
+resolution = [1080, 2400]
+# Panel modes not confirmed yet (stock offers up to 120 Hz).
+refresh_hz = [60]
+
+[touch]
+controller = "focaltech,ft3519"
