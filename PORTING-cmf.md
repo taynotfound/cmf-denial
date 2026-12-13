@@ -59,6 +59,11 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   in bypass too but only read). Stock always routes the camera through `disp_iommu` (0x1e802000, M4U, page table
   0xc0000000 left by LK). Next: bring up that IOMMU (kernel has `CONFIG_MTK_IOMMU`, closest match
   `mediatek,mt8189-iommu-mm`) and map the capture buffer through it.
+- Tried `m4u=1/2` (module param): write our own 1 MiB identity table into disp_iommu +0x0, invalidate all, and
+  optionally set larb14 port 1 MMU_EN. +0x0 read 0xc0000007 before and 0x7b900000 after writing 0x4257c000, so it
+  is not a plain page-table base on this chip (or the secure side owns it). Nothing written, same SMPU violation.
+  Display unaffected. Open: the mt6878 M4U register layout (bank bases, PT base format, who programs it: kernel or
+  TF-A through `MTK_SIP_IOMMU_CONTROL`). Downstream has only `iommu_debug.c` port tables for mt6878, not the core.
 - Older guesses (before the above): TM needs a pixel mode other than 1 or the vendor's DFS step; or the TM output is only valid
   in stagger/VC mode with a matching cammux VC filter. Next: compare with the real sensor path (GC16B3C streaming
   through the CSI PHY), which the vendor code also drives.

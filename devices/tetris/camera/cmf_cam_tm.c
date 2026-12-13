@@ -34,6 +34,9 @@ module_param(pixmode, uint, 0444);
 module_param(dt, uint, 0444);
 static unsigned int filter = 1, tmw = 640, tmh = 480;
 module_param(filter, uint, 0444);
+/* 1: own the disp M4U with an identity table over the buffer; 2: also larb14 port 1 MMU_EN */
+static unsigned int m4u;
+module_param(m4u, uint, 0444);
 module_param(tmw, uint, 0444);	/* test model size, 0 = vendor default */
 module_param(tmh, uint, 0444);
 
@@ -299,6 +302,32 @@ static int cmf_tm_probe(struct platform_device *pdev)
 		goto err_put;
 	}
 	memset(t->buf, 0x5a, t->size);
+
+	if (m4u) {
+		/*
+		 * shortcut: LK leaves disp_iommu (0x1e802000) with a page table
+		 * outside DRAM; map only the capture buffer, 1:1 in 1 MiB sections,
+		 * until an IOMMU driver covers mt6878.
+		 */
+		void __iomem *mm = devm_ioremap(dev, 0x1e802000, 0x1000);
+		dma_addr_t pt_dma;
+		u32 *pt = dmam_alloc_coherent(dev, SZ_16K, &pt_dma, GFP_KERNEL);
+		u32 mb;
+
+		if (!mm || !pt || (pt_dma & (SZ_16K - 1))) {
+			ret = -ENOMEM;
+			goto err_put;
+		}
+		for (mb = t->buf_dma >> 20; mb <= (t->buf_dma + t->size - 1) >> 20; mb++)
+			pt[mb] = (mb << 20) | BIT(19) | BIT(17) | BIT(16) | BIT(11) | BIT(10) | 0x2;
+		wmb();
+		dev_info(dev, "m4u: pt base %#x -> %pad\n", readl(mm), &pt_dma);
+		writel(lower_32_bits(pt_dma), mm);
+		writel(3, mm + 0x2c);	/* INV_SEL_GEN2: both MMUs */
+		writel(2, mm + 0x20);	/* invalidate all */
+		if (m4u > 1)
+			writel(readl(t->larb + 0x384) | 1, t->larb + 0x384);
+	}
 
 	ret = sv_reset(t);
 	if (ret)
