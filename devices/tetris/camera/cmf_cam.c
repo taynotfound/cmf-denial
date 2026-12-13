@@ -4,10 +4,13 @@
  *
  * The media graph has the shape braun (Denial's camera service) routes for
  * MediaTek ISP 6s ("mtk-seninf"): one subdev per sensor, linked to "seninf",
- * then "camsv" and a video node that gives frames in V4L2_PIX_FMT_SRGGB16:
+ * then "camsv" and a video node that gives frames in V4L2_PIX_FMT_SBGGR16:
  * CAMSV FORMAT_TAG 0xf writes each 10-bit sample in bits 15..6 of a 16-bit
  * word (seen with the IMX882 solid-colour test pattern). ISP 6s CAMSV puts
  * it in bits 13..4 (SRGGB14); this one cannot.
+ * Both sensors' frames are BGGR as read here: the raw R/G and B/G of a grey
+ * under a warm lamp fit the stock AWB data only with R and B swapped (likely
+ * the register tables set mirror and flip).
  * Only one sensor streams at a time: the one whose link to seninf was enabled
  * last.
  *
@@ -338,7 +341,7 @@ static void fill_mbus(const struct cmf_sensor_desc *d, struct v4l2_mbus_framefmt
 {
 	*f = (struct v4l2_mbus_framefmt){
 		.width = d->width, .height = d->height,
-		.code = MEDIA_BUS_FMT_SRGGB10_1X10,
+		.code = MEDIA_BUS_FMT_SBGGR10_1X10,
 		.field = V4L2_FIELD_NONE, .colorspace = V4L2_COLORSPACE_RAW,
 	};
 }
@@ -355,7 +358,7 @@ static int sensor_enum_code(struct v4l2_subdev *sd, struct v4l2_subdev_state *st
 {
 	if (c->index)
 		return -EINVAL;
-	c->code = MEDIA_BUS_FMT_SRGGB10_1X10;
+	c->code = MEDIA_BUS_FMT_SBGGR10_1X10;
 	return 0;
 }
 
@@ -870,7 +873,7 @@ static int vid_enum_fmt(struct file *f, void *fh, struct v4l2_fmtdesc *d)
 {
 	if (d->index)
 		return -EINVAL;
-	d->pixelformat = V4L2_PIX_FMT_SRGGB16;
+	d->pixelformat = V4L2_PIX_FMT_SBGGR16;
 	return 0;
 }
 
@@ -883,7 +886,7 @@ static int vid_fmt(struct file *f, void *fh, struct v4l2_format *fmt)
 	memset(p, 0, sizeof(*p));
 	p->width = d->width;
 	p->height = d->height;
-	p->pixelformat = V4L2_PIX_FMT_SRGGB16;
+	p->pixelformat = V4L2_PIX_FMT_SBGGR16;
 	p->field = V4L2_FIELD_NONE;
 	p->colorspace = V4L2_COLORSPACE_RAW;
 	p->num_planes = 1;

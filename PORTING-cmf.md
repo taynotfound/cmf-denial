@@ -48,7 +48,12 @@ Decoded (observed layouts, no headers available):
 `devices/tetris/boot/tail/braun/{imx882,gc16b3c}.toml` hold the locus (horizon, A, DNP, D65) and the four full
 matrices. Rotation is a guess (MTK's default: back 270, front 90 in braun's terms).
 
-Seen: `braunctl list` shows both cameras "tuned: 4 locus points, 4 matrices", turned 90 and 270, and shots work.
+`tetris-0019` (sha256 `67d4e7a5…`): the driver reports BGGR (`SBGGR10`/`SBGGR16`) for both sensors. Seen with
+a debug braun that logs its grey: under a warm lamp the raw means were R/G 0.26, B/G 1.08 (rear) and 0.30, 1.55
+(front), which fit the stock locus only with R and B swapped. With RGGB braun put the red gain on blue pixels
+(photos cyan). With 0019, under the user's green lamp, both cameras give green photos and a red LED is red.
+
+Earlier, seen: `braunctl list` shows both cameras "tuned: 4 locus points, 4 matrices", turned 90 and 270, and shots work.
 The room was dark, so colour and rotation are not checked yet. The files are also in `/etc/braun/` on the phone
 (a test copy; remove it once an image with the tail copy boots).
 
