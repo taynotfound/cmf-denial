@@ -72,6 +72,17 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   mixer paths were unset. `devices/tetris/rootfs/` (installed with `tools/install-rootfs.sh`, phonewave's layout) adds a
   WirePlumber rule for `pro-audio` and cmf-mainline's `cmf-audio-mixer` at boot. After a reboot the profile is
   active and the speaker sink is default; playback opens without error. Not yet heard by the user.
+- Speaker **stutters** (user: about 1 s of sound, then broken up). Not PipeWire: the same through `aplay -D hw:0,0`
+  with PipeWire stopped, in S16_LE and S32_LE. DMA is fine (5 s played in 5.04 s, `Afe_ISR` 47/s, no xrun). The
+  AW88261's SYSST (reg 0x01, regmap debugfs `6-0034`) reads `0x0311` (PLL locked, clock present, switching) when it
+  plays, then `0x0021` (**NOCLKS**): the I2S clock to the amp stops. It happens at a random point, 0.5 to 3 s in, and
+  sometimes not at all; same with Wi-Fi and BT radios off and with cpuidle `state1` disabled. ASoC DAPM shows
+  `APLL2`, `I2SOUT4`, `Speaker` on throughout; no runtime-PM change of audio devices. (APLL2 for 48 kHz is the
+  driver's documented choice.) No newer audio fix in cmf-mainline. Guess, not verified: something outside the audio
+  driver gates APLL2 or the ETDM out clock. Next: read the AFE's ETDM/APLL registers during playback; ask
+  cmf-mainline whether long playback works on their phone. **Do not read `/sys/kernel/debug/clk/clk_summary`**: it
+  hung the SoC and the watchdog reset the phone (13:31).
+- `cmf-wlan-quiet.service` (from cmf-mainline) added to `devices/tetris/rootfs`: the gen4m driver logs much less.
 - Boot time: Denial starts 3.5 s into userspace; `graphical.target` at 20 s, because Wi-Fi bring-up waits until 15 s.
 
 ### 2026-12-13: first boot (`tetris-0001`)
