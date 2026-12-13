@@ -1,0 +1,46 @@
+# The CMF Phone 1's back camera: Sony IMX882. Colour is its stock tuning.
+# No lens shading yet: the stock tables are in MTK's own coefficient form.
+role = "main"
+# Not in the device tree or the sensor driver; MTK's usual default for this
+# camera, not yet checked against a photo.
+rotation = 270
+
+# Stock AWB light sources (horizon, A, DNP, D65), from the white balance
+# gains in the vendor's AWB database: rg = G/R gain, bg = G/B gain.
+[[locus]]
+ct = 2300.0
+rg = 1.0684
+bg = 0.3400
+
+[[locus]]
+ct = 2850.0
+rg = 0.8591
+bg = 0.3938
+
+[[locus]]
+ct = 5100.0
+rg = 0.5753
+bg = 0.5805
+
+[[locus]]
+ct = 6500.0
+rg = 0.4719
+bg = 0.6481
+
+# Stock colour matrices (the vendor ISP database's fwccm, the full-strength
+# set), Q9 there. Horizon shares A's matrix.
+[[ccm]]
+ct = 2850.0
+m = [1.172, 0.033, -0.205, -0.586, 1.699, -0.113, -0.254, -1.357, 2.611]
+
+[[ccm]]
+ct = 3750.0
+m = [1.557, -0.482, -0.074, -0.348, 1.465, -0.117, -0.031, -0.936, 1.967]
+
+[[ccm]]
+ct = 4150.0
+m = [1.891, -0.822, -0.068, -0.422, 1.510, -0.088, -0.020, -0.955, 1.975]
+
+[[ccm]]
+ct = 6500.0
+m = [1.770, -0.742, -0.027, -0.201, 1.490, -0.289, 0.043, -0.881, 1.838]

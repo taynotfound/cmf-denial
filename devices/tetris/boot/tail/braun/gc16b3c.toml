@@ -1,0 +1,45 @@
+# The CMF Phone 1's front camera: GalaxyCore GC16B3C. Colour is its stock
+# tuning. No lens shading yet, as for the IMX882.
+# Not in the device tree or the sensor driver; MTK's usual default for this
+# camera, not yet checked against a photo.
+rotation = 90
+
+# Stock AWB light sources (horizon, A, DNP, D65), from the white balance
+# gains in the vendor's AWB database: rg = G/R gain, bg = G/B gain.
+[[locus]]
+ct = 2300.0
+rg = 1.0859
+bg = 0.3754
+
+[[locus]]
+ct = 2850.0
+rg = 0.8533
+bg = 0.4433
+
+[[locus]]
+ct = 5100.0
+rg = 0.5702
+bg = 0.6589
+
+[[locus]]
+ct = 6500.0
+rg = 0.4642
+bg = 0.7722
+
+# Stock colour matrices (the vendor ISP database's fwccm, the full-strength
+# set), Q9 there. Horizon shares A's matrix.
+[[ccm]]
+ct = 2850.0
+m = [1.062, 0.186, -0.248, -0.467, 1.699, -0.232, -0.203, -1.230, 2.434]
+
+[[ccm]]
+ct = 3750.0
+m = [1.535, -0.336, -0.199, -0.314, 1.576, -0.262, -0.074, -0.836, 1.910]
+
+[[ccm]]
+ct = 4150.0
+m = [1.617, -0.484, -0.133, -0.518, 1.734, -0.217, -0.129, -0.748, 1.877]
+
+[[ccm]]
+ct = 6500.0
+m = [1.725, -0.650, -0.074, -0.182, 1.570, -0.389, 0.008, -0.762, 1.754]

@@ -28,6 +28,34 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-13: camera colour from the stock tuning (no image yet)
+
+The stock vendor partition is still in `super` (`vendor_a`, ext4, at sector 5711440). Mounted read-only on the phone
+through a read-only loop device. MTK keeps the camera tuning there as SQLite databases under
+`/vendor/bin/crossbuild/DataSet/SQLiteModule/db/`. Copies are in `vault/phone/vendor-files/camera/` (not in git).
+
+Decoded (observed layouts, no headers available):
+- AWB (`awb/mt6878/ParameterDB_awb.db`, table `awb_groupnormal_Param`, rows `IMX882`, `GC16B3C`): column
+  `calibrate` holds 63 int32. From index 32: (R, G, B) gains, 512 = 1.0, for strobe, horizon, A, TL84, CWF, DNP,
+  D65, DF. D65 matches `d65gain`. `cct` holds 2300, 2850, 3750, 5100, 6500 K.
+- CCM (`tuning_DB/<sensor>_mipi_raw/mt6878/ISP_param.db`, column `fwccm`): 36 records of 372 bytes, two distinct
+  sets (full and softer). Word 0 is the count (5). Coefficients are signed 13-bit in 16-bit halves: M00/M01 at
+  words 2+k, M02 at 12+k, M10/M11 at 22+k, M12 at 32+k, M20/M21 at 42+k, M22 at 52+k. Rows sum to 512. The
+  light of each matrix comes from the R gains at word 62+k and the B gains at word 82+k: horizon, A, TL84, CWF, D65.
+- Lens shading (`lsccapct0..3tbl`, 32 KiB each, 17x17 grid per `lscconfig`): not decoded.
+- Orientation: not in the DT or `dtbo`; set in code in `libmtkcam_metastore.so`. Not found.
+
+`devices/tetris/boot/tail/braun/{imx882,gc16b3c}.toml` hold the locus (horizon, A, DNP, D65) and the four full
+matrices. Rotation is a guess (MTK's default: back 270, front 90 in braun's terms).
+
+Seen: `braunctl list` shows both cameras "tuned: 4 locus points, 4 matrices", turned 90 and 270, and shots work.
+The room was dark, so colour and rotation are not checked yet. The files are also in `/etc/braun/` on the phone
+(a test copy; remove it once an image with the tail copy boots).
+
+Also seen: during a recursive `grep` over the mounted vendor image, the phone reset ("Unhandled 64-bit el1h sync
+exception on CPU2, ESR 0x92000000 -- DABT (lower EL)" as the last journal line). Cause unknown; it came back by
+itself.
+
 ### 2026-12-13: Wi-Fi and Bluetooth back, camera in the build, VNC (`tetris-0017`, `tetris-0018`)
 
 Flashing is now done from Linux on the phone: `tools/flash-boot.sh NNNN` copies the image over SSH, writes `boot_a`
