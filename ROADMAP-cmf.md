@@ -76,13 +76,15 @@ before it is scored. Ordered by what blocks most.
 7. **Vibration.** ICS RT6010 on I2C0 0x5f, Nothing's driver ported (`tetris-0022`), hapticd drives it.
    Left: someone feels it; Denial's taps and ring/unlock patterns. Before that, stock DT has `haptic_f0=2338` on the command line.
    phonewave has `hapticd`. Find the IC, bring up the driver, check feedback on touch and on calls.
-8. **Ringtone, notification and unlock settings, touch sounds.** Check what Denial Settings offers on this phone;
+8. ~~**Ringtone, notification and unlock settings, touch sounds.**~~ Done in `tetris-0023`: ringtone (picked and
+   previewed; plays on a call through patched calls-manager, untested without a modem), call vibration, touch sounds.
+   Was: **Ringtone, notification and unlock settings, touch sounds.** Check what Denial Settings offers on this phone;
    wire the sound theme and haptics events to the hardware that works.
 9. **Fingerprint.** Stock DT has an FPC sensor (`fpc*` pins, `fingerprint_irq`). phonewave's `fpc` route serves an
    FPC1542 in a Beanpod TEE on a MediaTek phone; check this phone's TEE and trusted app against it.
 10. **GNSS.** MT6878 GPS is in connsys (`conn_gps_base` in the stock DT); needs the connectivity GPS driver and a
     location daemon. Depends on item 1.
-11. **Credits.** About page in Settings: name the person who tested and drove this port.
+11. ~~**Credits.**~~ Done in `tetris-0023` ("This phone" in About Denial). Was: About page in Settings: name the person who tested and drove this port.
 12. **Look and feel.** A finished theme (wallpaper, accent, icons, lock screen) that looks native, not a demo;
     then a set of screenshots of real use.
 

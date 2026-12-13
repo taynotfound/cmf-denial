@@ -1,0 +1,122 @@
+#!/usr/bin/env python3
+"""Touch sounds: a soft click for each tap and key, when Settings' "Touch
+sounds" is on. Also plays a ringtone once when it is picked in Settings.
+
+Denial asks hapticd for a single 15 ms pulse on a tap or a key (and 10 ms
+while a finger slides across keys, which stays silent). This watches those
+requests on the system bus and plays the click through the user's PipeWire.
+
+shortcut: hears only what Denial vibrates for, so with vibration off in
+Settings no tap reaches hapticd and none clicks; upgrade when Denial plays
+its own feedback sounds.
+
+usage: cmf-touch-sounds [USER]    (as root; default user tay)
+"""
+import json
+import os
+import pwd
+import subprocess
+import sys
+import threading
+import time
+
+USER = sys.argv[1] if len(sys.argv) > 1 else os.environ.get('CMF_USER', 'tay')
+SOUNDS = '/usr/share/sounds/denial-phone'
+CLICK = f'{SOUNDS}/touch.wav'
+# Settings' ringtone choices in order; the last one, Silent, has no file.
+RINGTONES = ('denial', 'glass', 'pulse', 'morning')
+TAP_MS = 15
+
+
+def values(home):
+    try:
+        with open(os.path.join(home, '.local/state/denial/settings/values.json')) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {}
+
+
+def touch_sounds_on(home):
+    return values(home).get('sound.touch') is True
+
+
+def preview_ringtones(home, play):
+    """Plays the ringtone once whenever Settings saves a new pick."""
+    last = values(home).get('sound.ringtone', 0)
+    while True:
+        time.sleep(0.4)
+        now = values(home).get('sound.ringtone', 0)
+        if now != last and isinstance(now, int) and 0 <= now < len(RINGTONES):
+            play(f'{SOUNDS}/ring-{RINGTONES[now]}.wav', 'Phone')
+        last = now
+
+
+def patterns(lines):
+    """Yields each PlayPattern call's steps, as (ms, level) pairs."""
+    steps, ms, inside = [], None, False
+    for line in lines:
+        line = line.strip()
+        if line.startswith(('method call', 'signal', 'method return', 'error')):
+            if inside:
+                yield steps
+            inside = 'member=PlayPattern' in line
+            steps, ms = [], None
+        elif inside and line.startswith('uint32 '):
+            ms = int(line.split()[1])
+        elif inside and line.startswith('double ') and ms is not None:
+            steps.append((ms, float(line.split()[1])))
+            ms = None
+    if inside:
+        yield steps
+
+
+def main():
+    u = pwd.getpwnam(USER)
+    env = dict(os.environ, XDG_RUNTIME_DIR=f'/run/user/{u.pw_uid}', HOME=u.pw_dir)
+
+    def play(path, role):
+        subprocess.Popen(['pw-play', f'--media-role={role}', path], env=env,
+                         user=u.pw_uid, group=u.pw_gid,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+
+    threading.Thread(target=preview_ringtones, args=(u.pw_dir, play), daemon=True).start()
+    mon = subprocess.Popen(
+        ['dbus-monitor', '--system',
+         "type='method_call',destination='org.hapticd',interface='org.hapticd.Haptics1',member='PlayPattern'"],
+        stdout=subprocess.PIPE, text=True, bufsize=1)
+    for steps in patterns(mon.stdout):
+        if len(steps) == 1 and steps[0][0] == TAP_MS and touch_sounds_on(u.pw_dir):
+            play(CLICK, 'Notification')
+
+
+def _check():
+    sample = """method call time=1 sender=:1.24 -> destination=org.hapticd serial=66 path=/org/hapticd/Haptics; interface=org.hapticd.Haptics1; member=PlayPattern
+   string ""
+   array [
+      struct {
+         uint32 15
+         double 0.6
+      }
+   ]
+method call time=2 sender=:1.9 -> destination=org.hapticd serial=3 path=/org/hapticd/Haptics; interface=org.hapticd.Haptics1; member=PlayPattern
+   string ""
+   array [
+      struct {
+         uint32 35
+         double 0.7
+      }
+      struct {
+         uint32 60
+         double 0
+      }
+   ]
+""".splitlines()
+    assert list(patterns(sample)) == [[(15, 0.6)], [(35, 0.7), (60, 0.0)]]
+
+
+if __name__ == '__main__':
+    if sys.argv[1:] == ['--check']:
+        _check()
+        print('ok')
+    else:
+        main()

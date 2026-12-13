@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0022` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0023` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,39 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: ringtone, call vibration, touch sounds, credits (`tetris-0023`)
+
+Denial's Settings greys out Ringtone, Vibrate for calls and Touch sounds ("fixed"). Nothing in Denial reads them.
+This phone now runs patched copies of Settings and calls-manager. `tools/build-apps.sh` builds them on the host,
+cross-compiled with the phone's libraries in `out/rust/phone`, and installs them to `/usr/local/bin`:
+- `devices/tetris/apps/settings-tetris.patch` (denial-apps `a4d55b69`, as in denial 0.7.1) makes the three rows
+  editable. Settings stores them in `~/.local/state/denial/settings/values.json`. About Denial gets a "This phone"
+  section, read from `denial/credits` in the boot tail.
+- `devices/tetris/apps/calls-manager-ringtone.patch` (phonewave `7fc169f5`): while a call rings, calls-manager loops
+  the chosen ringtone (`pw-play --media-role=Phone`). It vibrates only with "Vibrate for calls" on.
+- `devices/tetris/sounds/make-sounds.py` synthesises the four ringtones and the touch and key clicks at install
+  time (`tools/install-rootfs.sh`), to `/usr/share/sounds/denial-phone/`.
+- `cmf-touch-sounds.service` watches hapticd's `PlayPattern` calls on the system bus. For each single 15 ms pulse it
+  plays `touch.wav`, if Touch sounds is on. It also plays a ringtone once when a new one is picked.
+- The Settings desktop entry is overridden in `/usr/local/share/applications`, and `DENIAL_SETTINGS_BINARY` is set
+  for the session. The home icon starts the desktop entry's `Exec`, not the variable.
+
+A full cargo build on the phone (`--jobs 6`) reset it at about 520 s. The ramoops console of the next boot shows
+nothing about it. Cause unknown; the builds now run on the host.
+
+Seen on 0023, over VNC:
+- The three rows are editable, and a toggle and a pick are written to `values.json`.
+- Picking Pulse starts a playback (PCM running).
+- A home-screen swipe gives a 15 ms `PlayPattern`, and with Touch sounds on the PCM starts.
+- About Denial lists taynotfound under "This phone".
+
+Not seen:
+- nobody has heard the sounds;
+- an incoming call (no modem in dmail yet), so the ringtone in calls-manager is tested only by its unit test.
+
+Taps inside apps (GPUI) ask for no haptics, so they make no click. The shell's gestures, launcher, lock screen and
+keyboard do.
 
 ### 2026-12-13: vibration driver (`tetris-0020` to `tetris-0022`)
 

@@ -1,0 +1,124 @@
+diff --git a/src/denial.rs b/src/denial.rs
+index aaab9fb..9d0360e 100644
+--- a/src/denial.rs
++++ b/src/denial.rs
+@@ -28,3 +28,48 @@ pub fn calls_app(settings: &Value) -> String {
+         .unwrap_or(DEFAULT_CALLS_APP)
+         .to_owned()
+ }
++
++/// Where the ringtones are, by the names Settings offers.
++const RINGTONES: &str = "/usr/share/sounds/denial-phone";
++const RINGTONE_NAMES: &[&str] = &["denial", "glass", "pulse", "morning"];
++
++/// The ringtone's file, None for Silent, and whether calls vibrate: what
++/// the user picked in Settings (`sound.ringtone`, `sound.vibrate` in its
++/// `values.json`; a setting never changed keeps Settings' start, Denial's
++/// tone and vibration on).
++pub fn ring_settings() -> (Option<String>, bool) {
++    let values: Value = std::env::var_os("XDG_STATE_HOME")
++        .map(PathBuf::from)
++        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")))
++        .map(|dir| dir.join("denial/settings/values.json"))
++        .and_then(|path| std::fs::read(path).ok())
++        .and_then(|bytes| serde_json::from_slice(&bytes).ok())
++        .unwrap_or(Value::Null);
++    let pick = values["sound.ringtone"].as_u64().unwrap_or(0) as usize;
++    let tone = RINGTONE_NAMES
++        .get(pick)
++        .map(|name| format!("{RINGTONES}/ring-{name}.wav"));
++    (tone, values["sound.vibrate"].as_bool().unwrap_or(true))
++}
++
++#[cfg(test)]
++mod ring_tests {
++    use super::*;
++
++    #[test]
++    fn picks_by_index_and_silent_is_none() {
++        let dir = std::env::temp_dir().join(format!("cm-ring-{}", std::process::id()));
++        std::fs::create_dir_all(dir.join("denial/settings")).unwrap();
++        // SAFETY: the only test touching the environment.
++        unsafe { std::env::set_var("XDG_STATE_HOME", &dir) };
++        assert_eq!(ring_settings(), (Some(format!("{RINGTONES}/ring-denial.wav")), true));
++        std::fs::write(
++            dir.join("denial/settings/values.json"),
++            r#"{"sound.ringtone": 2, "sound.vibrate": false}"#,
++        )
++        .unwrap();
++        assert_eq!(ring_settings(), (Some(format!("{RINGTONES}/ring-pulse.wav")), false));
++        std::fs::write(dir.join("denial/settings/values.json"), r#"{"sound.ringtone": 4}"#).unwrap();
++        assert_eq!(ring_settings().0, None);
++    }
++}
+diff --git a/src/main.rs b/src/main.rs
+index 875e889..70a717e 100644
+--- a/src/main.rs
++++ b/src/main.rs
+@@ -8,6 +8,9 @@
+ //! - It posts the call as a notification of the calls app: ringing, an
+ //!   incoming-call banner with Decline and Answer; then, while the call goes
+ //!   on, a quiet one with Hang up. Answer opens the calls app on the call.
++//! - While a call rings here it also plays the ringtone picked in Settings,
++//!   looped through PipeWire, unless that is Silent; "Vibrate for calls"
++//!   off leaves the vibration out (Settings' values.json).
+ //! - While the phone is locked, a call ringing starts the calls app. Denial
+ //!   shows the calls app's window over the lock screen while that app's call
+ //!   notification stands (`lockScreen.callsApp` in Denial's settings).
+@@ -110,6 +113,8 @@ async fn run() -> zbus::Result<()> {
+     let mut token: Option<(u32, String)> = None;
+     // The call ringing that was last seen.
+     let mut rung: Option<u8> = None;
++    // The ringtone playing while a call rings; dropping it stops it.
++    let mut ringtone: Option<Ringtone> = None;
+     let mut event = Event::Calls;
+     loop {
+         match event {
+@@ -120,8 +125,14 @@ async fn run() -> zbus::Result<()> {
+                     .iter()
+                     .find(|call| call.3 == "incoming")
+                     .map(|call| call.0);
++                let picked = denial::ring_settings();
++                match (ringing.is_some(), &ringtone) {
++                    (true, None) => ringtone = picked.0.as_deref().and_then(Ringtone::start),
++                    (false, Some(_)) => ringtone = None,
++                    _ => {}
++                }
+                 match (ringing.is_some(), playing) {
+-                    (true, None) => playing = vibrate(&haptics).await,
++                    (true, None) if picked.1 => playing = vibrate(&haptics).await,
+                     (false, Some((effect, _))) => {
+                         if let Err(error) = haptics.cancel(effect).await {
+                             eprintln!("calls-manager: stopping the vibration: {error}");
+@@ -162,6 +173,31 @@ async fn run() -> zbus::Result<()> {
+     }
+ }
+ 
++/// The ringtone, looped by a shell in its own process group, so that one
++/// signal stops the loop and the player in it.
++struct Ringtone(std::process::Child);
++
++impl Ringtone {
++    fn start(path: &str) -> Option<Self> {
++        use std::os::unix::process::CommandExt;
++        Command::new("sh")
++            .args(["-c", "while pw-play --media-role=Phone \"$0\"; do :; done", path])
++            .process_group(0)
++            .spawn()
++            .map_err(|error| eprintln!("calls-manager: ringing: {error}"))
++            .ok()
++            .map(Self)
++    }
++}
++
++impl Drop for Ringtone {
++    fn drop(&mut self) {
++        // SAFETY: kill only sends a signal, to the group this loop leads.
++        unsafe { libc::kill(-(self.0.id() as i32), libc::SIGTERM) };
++        let _ = self.0.wait();
++    }
++}
++
+ /// Asks hapticd for the next 30 s of the ring.
+ async fn vibrate(haptics: &Haptics1Proxy<'_>) -> Option<(u64, Instant)> {
+     let steps: Vec<(u32, f64)> = (0..BEATS).flat_map(|_| [(ON, 1.0), (OFF, 0.0)]).collect();

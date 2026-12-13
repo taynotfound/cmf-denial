@@ -1,0 +1,11 @@
+[Unit]
+Description=Touch sounds and ringtone preview (Settings, Sound and vibration)
+After=hapticd.service dbus.service
+
+[Service]
+ExecStart=/usr/local/bin/cmf-touch-sounds
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

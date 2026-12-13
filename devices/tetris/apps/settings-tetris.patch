@@ -1,0 +1,86 @@
+diff --git a/apps/settings/src/catalog.rs b/apps/settings/src/catalog.rs
+index 61ed9a9..e2d0c9a 100644
+--- a/apps/settings/src/catalog.rs
++++ b/apps/settings/src/catalog.rs
+@@ -521,17 +521,16 @@ pub static GROUPS: &[Group] = &[
+                                 "sound.ringtone",
+                                 "Ringtone",
+                                 Kind::Choice(&["Denial", "Glass", "Pulse", "Morning", "Silent"], 0),
+-                            )
+-                            .fixed(),
++                            ),
+                             item("sound.vibrate", "Vibrate for calls", Kind::Toggle(true))
+-                                .icon(Icon::Vibrate)
+-                                .fixed(),
++                                .icon(Icon::Vibrate),
+                         ],
+                     ),
+                     section(
+                         "Feedback",
+                         &[
+-                            item("sound.touch", "Touch sounds", Kind::Toggle(false)).fixed(),
++                            item("sound.touch", "Touch sounds", Kind::Toggle(false))
++                                .detail("Taps and keys"),
+                             item("sound.vibration", "Vibration", Kind::Toggle(true))
+                                 .detail("Taps, keys, long presses and a rejected fingerprint")
+                                 .icon(Icon::Vibrate)
+diff --git a/apps/settings/src/settings/phone.rs b/apps/settings/src/settings/phone.rs
+index 013919e..0ca850e 100644
+--- a/apps/settings/src/settings/phone.rs
++++ b/apps/settings/src/settings/phone.rs
+@@ -79,6 +79,19 @@ const BUILT_ON: &[(&str, &str)] = &[
+     ("Yaru", "App icons, under CC BY-SA 4.0"),
+ ];
+ 
++/// Who brought Denial to this phone, as its boot image says: one
++/// `name<TAB>what they did` a line in `/usr/lib/modules/<release>/denial/credits`.
++fn port_credits() -> Vec<(String, String)> {
++    let release = std::fs::read_to_string("/proc/sys/kernel/osrelease").unwrap_or_default();
++    std::fs::read_to_string(format!("/usr/lib/modules/{}/denial/credits", release.trim()))
++        .unwrap_or_default()
++        .lines()
++        .filter_map(|line| line.split_once('\t'))
++        .map(|(name, did)| (name.trim().to_owned(), did.trim().to_owned()))
++        .filter(|(name, _)| !name.is_empty())
++        .collect()
++}
++
+ impl Settings {
+     /// About Denial: the wordmark, how to support the project, and who
+     /// and what it comes from.
+@@ -153,6 +166,16 @@ impl Settings {
+                          Opus 5.5.",
+                     )),
+             );
++        let port = port_credits();
++        let port_island = self.rows_island(port.iter().enumerate(), 0., |(i, (name, did)), ends| {
++            self.row(
++                SharedString::from(format!("port-credit-{i}")),
++                None,
++                name.clone(),
++                Some(say(did.clone())),
++                ends,
++            )
++        });
+         let built_on = self.rows_island(BUILT_ON.iter(), 0., |(name, does), ends| {
+             self.row(*name, None, *name, None, ends)
+                 .child(self.value(*does))
+@@ -166,9 +189,16 @@ impl Settings {
+             help,
+             self.chip_row("Credits"),
+             author,
+-            self.chip_row("Built on"),
+-            built_on,
+         ]
++        .into_iter()
++        .chain(
++            (!port.is_empty())
++                .then(|| [self.chip_row("This phone"), port_island])
++                .into_iter()
++                .flatten(),
++        )
++        .chain([self.chip_row("Built on"), built_on])
++        .collect()
+     }
+ 
+     /// Denial's wordmark, `width` wide: its letters in the foreground, its
