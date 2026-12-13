@@ -64,6 +64,16 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
   is not a plain page-table base on this chip (or the secure side owns it). Nothing written, same SMPU violation.
   Display unaffected. Open: the mt6878 M4U register layout (bank bases, PT base format, who programs it: kernel or
   TF-A through `MTK_SIP_IOMMU_CONTROL`). Downstream has only `iommu_debug.c` port tables for mt6878, not the core.
+- **First frame (seen):** the M4U is shadowed by the hypervisor ("hyp-mmu type2", SMC 0xbb00ffa4 returns 1). The
+  write to +0x0 is trapped (reads back 0x7b900000, the shadow), and mappings only take effect after SMC
+  `HYP_PMM_HYPMMU_TYPE2_INV` 0xbb00ffa7 (sa, ea in `MTK_IOMMU_TLB_ADDR` form, tab_id 0 = MM). `IOVA_TO_PHYS` 0xbb00ffa6
+  then gives 0x42580608 for IOVA 0x42580000. With `m4u=3` (now default) all 384000 bytes are written, no SMPU
+  violation: 640x480 packed RAW10, 8 Bayer color bars (TM pattern 0xc). On MT6878 camera traffic is always
+  translated (downstream sets `SKIP_CFG_PORT`; larb MMU_EN is not the switch). Before the fix, faults went to
+  IVRP 0x114 = 0xc0000007 (PA 0x7_c000_0000), which is what the SMPU flagged. Source: `drivers/iommu/mtk_iommu.c` in
+  NothingOSS/android_kernel_device_modules_6.1_nothing_mt6878 (`mt6878_data_disp`).
+- Next: the real GC16B3C path (CSI D-PHY on SENINF_1, sensor init over i2c4), then a V4L2 driver with a proper
+  IOMMU domain instead of the hand-made table.
 - Older guesses (before the above): TM needs a pixel mode other than 1 or the vendor's DFS step; or the TM output is only valid
   in stagger/VC mode with a matching cammux VC filter. Next: compare with the real sensor path (GC16B3C streaming
   through the CSI PHY), which the vendor code also drives.

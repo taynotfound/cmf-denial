@@ -6,6 +6,7 @@
  * frame. debugfs cmf-cam/status shows the engine registers, cmf-cam/frame
  * the buffer. Unbind to stop.
  */
+#include <linux/arm-smccc.h>
 #include <linux/clk.h>
 #include <linux/debugfs.h>
 #include <linux/delay.h>
@@ -34,8 +35,12 @@ module_param(pixmode, uint, 0444);
 module_param(dt, uint, 0444);
 static unsigned int filter = 1, tmw = 640, tmh = 480;
 module_param(filter, uint, 0444);
-/* 1: own the disp M4U with an identity table over the buffer; 2: also larb14 port 1 MMU_EN */
-static unsigned int m4u;
+/*
+ * 1: own the disp M4U with an identity table over the buffer; 2: also larb14
+ * port 1 MMU_EN; 3: as 1, then sync the range with the hypervisor that shadows
+ * the M4U (SMC IDs from MediaTek's mtk_iommu.c).
+ */
+static unsigned int m4u = 3;
 module_param(m4u, uint, 0444);
 module_param(tmw, uint, 0444);	/* test model size, 0 = vendor default */
 module_param(tmh, uint, 0444);
@@ -325,8 +330,23 @@ static int cmf_tm_probe(struct platform_device *pdev)
 		writel(lower_32_bits(pt_dma), mm);
 		writel(3, mm + 0x2c);	/* INV_SEL_GEN2: both MMUs */
 		writel(2, mm + 0x20);	/* invalidate all */
-		if (m4u > 1)
+		if (m4u == 2)
 			writel(readl(t->larb + 0x384) | 1, t->larb + 0x384);
+		if (m4u == 3) {
+			struct arm_smccc_res r;
+			u64 end = t->buf_dma + t->size - 1;
+
+			arm_smccc_smc(0xbb00ffa4, 0, 0, 0, 0, 0, 0, 0, &r);	/* TYPE2_EN? */
+			dev_info(dev, "m4u: hyp type2 %lu\n", r.a0);
+			arm_smccc_smc(0xbb00ffa7, (lower_32_bits(t->buf_dma) & GENMASK(31, 12)) |
+				      upper_32_bits(t->buf_dma),
+				      (lower_32_bits(end) & GENMASK(31, 12)) | upper_32_bits(end),
+				      0 /* MM_TABLE */, 0, 0, 0, 0, &r);
+			dev_info(dev, "m4u: type2 inv %lu\n", r.a0);
+			arm_smccc_smc(0xbb00ffa6, lower_32_bits(t->buf_dma), upper_32_bits(t->buf_dma),
+				      0, 0, 0, 0, 0, &r);
+			dev_info(dev, "m4u: iova %pad -> %#lx, pt now %#x\n", &t->buf_dma, r.a0, readl(mm));
+		}
 	}
 
 	ret = sv_reset(t);
