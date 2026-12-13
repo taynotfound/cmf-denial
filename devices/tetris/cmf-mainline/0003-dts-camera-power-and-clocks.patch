@@ -36,7 +36,7 @@
  			display-power-controller {
  				compatible = "mediatek,mt6878-display-power-controller";
  				#address-cells = <0x01>;
-@@ -1074,6 +1103,35 @@
+@@ -1074,6 +1103,39 @@
  			};
  		};
  
@@ -54,7 +54,7 @@
 +			#clock-cells = <1>;
 +		};
 +
-+		/* Bring-up test: powers cam-main and opens the CAMSV-path clocks while bound. */
++		/* Camera capture (cmf_cam): cam-main, CSI, the CAMSV-path clocks, sensor GPIOs. */
 +		camera-power-test {
 +			compatible = "nothing,tetris-camera-power-test";
 +			power-domains = <&cmf_cam_pc 13>, <&cmf_cam_pc 3>;
@@ -67,6 +67,10 @@
 +			clock-names = "cam", "seninf", "camsv", "cam2mm0", "camsv-con", "smi-apb",
 +				      "larb14", "camtg", "cam2mm1", "camsv-a", "top-seninf",
 +				      "top-seninf1", "top-camtm";
++			interrupts = <0x00 0x28b 0x04 0x00>;	/* CAMSV A */
++			/* sensor power and reset: GPIO 1, 19, 20, 21, 22, 23, 24, 25 */
++			gpios = <&cmf_md_pio 1 0>, <&cmf_md_pio 19 0>, <&cmf_md_pio 20 0>, <&cmf_md_pio 21 0>,
++				<&cmf_md_pio 22 0>, <&cmf_md_pio 23 0>, <&cmf_md_pio 24 0>, <&cmf_md_pio 25 0>;
 +		};
 +
  		spmi@1cc04000 {

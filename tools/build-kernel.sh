@@ -64,6 +64,23 @@ sed -i -e 's/^CONFIG_EROFS_FS=m$/CONFIG_EROFS_FS=y/' "$SRC/kernel/config-7.2.0-c
 # Landlock: pacman 7 sandboxes its downloads with it and refuses to sync without.
 sed -i -e 's/^# CONFIG_SECURITY_LANDLOCK is not set$/CONFIG_SECURITY_LANDLOCK=y/' "$SRC/kernel/config-7.2.0-cmf"
 grep -q '^CONFIG_SECURITY_LANDLOCK=y$' "$SRC/kernel/config-7.2.0-cmf"
+# Camera (devices/tetris/camera/cmf_cam.c): media controller, V4L2 subdev nodes,
+# vb2-dma-contig (only selectable through a driver: vivid) and CMA for the
+# 5-6 MB frame buffers. Later lines win over the ones above them.
+cat >> "$SRC/kernel/config-7.2.0-cmf" <<'CAMERA'
+CONFIG_CMA=y
+CONFIG_DMA_CMA=y
+CONFIG_CMA_SIZE_MBYTES=96
+CONFIG_MEDIA_SUPPORT=m
+CONFIG_MEDIA_SUPPORT_FILTER=y
+CONFIG_MEDIA_CAMERA_SUPPORT=y
+CONFIG_MEDIA_TEST_SUPPORT=y
+CONFIG_MEDIA_CONTROLLER=y
+CONFIG_VIDEO_DEV=m
+CONFIG_VIDEO_V4L2_SUBDEV_API=y
+CONFIG_V4L_TEST_DRIVERS=y
+CONFIG_VIDEO_VIVID=m
+CAMERA
 # Build the modules with the Image.
 sed -i -e 's/-j"$(nproc)" Image$/-j"$(nproc)" Image modules/' "$SRC/scripts/build-kernel.sh"
 grep -q 'Image modules$' "$SRC/scripts/build-kernel.sh"

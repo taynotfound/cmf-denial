@@ -1,4 +1,4 @@
-# Build out of tree against out/kernel. cmf_cam_tm_drv also needs the Nothing
+# Build out of tree against out/kernel. cmf_cam_drv also needs the Nothing
 # camera sources unpacked in out/ (see PORTING-cmf.md) and seninf_hw.c linked to
 # out/nothing-modules/mtkcam/camsys/isp7sp/cam/mtk_csi_phy_3_1/mtk_cam-seninf-hw_phy_3_1.c.
 NM := $(src)/../../../out/nothing-modules/mtkcam
@@ -8,5 +8,5 @@ ccflags-y := -I$(NM)/camsys/isp7sp/cam -I$(NM)/camsys/isp7sp/cam/mtk_csi_phy_3_1
 	-I$(ND)/clk/mediatek -I$(ND)/misc/mediatek/imgsensor/inc \
 	-I$(ND)/misc/mediatek/include/mt-plat -include linux/vmalloc.h -Wno-error
 
-obj-m := cmf_cam_mclk.o cmf_cam_power.o cmf_cam_tm_drv.o
-cmf_cam_tm_drv-y := cmf_cam_tm.o seninf_stubs.o seninf_hw.o
+obj-m := cmf_cam_mclk.o cmf_cam_power.o cmf_cam_drv.o
+cmf_cam_drv-y := cmf_cam.o seninf_stubs.o seninf_hw.o

@@ -28,6 +28,40 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-13: V4L2 camera driver, photos through braun (`tetris-0016` + `cmf_cam_drv.ko`)
+
+`tetris-0016` adds CMA (96 MiB), the media/V4L2 core as modules, and the CAMSV IRQ and sensor GPIOs to the
+camera node. `devices/tetris/camera/cmf_cam.c` (was `cmf_cam_tm.c`) is now a V4L2 driver, built out of tree into
+`cmf_cam_drv.ko` and loaded by hand:
+`modprobe -a videodev mc videobuf2-dma-contig videobuf2-v4l2; insmod cmf_cam_drv.ko`.
+
+Seen on the phone:
+- Graph `mtk-seninf`: `imx882 8-001a` and `gc16b3c 4-0010` -> `seninf` -> `camsv` -> `camsv video` (MPLANE,
+  vb2-dma-contig). `braunctl list` finds both cameras with the right size, line time, exposure and gain ranges.
+- Python MMAP client (`v4l2cap.py`, scratch): 2048x1152, 28-30 fps, sequence counts up, IRQ-driven
+  (SPI 0x28b, DONE_STATUS 0x348 bit 16).
+- First frames all zero. Only the first SMC sync (0xbb00ffa6) of our M4U table took; the hypervisor returned 0
+  for the next buffers and SMPU logged violations. Fix: sync the whole 0x40000000-0xffffffff identity range once at
+  probe. All five probe addresses then translate, and SMPU stays clean. Shortcut: camera DMA can reach all low DRAM.
+- Sample position: with FORMAT_TAG 0xf the 10-bit sample sits in bits 15..6 (dark frame: values in steps of 64
+  around 64 << 6; test-pattern values match). The driver now offers `SRGGB16`. A sweep of FORMAT_TAG 0x10-0x1e
+  while streaming hung the phone (reboot, no log); do not repeat.
+- braun (Denial's camera service) assumes bits 13..4. Patched to take `sample_shift = 6` from the sensor profile
+  (`devices/tetris/camera/braun/0001-mt6878-camsv-sample-shift.patch`), cross-built (upstream rustc 1.100.1 with
+  the aarch64 std, linked against the phone's glibc) and installed over `/usr/bin/braun{,ctl}`. The packaged
+  binaries are kept as `/usr/bin/braun{,ctl}.pkg` on the phone.
+- braun segfaults when it imports the CAMSV buffers into Vulkan (packaged and patched binary alike). With
+  `BRAUN_CPU=1` (drop-in in `devices/tetris/rootfs/etc/systemd/system/braun.service.d/`) it works:
+  `braunctl shot imx882` and `braunctl shot gc16b3c` give real photos with auto exposure (16-frame merge). Colour
+  untuned (rear slightly magenta).
+- Unrelated, seen on every boot of `tetris-0016`: `conninfra` oopses in probe (`string+0xb8`, after
+  "failed to parse 'coex_wmt_epa_elna'"), `cmf-wifi: failed (139)`, so no Wi-Fi.
+
+Not done:
+- `cmf_cam_drv.ko`, the sensor tables (`/usr/lib/firmware/cmf-cam/`) and the braun profiles are copied by hand; the
+  build does not produce or install them yet.
+- Vulkan dma-buf import crash, colour tuning, rotation values, the Camera app.
+
 ### 2026-12-13: first rear-camera frame, IMX882 over C-PHY (`tetris-0015`, module only)
 
 Seen on the phone:

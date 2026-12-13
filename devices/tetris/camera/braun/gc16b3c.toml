@@ -1,0 +1,8 @@
+# GalaxyCore GC16B3C (CMF Phone 1 front). Gain is code / 1024 (Nothing's driver:
+# BASEGAIN 1x to 16x). Black level seen on the phone: 64.
+black = 64
+white = 1000
+analogue_gain = { m0 = 1, c0 = 0, m1 = 0, c1 = 1024 }
+max_gain = 16
+# CAMSV on MT6878 writes the sample in bits 15..6.
+sample_shift = 6

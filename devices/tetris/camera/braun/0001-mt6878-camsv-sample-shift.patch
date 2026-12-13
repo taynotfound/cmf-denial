@@ -1,0 +1,173 @@
+diff --git a/src/camera.rs b/src/camera.rs
+index 892470f..f1d4b01 100644
+--- a/src/camera.rs
++++ b/src/camera.rs
+@@ -27,8 +27,9 @@ const MTK_SENINF: &str = "mtk-seninf";
+ pub enum Pipeline {
+     /// Qualcomm CAMSS: packed MIPI RAW10 (5 bytes per 4 pixels).
+     QcomCamss,
+-    /// MediaTek ISP 6s: unpacked 10-bit left-aligned in 16-bit LE (`S*14`, `>> 4`).
+-    MtkSeninf { camsv: String, video: String },
++    /// MediaTek CAMSV: unpacked 10-bit samples in 16-bit LE words, shifted
++    /// up by `shift` (4 on ISP 6s, `S*14`; 6 on MT6878, `S*16`).
++    MtkSeninf { camsv: String, video: String, shift: u32 },
+ }
+ 
+ #[derive(Clone, Copy, Debug, PartialEq, Eq)]
+@@ -111,14 +112,18 @@ impl Bayer {
+         u32::from_le_bytes(code)
+     }
+ 
+-    /// The unpacked 16-bit LE pixel format MediaTek CAMSV writes (10-bit
+-    /// sample in bits 13..4, shifted right by 4).
+-    pub fn fourcc_u16(self) -> u32 {
+-        let code = match self {
+-            Bayer::Bggr => *b"BG14",
+-            Bayer::Gbrg => *b"GB14",
+-            Bayer::Grbg => *b"GR14",
+-            Bayer::Rggb => *b"RG14",
++    /// The unpacked 16-bit LE pixel format MediaTek CAMSV writes: the
++    /// 10-bit sample in bits 13..4 (`shift` 4) or 15..6 (`shift` 6).
++    pub fn fourcc_u16(self, shift: u32) -> u32 {
++        let code = match (self, shift) {
++            (Bayer::Bggr, 6) => *b"BYR2",
++            (Bayer::Gbrg, 6) => *b"GB16",
++            (Bayer::Grbg, 6) => *b"GR16",
++            (Bayer::Rggb, 6) => *b"RG16",
++            (Bayer::Bggr, _) => *b"BG14",
++            (Bayer::Gbrg, _) => *b"GB14",
++            (Bayer::Grbg, _) => *b"GR14",
++            (Bayer::Rggb, _) => *b"RG14",
+         };
+         u32::from_le_bytes(code)
+     }
+@@ -293,10 +298,10 @@ impl Camera {
+                 let low = (row[group + 4] >> (2 * (x % 4))) & 3;
+                 ((row[group + x % 4] as u32) << 2 | low as u32) as f32
+             }
+-            Pipeline::MtkSeninf { .. } => {
++            Pipeline::MtkSeninf { shift, .. } => {
+                 let lo = row[2 * x] as u16;
+                 let hi = row[2 * x + 1] as u16;
+-                (((hi << 8) | lo) >> 4) as f32
++                (((hi << 8) | lo) >> shift) as f32
+             }
+         }
+     }
+@@ -487,6 +492,7 @@ fn probe(graph: &Graph, media: &Path, entity: &Entity) -> Result<Camera, String>
+         Pipeline::MtkSeninf {
+             camsv: camsv_entity.name.clone(),
+             video: video_entity.name.clone(),
++            shift: sensor_profile.sample_shift.unwrap_or(4),
+         }
+     } else {
+         Pipeline::QcomCamss
+diff --git a/src/device.rs b/src/device.rs
+index d541e38..3a1f19a 100644
+--- a/src/device.rs
++++ b/src/device.rs
+@@ -107,7 +107,7 @@ impl Device {
+                     0,
+                 )
+             }
+-            Pipeline::MtkSeninf { camsv, video } => {
++            Pipeline::MtkSeninf { camsv, video, shift } => {
+                 graph.link(&camera.entity, 0, &camera.phy, 0, true)?;
+                 graph.link(&camera.phy, 1, camsv, 0, true)?;
+ 
+@@ -118,7 +118,7 @@ impl Device {
+                 format(&camsv_sd, 0)?;
+                 (
+                     graph.node(video)?,
+-                    camera.bayer.fourcc_u16(),
++                    camera.bayer.fourcc_u16(*shift),
+                     camera.width as usize * 2,
+                     if gpu_dmabuf {
+                         0
+diff --git a/src/gpu.rs b/src/gpu.rs
+index 477c166..edcc701 100644
+--- a/src/gpu.rs
++++ b/src/gpu.rs
+@@ -885,8 +885,11 @@ impl GpuSession {
+         let knee = clip - CLIP_RAMP;
+         let has_shading = !camera.colour.shading.is_empty();
+         let is_mtk = matches!(camera.pipeline, Pipeline::MtkSeninf { .. });
+-        let flags =
+-            u32::from(camera.mirror) | (u32::from(is_mtk) << 1) | (u32::from(has_shading) << 2);
++        let shift6 = matches!(camera.pipeline, Pipeline::MtkSeninf { shift: 6, .. });
++        let flags = u32::from(camera.mirror)
++            | (u32::from(is_mtk) << 1)
++            | (u32::from(has_shading) << 2)
++            | (u32::from(shift6) << 3);
+ 
+         let mut shading = [[1.0f32; 4]; SHADING_NODES];
+         if has_shading {
+diff --git a/src/isp.rs b/src/isp.rs
+index 45db89d..1eee69c 100644
+--- a/src/isp.rs
++++ b/src/isp.rs
+@@ -429,7 +429,10 @@ pub fn preview(
+     let [wr, wg, wb] = rendering.wb;
+     let m = rendering.ccm;
+     let has_shading = !camera.colour.shading.is_empty();
+-    let is_mtk = matches!(camera.pipeline, Pipeline::MtkSeninf { .. });
++    let (is_mtk, shift) = match camera.pipeline {
++        Pipeline::MtkSeninf { shift, .. } => (true, shift),
++        Pipeline::QcomCamss => (false, 0),
++    };
+     let zone_of_x: Vec<usize> = (0..width).map(|x| x * ZONES_X / width).collect();
+ 
+     // When lens shading is flat (untuned), precompute black subtraction,
+@@ -527,7 +530,7 @@ pub fn preview(
+                                     let s = |(dx, dy): (usize, usize)| {
+                                         let off = (left + dx) * 2;
+                                         let row = rows[dy];
+-                                        (u16::from_le_bytes([row[off], row[off + 1]]) >> 4)
++                                        (u16::from_le_bytes([row[off], row[off + 1]]) >> shift)
+                                             .min(1023)
+                                     };
+                                     [s(cell[0]), s(cell[1]), s(cell[2]), s(cell[3])]
+diff --git a/src/preview.wgsl b/src/preview.wgsl
+index 13107fd..ae94a78 100644
+--- a/src/preview.wgsl
++++ b/src/preview.wgsl
+@@ -10,7 +10,8 @@ struct Params {
+     // [stride, first_x, first_y, step]
+     dims1: vec4<u32>,
+     // [cells_x, cells_y, rotation, flags]
+-    // flags: bit 0 = mirror, bit 1 = is_mtk, bit 2 = has_shading
++    // flags: bit 0 = mirror, bit 1 = is_mtk, bit 2 = has_shading,
++    // bit 3 = MediaTek sample in bits 15..6 instead of 13..4
+     dims2: vec4<u32>,
+     // Bayer cell offsets for [R, G1, G2, B]
+     cell_dx: vec4<u32>,
+@@ -144,10 +145,11 @@ fn main(
+         if is_mtk {
+             let w0 = raw_words[(row0 + left * 2u) >> 2u];
+             let w1 = raw_words[(row1 + left * 2u) >> 2u];
+-            let p00 = f32(min((w0 & 0xffffu) >> 4u, 1023u));
+-            let p10 = f32(min((w0 >> 20u), 1023u));
+-            let p01 = f32(min((w1 & 0xffffu) >> 4u, 1023u));
+-            let p11 = f32(min((w1 >> 20u), 1023u));
++            let s = select(4u, 6u, (flags & 8u) != 0u);
++            let p00 = f32(min((w0 & 0xffffu) >> s, 1023u));
++            let p10 = f32(min((w0 >> (16u + s)), 1023u));
++            let p01 = f32(min((w1 & 0xffffu) >> s, 1023u));
++            let p11 = f32(min((w1 >> (16u + s)), 1023u));
+             r0 = pick4(p00, p10, p01, p11, params.cell_dx.x, params.cell_dy.x);
+             g1 = pick4(p00, p10, p01, p11, params.cell_dx.y, params.cell_dy.y);
+             g2 = pick4(p00, p10, p01, p11, params.cell_dx.z, params.cell_dy.z);
+diff --git a/src/profile.rs b/src/profile.rs
+index 0ebd514..4354e0b 100644
+--- a/src/profile.rs
++++ b/src/profile.rs
+@@ -30,6 +30,9 @@ pub struct SensorProfile {
+     pub analogue_gain: Option<GainModel>,
+     /// The most analogue gain auto exposure uses.
+     pub max_gain: Option<f32>,
++    /// MediaTek only: how far CAMSV shifts the 10-bit sample up in its
++    /// 16-bit words. ISP 6s: 4 (V4L2 `S*14`); MT6878: 6 (`S*16`).
++    pub sample_shift: Option<u32>,
+ }
+ 
+ /// gain = (m0 x code + c0) / (m1 x code + c1), as SMIA sensors describe it:

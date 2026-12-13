@@ -1,0 +1,8 @@
+# Sony IMX882 (CMF Phone 1 rear). Gain is 16384 / (16384 - code), as Nothing's
+# driver has it; it caps the code at 0x3c00 (16x). Black level seen on the phone: 64.
+black = 64
+white = 1000
+analogue_gain = { m0 = 0, c0 = 16384, m1 = -1, c1 = 16384 }
+max_gain = 16
+# CAMSV on MT6878 writes the sample in bits 15..6.
+sample_shift = 6
