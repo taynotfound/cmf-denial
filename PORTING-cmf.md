@@ -28,6 +28,25 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-13: first front-camera frame (`tetris-0015`, module only)
+
+Seen on the phone:
+- `cmf_cam_tm_drv.ko csi=1 width=2304 height=1296` sets up CSI port 0 as 4-lane D-PHY (vendor `_set_csi_mipi`, all
+  defaults: settle from the 100 ns formula at SENINF_CK 312 MHz) and routes SENINF_1, mux 0, cammux 0 to CAMSV A,
+  with the same pixmode 3 / filter 1 / m4u 3 as the test pattern.
+- Sensor: `devices/tetris/camera/gc16b3c.py`. Power with `front-sensor-id.sh` (after `cmf_cam_mclk.ko`). Then write
+  the init table (247 regs), then the 2304x1296 table (358 regs), then load the module, then `0x0100 = 1`.
+  - With only the mode table, the lanes stay in LP-11 (CDPHY_RX_ANA_AD_0 0x333 / 0x33) and the CSI MAC counts
+    nothing. The init table is needed first.
+- Result:
+  - Mux 0 SIZE 0x05100900 (1296 x 2304); CSI MAC packet count 0x0511.
+  - CAMSV DONE, all 3732480 bytes written.
+  - At the default exposure (0x648 lines, 1x) the frame is at black level (64). With exposure 0xe30 and gain 8x
+    (0x0204 = 0x20), it shows the room (wall, picture frame). The 2x2 means put G at (0,1)/(1,0).
+- The buffer is MediaTek bit-packed RAW10, not MIPI packing: pixel x is bits 10x..10x+9 of the row read as one
+  little-endian number.
+- Not done: AE/AWB, the Bayer phase (R/B unconfirmed), a V4L2 driver, the rear IMX882.
+
 ### 2026-12-13: camera capture path (`tetris-0015`)
 
 - `tetris-0015` (sha256 `348b4610…`) on `boot_a`, boots. Patch 0003 gives the `camera-power-test` node both camera

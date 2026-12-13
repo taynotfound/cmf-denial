@@ -44,6 +44,13 @@ static unsigned int m4u = 3;
 module_param(m4u, uint, 0444);
 module_param(tmw, uint, 0444);	/* test model size, 0 = vendor default */
 module_param(tmh, uint, 0444);
+/* 1: take the front GC16B3C on CSI port 0 (4-lane D-PHY) instead of the test model */
+static unsigned int csi;
+module_param(csi, uint, 0444);
+static unsigned long pixrate = 280320000;
+module_param(pixrate, ulong, 0444);
+
+int mux2mux_vr(struct seninf_ctx *ctx, int mux, int cammux, int vc_idx);
 
 /* CAMSV A (camsv-id 0, cammux 0, larb14 ports 0/1) */
 #define SV_CENTRAL	0x1a100000
@@ -203,6 +210,25 @@ static int seninf_tm(struct cmf_tm *t)
 	ret = mtk_csi_phy_3_1._init_port(ctx, CSI_PORT_0);
 	if (ret)
 		return ret;
+	if (csi) {
+		ctx->is_cphy = 0;
+		ctx->num_data_lanes = 4;
+		ctx->mipi_pixel_rate = pixrate;
+		mtk_csi_phy_3_1._reset(ctx, ctx->seninfIdx);
+		ret = mtk_csi_phy_3_1._set_csi_mipi(ctx);
+		if (ret)
+			return ret;
+		/* Same mux and cammux route as the test model, fed by SENINF_1. */
+		mtk_csi_phy_3_1._mux(ctx, 0);
+		mtk_csi_phy_3_1._set_mux_ctrl(ctx, 0, 0, 0, MIPI_SENSOR, pixmode);
+		mtk_csi_phy_3_1._set_top_mux_ctrl(ctx, 0, ctx->seninfIdx);
+		mtk_csi_phy_3_1._set_cammux_vc(ctx, 0, 0, dt, filter, filter);
+		mtk_csi_phy_3_1._set_cammux_tag(ctx, 0, 0, dt, 0, 1);
+		mtk_csi_phy_3_1._set_cammux_src(ctx, mux2mux_vr(ctx, 0, 0, 0), 0, 0, 0, 0);
+		mtk_csi_phy_3_1._set_cammux_chk_pixel_mode(ctx, 0, pixmode);
+		mtk_csi_phy_3_1._cammux(ctx, 0);
+		return 0;
+	}
 	ret = mtk_csi_phy_3_1._set_test_model(ctx, 0, 0, pixmode, filter, 0, 0, dt, 0);
 	if (ret)
 		return ret;
