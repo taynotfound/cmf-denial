@@ -1,0 +1,120 @@
+#!/bin/bash
+# Build a tetris boot image: cmf-mainline's kernel, DTB and boot shim, with our
+# initramfs change (root on the whole userdata partition, devices/tetris/initramfs/).
+#
+# usage: tools/build-kernel.sh NNNN
+#   writes vault/images/tetris-NNNN/boot.img
+#
+# Needs: refs/cmf-mainline (tools/fetch-references.sh cmf-mainline), clang/lld,
+# flex, bison, bc, dtc or the kernel's own, mkbootimg, avbtool, zstd, openssl.
+# Inputs that are not in git:
+#   BUSYBOX   static arm64 busybox (default: out/busybox)
+#   vault/phone/vendor-files/vendor-firmware.tar   from the phone (speaker tuning)
+#   vault/keys/avb.pem                              generated on first run
+# Linux firmware for the GPU comes from the host's linux-firmware package.
+set -euo pipefail
+
+N=${1:?usage: $0 NNNN}
+TOP=$(cd "$(dirname "$0")/.." && pwd)
+WORK=$TOP/out/kernel
+SRC=$WORK/cmf-src
+OUT=$TOP/vault/images/tetris-$N
+BUSYBOX=${BUSYBOX:-$TOP/out/busybox}
+KEY=$TOP/vault/keys/avb.pem
+
+[ -d "$TOP/refs/cmf-mainline/.git" ] || { echo "run tools/fetch-references.sh cmf-mainline"; exit 1; }
+[ ! -e "$OUT/boot.img" ] || { echo "$OUT/boot.img exists; image numbers are never reused"; exit 1; }
+mkdir -p "$WORK" "$OUT" "$(dirname "$KEY")"
+
+# cmf-mainline at the pinned commit, plus our patches.
+rm -rf "$SRC" && mkdir -p "$SRC"
+git -C "$TOP/refs/cmf-mainline" archive HEAD | tar -x -C "$SRC"
+for p in "$TOP"/devices/tetris/cmf-mainline/*.patch; do
+    patch -d "$SRC" -p1 --no-backup-if-mismatch < "$p"
+done
+# cmf-dmarea is only for the reserved-file root in Android's /data, which this
+# phone does not use; drop it so no aarch64 gcc is needed.
+sed -i -e '/cmf-dmarea/d' "$SRC/scripts/build-kernel.sh"
+# The device's boot tail (devices/tetris/boot/tail) goes into the initramfs as /tail.
+python3 - "$SRC/scripts/build-kernel.sh" "$TOP/devices/tetris/boot/tail" <<'EOF'
+import os, sys
+script, tail = sys.argv[1], sys.argv[2]
+lines = ["dir /tail 0755 0 0"]
+for d, dirs, files in sorted(os.walk(tail)):
+    dirs.sort()
+    for n in dirs + sorted(files):
+        p = os.path.join(d, n); rel = os.path.relpath(p, tail)
+        if os.path.islink(p):
+            lines.append(f"slink /tail/{rel} {os.readlink(p)} 0777 0 0")
+        elif os.path.isdir(p):
+            lines.append(f"dir /tail/{rel} 0755 0 0")
+        else:
+            lines.append(f"file /tail/{rel} {p} 0644 0 0")
+s = open(script).read()
+anchor = 'if [ -n "$AREA" ]; then\n'
+assert s.count(anchor) == 1
+block = "cat >> initramfs.list <<'TAIL'\n" + "\n".join(lines) + "\nTAIL\n"
+open(script, "w").write(s.replace(anchor, block + anchor))
+EOF
+
+# erofs built in: it mounts the module tail, so it cannot be a module itself.
+sed -i -e 's/^CONFIG_EROFS_FS=m$/CONFIG_EROFS_FS=y/' "$SRC/kernel/config-7.2.0-cmf"
+# Build the modules with the Image.
+sed -i -e 's/-j"$(nproc)" Image$/-j"$(nproc)" Image modules/' "$SRC/scripts/build-kernel.sh"
+grep -q 'Image modules$' "$SRC/scripts/build-kernel.sh"
+
+# Firmware built into the kernel.
+FW=$WORK/firmware
+mkdir -p "$FW/arm/mali/arch11.8" "$FW/cmf"
+zstd -qdf /usr/lib/firmware/arm/mali/arch11.8/mali_csffw.bin.zst -o "$FW/arm/mali/arch11.8/mali_csffw.bin"
+tar -xf "$TOP/vault/phone/vendor-files/vendor-firmware.tar" -O firmware/aw882xx_acf.bin > "$FW/cmf/aw882xx_acf.bin"
+
+# The kernel tree is reused between builds.
+if [ ! -d "$WORK/linux/.git" ]; then
+    git clone --filter=blob:none https://github.com/MT6878-Mainline/linux.git "$WORK/linux"
+fi
+git -C "$WORK/linux" am --abort 2>/dev/null || true
+
+BUSYBOX=$BUSYBOX FIRMWARE_DIR=$FW "$SRC/scripts/build-kernel.sh" "$WORK"
+
+# Module tail: an erofs with lib/modules/<release>/, mounted by our init at
+# /usr/lib/modules (phonewave's layout).
+MODROOT=$WORK/modroot
+rm -rf "$MODROOT"
+make -C "$WORK/linux" O="$WORK/out" ARCH=arm64 LLVM=1 LOCALVERSION=+ \
+    INSTALL_MOD_PATH="$MODROOT" INSTALL_MOD_STRIP=1 modules_install
+rm -f "$MODROOT"/lib/modules/*/build
+rm -f "$WORK/tail.erofs"
+mkfs.erofs -T0 --all-root "$WORK/tail.erofs" "$MODROOT/lib/modules"
+
+[ -s "$KEY" ] || openssl genrsa -out "$KEY" 2048
+TOOLS=$WORK/aosp-tools
+mkdir -p "$TOOLS"
+ln -sf "$(command -v mkbootimg)" "$TOOLS/mkbootimg.py"
+ln -sf "$(command -v avbtool)" "$TOOLS/avbtool.py"
+python3 "$SRC/scripts/build-boot-image.py" --image "$WORK/out/arch/arm64/boot/Image" \
+    --dtb "$WORK/out/cmf-phone-1.dtb" --key "$KEY" --aosp-tools "$TOOLS" --out "$OUT/boot.img"
+
+# Append the tail behind the kernel (header v4, no ramdisk: 4 KiB header +
+# kernel padded to 4 KiB), then sign again with the same properties.
+props=$(avbtool info_image --image "$OUT/boot.img" | sed -n 's/^ *Prop: \(.*\) -> .\(.*\).$/\1:\2/p')
+avbtool erase_footer --image "$OUT/boot.img"
+python3 - "$OUT/boot.img" "$WORK/tail.erofs" <<'PY'
+import struct, sys
+img, tail = sys.argv[1], sys.argv[2]
+b = open(img, "rb").read()
+assert b[:8] == b"ANDROID!" and struct.unpack_from("<I", b, 40)[0] == 4, "not a v4 boot image"
+kernel, ramdisk = struct.unpack_from("<II", b, 8)
+off = 4096 + (kernel + 4095) // 4096 * 4096 + (ramdisk + 4095) // 4096 * 4096
+assert len(b) <= off, (len(b), off)
+t = open(tail, "rb").read()
+assert t[1024:1028] == bytes.fromhex("e2e1f5e0"), "no erofs magic"
+open(img, "wb").write(b.ljust(off, b"\0") + t)
+print(f"tail at {off}, {len(t)} bytes")
+PY
+args=()
+while IFS= read -r p; do args+=(--prop "$p"); done <<< "$props"
+avbtool add_hash_footer --image "$OUT/boot.img" --partition_name boot \
+    --partition_size $((64 * 1024 * 1024)) --key "$KEY" --algorithm SHA256_RSA2048 "${args[@]}"
+avbtool info_image --image "$OUT/boot.img" | grep -E 'Image size|Prop'
+(cd "$OUT" && sha256sum boot.img | tee SHA256SUMS)

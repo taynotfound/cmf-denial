@@ -1,0 +1,81 @@
+--- a/initramfs/init
++++ b/initramfs/init
+@@ -92,6 +92,14 @@
+ 
+     mkdir -p functions/acm.gs0
+     ln -sf functions/acm.gs0 configs/c.1/acm.gs0
++    # tetris: ECM network as on phonewave phones (the root gives usb0 10.77.71.2).
++    codename=$(tr '\0' '\n' < /proc/device-tree/compatible | head -n 1)
++    codename=${codename#*,}
++    mac=$(echo -n "$codename" | md5sum | sed 's/^\(..\)\(..\)\(..\)\(..\).*/02:\1:\2:\3:\4/')
++    mkdir -p functions/ecm.usb0
++    echo "$mac:01" > functions/ecm.usb0/host_addr
++    echo "$mac:02" > functions/ecm.usb0/dev_addr
++    ln -sf functions/ecm.usb0 configs/c.1/ecm.usb0
+ fi
+ 
+ i=0
+@@ -283,6 +291,63 @@
+     done
+     exec switch_root "$R" /sbin/init
+ }
++# --- tetris: Phonewave root on userdata ---------------------------------------
++# Same rule as phonewave's init_boot: an ext4 marked by phonewave-system's
++# /usr/lib/phonewave-system/root, mounted read-only; systemd remounts it from
++# fstab. Without one, the SD and rescue paths below run as before.
++# Kernel modules: an erofs behind the kernel in boot_a/boot_b (boot image
++# header v4: 4 KiB header, kernel and ramdisk each padded to 4 KiB).
++pw_modules() {
++    pwr=$1
++    release=$(uname -r)
++    for b in /sys/class/block/sd*; do
++        grep -qx 'PARTNAME=boot_[ab]' "$b/uevent" 2>/dev/null || continue
++        boot=/dev/${b##*/}
++        set -- $(dd if="$boot" bs=4 skip=2 count=2 2>/dev/null | od -An -tu4)
++        [ $# = 2 ] || continue
++        offset=$(( 4096 + ($1 + 4095) / 4096 * 4096 + ($2 + 4095) / 4096 * 4096 ))
++        [ "$(dd if="$boot" bs=4 skip=$(( (offset + 1024) / 4 )) count=1 2>/dev/null | od -An -tx4 | tr -d ' ')" = e0f5e1e2 ] || continue
++        mount -t erofs -o ro,fsoffset=$offset "$boot" "$pwr/usr/lib/modules" 2>/dev/null || continue
++        if [ -d "$pwr/usr/lib/modules/$release" ]; then
++            echo -n "/usr/lib/modules/$release/firmware" > /sys/module/firmware_class/parameters/path
++            cmf_log "modules of $release from $boot"
++            return 0
++        fi
++        umount "$pwr/usr/lib/modules"
++    done
++    cmf_log "no boot partition holds the modules of $release"
++    return 1
++}
++
++pw_root() {
++    R=/newroot
++    mkdir -p "$R"
++    i=0
++    while [ -z "$(userdata_parts)" ] && [ "$i" -lt 15 ]; do sleep 1; i=$((i + 1)); done
++    for p in $(userdata_parts); do
++        mount -t ext4 -o ro "$p" "$R" 2>/dev/null || continue
++        if [ -e "$R/usr/lib/phonewave-system/root" ] && [ -x "$R/usr/lib/systemd/systemd" ]; then
++            pw_modules "$R"
++            # The device's units (phonewave's boot tail layout), carried in
++            # this initramfs until the tail is an erofs behind the kernel.
++            mount -t tmpfs -o mode=0755,nosuid,nodev tmpfs /run
++            if [ -d /tail/systemd/system ]; then
++                mkdir -p /run/systemd/system
++                cp -a /tail/systemd/system/. /run/systemd/system/
++            fi
++            cmf_log "phonewave root on $p; switch_root"
++            for m in dev proc sys run; do
++                mount --move "/$m" "$R/$m"
++            done
++            exec switch_root "$R" /usr/lib/systemd/systemd
++        fi
++        umount "$R"
++    done
++    cmf_log "no phonewave root on userdata"
++    return 1
++}
++pw_root
++
+ if prefer_sd; then
+     cmf_log "SD preference flag found"
+     cmf_native

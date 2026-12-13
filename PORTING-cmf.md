@@ -14,18 +14,41 @@
 
 ## Current state
 
-`tetris-0001` (cmf-mainline `stage95e` prebuilt) is flashed to `boot_a` and boots: the Linux USB gadget appears.
-Matrixx no longer boots. No root filesystem yet, so the phone sits in cmf-mainline's initramfs rescue shell.
+`tetris-0004` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
 `preloader_raw_a/b`, and there are Nothing partitions `nt_kmsg`, `nt_log`, `nt_reserve1/2`, `nt_uefi`. Treat `modem_*`
 and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root access is disabled by system setting"; Developer options → Rooted debugging enables it (works, uid 0).
 
-**Next step:** read the rescue shell on `/dev/ttyACM0` (host user needs access: `uucp` group or an ACL) and record
-`uname -a`, RAM size and `cmf,lk-memory`. Then the root filesystem: plan is ext4 straight on `userdata`, flashed as a
-sparse image from fastboot (wipes Android's data, confirm first).
+**Next step:** confirm what the screen shows under `tetris-0004`, then score display, touch, GPU, Denial shell.
+Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.../tetris-debug.conf`) and SSH
+`root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: Wi-Fi (out-of-tree drivers), modem,
+`slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-13: towards Denial (`tetris-0002`/`0003`)
+
+- Rescue shell on `/dev/ttyACM0` works (host: `setfacl -m u:tay:rw /dev/ttyACM0`). `uname`: `7.2.0-cmf-wifi-pmic+`,
+  MemTotal 7222196 kB, `cmf,lk-memory` = `lk`, `cmf,lk-modem-diagnostic` = `modem-reservations-differ` (the reference
+  phone has an Android 16 bootloader, ours is from the Android 14 firmware). No SD card.
+- Root goes on the whole `userdata` partition (user decision, no SD). The stock initramfs cannot do that, so we build
+  the kernel ourselves. Init change: ECM network next to the ACM console (phonewave's MAC scheme), then the first
+  `userdata` that holds `/usr/lib/phonewave-system/root` is mounted read-only and systemd started, with the device's
+  units from `devices/tetris/boot/tail/` copied to `/run/systemd/system` (phonewave's tail layout).
+- `tetris-0002` was started before the tail change; superseded by `0003`, never flashed.
+- Phonewave `image/build --published` wrote `userdata.img` (2.3 GB sparse), then failed building the shared
+  `init_boot` (needs the maintainer's vault busybox/dropbear); we don't use that. Flashed to `userdata` (LK fastboot,
+  `max-download-size` 128 MiB, 19 chunks, 67 s).
+- `tetris-0003` (sha256 `114e2e6b…`): kernel 14 MB, module erofs tail 12 MB at 14000128, erofs built in. Booted the
+  Phonewave root: host got `10.77.71.1` over ECM, SSH answers, root console on `ttyGS0`. `denial.service` crashed
+  (SIGABRT) on `DRM_IOCTL_MODE_CREATE_DUMB failed: Cannot allocate memory`: no CMA, and the OVL's `native-scanout`
+  pool is 64 MiB (~5 buffers of 1080x2400).
+- `tetris-0004` (sha256 `43b5e99c…`): `native-scanout` 256 MiB (`0002-dts-larger-scanout-pool.patch`). Denial
+  stays `active`, 0 restarts; modules mounted from `boot_a`. GLES 3.2 context fails, falls back to 3.0. Failed unit:
+  `slot-success` (phonewave's A/B marker). Screen not yet confirmed.
+- Reboot to fastboot works from Linux: `systemctl reboot --reboot-argument=bootloader`.
 
 ### 2026-12-13: first boot (`tetris-0001`)
 

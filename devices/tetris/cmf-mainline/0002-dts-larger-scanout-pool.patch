@@ -1,0 +1,11 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts
++++ b/kernel/dts/mt6878-cmf-phone-1.dts
+@@ -1729,7 +1729,7 @@
+ 
+ 		native-scanout {
+ 			compatible = "shared-dma-pool";
+-			size = <0x00 0x4000000>;
++			size = <0x00 0x10000000>; /* tetris: 256 MiB; 64 MiB held only ~5 1080x2400 buffers */
+ 			alignment = <0x00 0x100000>;
+ 			alloc-ranges = <0x00 0x80000000 0x00 0x7e000000>;
+ 			no-map;
