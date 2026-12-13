@@ -35,7 +35,12 @@ sparse image from fastboot (wipes Android's data, confirm first).
 - Downloaded cmf-mainline release `stage95e` `boot.img`; SHA-256 matches the release notes.
 - `fastboot flash boot_a` OK, `fastboot reboot`. Seen on the host: MediaTek preloader (`0e8d:2000`) at power-on, then
   ~20 s later `1d6b:0104` "Multifunction Composite Gadget" with `/dev/ttyACM0`. So LK accepted the image and the
-  kernel reached cmf-mainline's initramfs (that gadget is set up there). Screen output not checked.
+  kernel reached cmf-mainline's initramfs (that gadget is set up there).
+- Screen (photo by the user): 8 boot penguins, fbcon on `mediatekdrmfb`, `panthor ... Mali-G615 id 0xa8a3`, CSF FW
+  interface v2.8.0 loaded, `[drm] Initialized panthor 1.0.0`, `FocalTech FT3519` input, ALSA card `CMF Phone 1`,
+  banner `NOTHING CMF PHONE 1 - MAINLINE 7.2 (v9)`, `Linux (none) 7.2.0-cmf-wifi-pmic+ #3 SMP PREEMPT Fri Nov 27
+  10:12:18 UTC 2026 aarch64`, then `CMF autostart failed with status 1` at 30.7 s (expected: no microSD root).
+  `mtk-msdc 11240000.mmc ... host->error=0x2` lines = empty card slot. Drivers probed only; nothing used yet.
 
 ### 2026-12-13: research baseline
 
