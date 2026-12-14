@@ -1,6 +1,9 @@
 # Sony IMX882 (CMF Phone 1 rear). Gain is 16384 / (16384 - code), as Nothing's
-# driver has it; it caps the code at 0x3c00 (16x). Black level seen on the phone: 64.
-black = 64
+# driver has it; it caps the code at 0x3c00 (16x). Black level measured on frames of
+# 8 lines (37 us): 64.3 at 1x, 64.7 at 16x, the same on all four channels. It matters
+# only in dim light, at high gain: 0.7 too little there turns shadows purple once white
+# balance and the colour matrix lift red and blue.
+black = 64.7
 white = 1000
 analogue_gain = { m0 = 0, c0 = 16384, m1 = -1, c1 = 16384 }
 max_gain = 16

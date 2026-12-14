@@ -1,0 +1,52 @@
+diff --git a/src/bin/braunctl.rs b/src/bin/braunctl.rs
+index 80ee8fb..338f88f 100644
+--- a/src/bin/braunctl.rs
++++ b/src/bin/braunctl.rs
+@@ -12,7 +12,9 @@ const USAGE: &str = "usage:
+   braunctl list               the cameras, found here without the daemon
+   braunctl cameras            the cameras braun offers
+   braunctl preview ID FILE    one preview frame, as a PPM
+-  braunctl shot ID FILE       a photo, as a JPEG";
++  braunctl shot ID FILE [RAW NOTES]
++                              a photo, as a JPEG; with the raw frame
++                              the preview showed and how it was exposed";
+ 
+ /// Frames to stream before a preview or a photo, so exposure, white
+ /// balance and focus have settled.
+@@ -28,7 +30,8 @@ fn main() -> ExitCode {
+         }
+         ["cameras"] => cameras(),
+         ["preview", id, file] => preview(id, file),
+-        ["shot", id, file] => shot(id, file),
++        ["shot", id, file] => shot(id, file, None),
++        ["shot", id, file, raw, notes] => shot(id, file, Some((raw, notes))),
+         _ => Err(USAGE.to_string()),
+     };
+     match result {
+@@ -194,15 +197,22 @@ fn preview(id: &str, file: &str) -> Result<(), String> {
+     std::fs::write(file, ppm).map_err(|error| format!("{file}: {error}"))
+ }
+ 
+-fn shot(id: &str, file: &str) -> Result<(), String> {
++fn shot(id: &str, file: &str, raw: Option<(&str, &str)>) -> Result<(), String> {
+     let mut session = Session::connect().map_err(|error| format!("braun: {error}"))?;
+     settled(&mut session, id)?;
+-    let jpeg = std::fs::File::create(file).map_err(|error| format!("{file}: {error}"))?;
++    let create = |name: &str| std::fs::File::create(name).map_err(|error| format!("{name}: {error}"));
++    let mut files = vec![create(file)?];
++    if let Some((raw, notes)) = raw {
++        files.push(create(raw)?);
++        files.push(create(notes)?);
++    }
++    let fds: Vec<_> = files.iter().map(|file| file.as_fd()).collect();
+     let started = Instant::now();
+     session
+-        .send(&Request::Shoot(1, None), &[jpeg.as_fd()])
++        .send(&Request::Shoot(1, None), &fds)
+         .map_err(|error| error.to_string())?;
+-    drop(jpeg);
++    drop(fds);
++    drop(files);
+     let deadline = started + Duration::from_secs(60);
+     while Instant::now() < deadline {
+         match session.next(true).map_err(|error| error.to_string())? {

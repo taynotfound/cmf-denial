@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0042` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0044` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -129,6 +129,37 @@ ones kept as `.prev`). Seen: `braunctl shot imx882` focused at 459 in 1.3 s (fin
 sharp (the controller's speaker holes, small print beside it). `BRAUN_DEBUG_AF=1` logs each sweep; set for now in
 `/run/systemd/system/braun.service.d/af.conf` (gone on reboot). Not seen yet: close range, refocusing in the
 camera app, tap to focus.
+
+### 2026-12-14: factory focus range, black level (`tetris-0043`, `tetris-0044`)
+
+The module's EEPROM (0x50 on bus 8) holds Nothing's calibration; their `cam_cal` (imx882 layout) reads the AF codes
+big-endian: macro at 0x1e, infinity at 0x20. On this phone: macro 758, infinity 419. `cmf_cam.c` now reads them at
+probe (sensor powered for it) and narrows `focus_absolute` to 319..858 (a margin of 100: facing down, the controller
+at 40 cm came into focus at 448, only 29 above infinity), default 419. At stream off the lens goes back to 512 in steps
+of 100 and the DW9800W to standby (0x02=0x20), as Nothing's driver does, so it does not knock.
+
+`tetris-0043` read nothing and logged nothing: `seninf_stubs.c` defines `v4l2_ctrl_find()` returning NULL (for
+Nothing's seninf debug dumps), and inside the module that stub wins over videodev's. Found with a kprobe in
+`lens_range` after re-binding the driver (`echo soc@0:camera-power-test > .../drivers/cmf-cam/unbind`, then `bind`;
+the camera came back each time). `tetris-0044` keeps the control's pointer instead. Seen: `imx882: focus calibration:
+infinity 419, macro 758` at boot, `v4l2-ctl` shows the range.
+
+braun's sweep steps scaled with the travel; with 319..858 they would have shrunk to 31 and 7. They now follow the
+lens's resolution (the travel's end rounded up to whole bits): 64 and 16 here (unit test). Seen: the controller in
+focus at 451, the burst in 0.95 s after the shot was asked for (1.32 s over the full travel).
+
+Black level, from frames of 8 lines (37 us) with braun stopped: 64.3 at 1x, 64.7 at 16x, all four channels alike.
+braun had 64. In this room braun runs at 7200 lines, 16x and digital 8x; with white balance (R 1.41, B 2.03) and the
+matrix, a neutral raw offset comes out as R 1.46, G 0.80, B 3.06 of itself, so the 0.7 left in turned shadows
+purple-blue. The profile says 64.7 now; the darkest tenth of the photo went from RGB 2.9/14.5/9.5 to 0.7/8.5/0.8.
+At 1x 0.4 too much is taken away, which does not show at the light levels 1x is used in.
+
+Room light during these shots: the white surfaces' raw R/G is 0.145, B/G 0.34 (the stock locus runs from R/G 1.07 at
+2300 K to 0.47 at 6500 K), on the rear and the front camera alike, so the light was green and both photos are green;
+braun's white balance stays on the locus by design. Guess: an RGB light in the room; not asked yet. Exposure is still
+0.6 EV under the target at the longest frame (33 ms at 30 fps) and full gain; not changed.
+
+`braunctl shot ID FILE RAW NOTES` (patch 0003) also keeps the raw frame and how it was exposed.
 
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 
@@ -908,3 +939,5 @@ Seen on the phone:
 | `tetris-0040` | 2026-12-14 | as 0039; BTCVSD node and card link, `SND_SOC_MTK_BTCVSD` | `boot_a` | boots, **no sound card** (btcvsd `request_irq` -EINVAL); replaced by 0039 again |
 | `tetris-0041` | 2026-12-14 | as 0040; btcvsd IRQ trigger from the DT | `boot_a` | boots; card with PCM 6 `BTCVSD`; mSBC from the buds decoded by cmf-btsco |
 | `tetris-0042` | 2026-12-14 | as 0041; camera RGGB, DW9800W lens subdev | `boot_a` | boots; rear photo colour right, braun autofocus sharp |
+| `tetris-0043` | 2026-12-14 | as 0042; lens range from the EEPROM, lens parked at stream off | `boot_a` | boots; range not read (stubbed `v4l2_ctrl_find`) |
+| `tetris-0044` | 2026-12-14 | as 0043; focus control kept by pointer | `boot_a` | boots; calibration 419/758 read, lens 319..858, AF sharp |

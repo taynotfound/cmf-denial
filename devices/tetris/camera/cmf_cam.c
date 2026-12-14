@@ -95,6 +95,7 @@ struct cmf_sensor_desc {
 	const struct cmf_step *power;
 	u8 reset;
 	u16 vcm;		/* focus motor on the same bus (DW9800W), 0: none */
+	u16 eeprom;		/* the module's calibration EEPROM, 0: none */
 };
 
 /*
@@ -124,7 +125,7 @@ static const struct cmf_sensor_desc sensors[] = {
 		.mclk_pin = 93, .mclk_id = TOP_CAMTG2_SEL,
 		.fw = { "cmf-cam/imx882_init.bin", "cmf-cam/imx882_slim.bin" },
 		.power = imx882_power, .reset = 25,
-		.vcm = 0x0c,
+		.vcm = 0x0c, .eeprom = 0x50,
 	}, {
 		.name = "gc16b3c", .bus = 4, .addr = 0x10,
 		.port = CSI_PORT_0, .cphy = false, .lanes = 4,
@@ -159,6 +160,8 @@ struct cmf_sensor {
 	bool on;
 	struct v4l2_subdev lens;
 	struct v4l2_ctrl_handler lens_ctrls;
+	struct v4l2_ctrl *focus;
+	bool lens_on;
 };
 
 struct cmf_buf {
@@ -258,6 +261,8 @@ static void mclk_pin(const struct cmf_sensor_desc *d, u32 func)
 	iounmap(r);
 }
 
+static void vcm_release(struct cmf_sensor *s);
+
 static void sensor_power_off(struct cmf_sensor *s)
 {
 	const struct cmf_step *st;
@@ -265,6 +270,7 @@ static void sensor_power_off(struct cmf_sensor *s)
 
 	if (!s->on)
 		return;
+	vcm_release(s);
 	set_gpio(s->cam, s->d->reset, 0);
 	for (n = 0; s->d->power[n].pin; n++)
 		;
@@ -318,17 +324,47 @@ static int vcm_start(struct cmf_sensor *s)
 	int ret = vcm_wr(s, 0x02, 0x01) ?: vcm_wr(s, 0x02, 0x00);
 
 	usleep_range(100, 200);
-	return ret ?: vcm_wr(s, 0x02, 0x02) ?: vcm_wr(s, 0x06, 0x40) ?:
-	       vcm_wr(s, 0x07, 0x60) ?: v4l2_ctrl_handler_setup(&s->lens_ctrls);
+	ret = ret ?: vcm_wr(s, 0x02, 0x02) ?: vcm_wr(s, 0x06, 0x40) ?: vcm_wr(s, 0x07, 0x60);
+	s->lens_on = !ret;
+	return ret ?: v4l2_ctrl_handler_setup(&s->lens_ctrls);
+}
+
+static int vcm_move(struct cmf_sensor *s, int at)
+{
+	return vcm_wr(s, 0x03, at >> 8) ?: vcm_wr(s, 0x04, at & 0xff);
+}
+
+/*
+ * The lens rests at 512 without current (it moves both ways: the factory
+ * codes below are 419 for infinity, 758 for macro). Lowered there in steps
+ * and put to standby, as Nothing's driver does, it does not knock.
+ */
+#define VCM_REST 512
+
+static void vcm_release(struct cmf_sensor *s)
+{
+	int at = s->focus->cur.val;
+
+	if (!s->lens_on)
+		return;
+	while (abs(at - VCM_REST) > 100) {
+		at += at > VCM_REST ? -100 : 100;
+		vcm_move(s, at);
+		usleep_range(5000, 6000);
+	}
+	vcm_move(s, VCM_REST);
+	usleep_range(5000, 6000);
+	vcm_wr(s, 0x02, 0x20);
+	s->lens_on = false;
 }
 
 static int lens_s_ctrl(struct v4l2_ctrl *c)
 {
 	struct cmf_sensor *s = container_of(c->handler, struct cmf_sensor, lens_ctrls);
 
-	if (!s->on || c->id != V4L2_CID_FOCUS_ABSOLUTE)
+	if (!s->lens_on || c->id != V4L2_CID_FOCUS_ABSOLUTE)
 		return 0;	/* applied by vcm_start() */
-	return vcm_wr(s, 0x03, c->val >> 8) ?: vcm_wr(s, 0x04, c->val & 0xff);
+	return vcm_move(s, c->val);
 }
 
 static const struct v4l2_ctrl_ops lens_ctrl_ops = {
@@ -830,6 +866,53 @@ static void cam_power_off(struct cmf_cam *cam)
 	pm_runtime_put(cam->dev);
 }
 
+/*
+ * The factory focus codes in the module's EEPROM (16-bit addresses),
+ * big-endian: macro at 0x1e, infinity at 0x20 (Nothing's cam_cal, imx882
+ * layout). Seen on this phone: 758 and 419. Nothing in focus lies outside
+ * them but for posture and temperature (facing down, 40 cm came into focus
+ * at 448), so the lens control spans them and a margin, and a focus sweep
+ * covers about half the travel.
+ */
+#define AF_MARGIN 100
+
+static void lens_range(struct cmf_cam *cam, struct cmf_sensor *s)
+{
+	/* not v4l2_ctrl_find(): seninf_stubs.c replaces it in this module */
+	struct v4l2_ctrl *c = s->focus;
+	u8 a[2] = { 0x00, 0x1e }, v[4];
+	struct i2c_msg m[2] = {
+		{ .addr = s->d->eeprom, .len = 2, .buf = a },
+		{ .addr = s->d->eeprom, .flags = I2C_M_RD, .len = 4, .buf = v },
+	};
+	int ret, macro, inf;
+
+	if (!s->d->eeprom)
+		return;
+	ret = cam_power_on(cam);
+	if (ret)
+		goto out;
+	ret = sensor_power_on(s);
+	if (!ret) {
+		ret = i2c_transfer(s->adap, m, 2) == 2 ? 0 : -EIO;
+		sensor_power_off(s);
+	}
+	cam_power_off(cam);
+	if (ret)
+		goto out;
+	macro = v[0] << 8 | v[1];
+	inf = v[2] << 8 | v[3];
+	if (inf < 1 || macro > 1022 || macro - inf < 100) {
+		ret = -EINVAL;
+		goto out;
+	}
+	dev_info(cam->dev, "%s: focus calibration: infinity %d, macro %d\n", s->d->name, inf, macro);
+	v4l2_ctrl_modify_range(c, max(0, inf - AF_MARGIN), min(1023, macro + AF_MARGIN), 1, inf);
+	return;
+out:
+	dev_warn(cam->dev, "%s: no focus calibration (%d): full travel\n", s->d->name, ret);
+}
+
 static int start_streaming(struct vb2_queue *q, unsigned int count)
 {
 	struct cmf_cam *cam = vb2_get_drv_priv(q);
@@ -1055,7 +1138,8 @@ static int sensor_init(struct cmf_cam *cam, int i)
 		return ret;
 
 	v4l2_ctrl_handler_init(&s->lens_ctrls, 1);
-	v4l2_ctrl_new_std(&s->lens_ctrls, &lens_ctrl_ops, V4L2_CID_FOCUS_ABSOLUTE, 0, 1023, 1, 512);
+	s->focus = v4l2_ctrl_new_std(&s->lens_ctrls, &lens_ctrl_ops, V4L2_CID_FOCUS_ABSOLUTE,
+				     0, 1023, 1, VCM_REST);
 	if (s->lens_ctrls.error)
 		return s->lens_ctrls.error;
 	v4l2_subdev_init(&s->lens, &lens_ops);
@@ -1152,6 +1236,8 @@ static int cmf_cam_probe(struct platform_device *pdev)
 		ret = sensor_init(cam, i);
 		if (ret)
 			goto err_v4l2;
+		if (sensors[i].vcm)
+			lens_range(cam, &cam->sensor[i]);
 	}
 	cam->active = &cam->sensor[0];
 	ret = pass_init(cam, &cam->seninf, cam->seninf_pads, "seninf",

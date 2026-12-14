@@ -1,9 +1,9 @@
 diff --git a/src/focus.rs b/src/focus.rs
 new file mode 100644
-index 0000000..f2fc824
+index 0000000..807f755
 --- /dev/null
 +++ b/src/focus.rs
-@@ -0,0 +1,394 @@
+@@ -0,0 +1,406 @@
 +//! Contrast autofocus: a sweep over the lens travel, coarse then fine,
 +//! scored on the raw frame; then a watch that sweeps again once the scene
 +//! has changed and the camera holds still.
@@ -16,9 +16,11 @@ index 0000000..f2fc824
 +
 +use crate::camera::{Camera, Lens, Pipeline};
 +
-+/// Sweep steps for a travel of `TRAVEL` positions; they scale with the
-+/// lens's. A sharp object stays sharp over about 100 positions of a 1023
-+/// travel (IMX882 at 40 cm), so a coarse step of 64 always lands in it.
++/// Sweep steps for a lens driven with `TRAVEL` positions (10 bits); they
++/// scale with the lens's resolution, not with its travel, which a driver
++/// may narrow to the factory calibration. A sharp object stays sharp over
++/// about 100 positions of 10 bits (IMX882 at 40 cm), so a coarse step of
++/// 64 always lands in it.
 +const COARSE: u32 = 64;
 +const FINE: u32 = 16;
 +const TRAVEL: u32 = 1023;
@@ -103,8 +105,9 @@ index 0000000..f2fc824
 +    }
 +
 +    fn sweep(&mut self, wait: usize) {
-+        let span = self.travel.end() - self.travel.start();
-+        let coarse_step = (COARSE * span / TRAVEL).max(1);
++        // The resolution: the travel's end rounded up to whole bits.
++        let full = (self.travel.end() + 1).next_power_of_two().max(2) - 1;
++        let coarse_step = (COARSE * full / TRAVEL).max(1);
 +        let mut positions: Vec<u32> = self.travel.clone().step_by(coarse_step as usize).collect();
 +        if positions.last() != Some(self.travel.end()) {
 +            positions.push(*self.travel.end());
@@ -117,7 +120,7 @@ index 0000000..f2fc824
 +            scores: Vec::new(),
 +            fine: false,
 +            coarse_step,
-+            fine_step: (FINE * span / TRAVEL).max(1),
++            fine_step: (FINE * full / TRAVEL).max(1),
 +        });
 +    }
 +
@@ -325,7 +328,8 @@ index 0000000..f2fc824
 +
 +#[cfg(test)]
 +mod tests {
-+    use super::{Sweep, Watch, passed_peak, refine};
++    use super::{Focus, State, Sweep, Watch, passed_peak, refine};
++    use crate::camera::Lens;
 +
 +    fn sweep(positions: Vec<u32>) -> Sweep {
 +        Sweep {
@@ -364,6 +368,14 @@ index 0000000..f2fc824
 +        }
 +        assert!(at.abs_diff(448) <= 4, "{at}");
 +        assert!(frames < 60, "{frames}");
++    }
++
++    #[test]
++    fn steps_follow_resolution_not_travel() {
++        let lens = Lens { entity: String::new(), travel: 319..=858, start: 588 };
++        let State::Sweep(s) = Focus::new(&lens).state else { panic!("not sweeping") };
++        assert_eq!((s.coarse_step, s.fine_step), (64, 16));
++        assert_eq!((s.positions[0], *s.positions.last().unwrap()), (319, 858));
 +    }
 +
 +    #[test]
