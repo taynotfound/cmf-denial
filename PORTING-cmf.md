@@ -53,7 +53,14 @@ Commits ff5428e, 0df73ac. Seen on the phone:
   FT3519 and `cmf-vnc touch`. cmf-vnc now creates its touch device only while a viewer is connected.
 - The user enrolled a finger: "buggy and slow but works".
 
-Not yet seen: unlocking with the finger (verify), HBM brightness during capture, whether `dim_layer` is needed.
+Later the same day the user unlocked the phone with the finger, after "around 15 tries to hit it right". Cause
+(read in phonewave's `uff-contact.h`): a touch counts only if its first contact point lands in the profile's circle,
+then 186 px, the sensor's own size, and leaving it aborts the attempt. The touch axes match the panel (FT3519
+0–1079 × 0–2399). The profile now asks for 270 px around the same centre (540, 2109). It is live on the phone in
+`/etc/denial/fingerprint.json`, but tmpfiles recreates that file from the boot tail at every boot, so it lasts only
+from the next image (`tetris-0038`) on. Not yet measured whether 270 px helps.
+
+Not yet seen: HBM brightness during capture, whether `dim_layer` is needed.
 Guess, not checked: the slowness is the worker loading the HAL (about 115k loader lines, a few seconds) on every
 operation, since it is not resident.
 

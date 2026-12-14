@@ -29,7 +29,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Camera | 5 | 3 | front and rear photos through braun (V4L2 driver, CPU path), stock colour (locus, matrices); no lens shading, no GPU path, rotation and app unchecked |
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
-| Fingerprint | 2 | 0 | missing (Titan 2 has a route) |
+| Fingerprint | 2 | 1 | missing (Titan 2 has a route) |
 | Android apps (Droidloom) | 4 | 3 | n/a |
 | USB to a computer (network, serial) | 2 | 2 | works: ACM serial |
 | Official Denial image (perpetua + phonewave) | 2 | 0 | n/a |
@@ -82,8 +82,9 @@ before it is scored. Ordered by what blocks most.
    wire the sound theme and haptics events to the hardware that works.
 9. **Fingerprint.** Goodix optical in-display sensor behind Trustonic Kinibi (the `fpc*` pin names are leftovers).
    Status (`tetris-0037`): a finger enrolls from Denial Settings through fprintd, `cmf-fp-worker` and the stock HAL;
-   the lock PIN is in Kinibi's Gatekeeper. Slow and buggy (user). Next: unlock with the finger, speed (a resident
-   worker), HBM and dimming. Score stays 0 until a finger unlocks the phone.
+   the lock PIN is in Kinibi's Gatekeeper. A finger unlocked the phone, but only after about 15 tries (user): 1 of 2
+   until it is reliable. Next: a larger touch target (270 px, from `tetris-0038`), speed (a resident worker), HBM
+   and dimming.
 10. **GNSS.** MT6878 GPS is in connsys (`conn_gps_base` in the stock DT); needs the connectivity GPS driver and a
     location daemon. Depends on item 1. Status (`tetris-0033`): driver, `mnld`, NMEA and GeoClue run from boot; no
     satellites seen yet (indoors only). Score stays 0 until a fix is seen.
