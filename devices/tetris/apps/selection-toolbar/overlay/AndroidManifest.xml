@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Points the framework's selection toolbar at ToolbarService. Preinstalled under /oem
+     (a Droidloom file override), since Android drops shell-made overlays at every boot. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="de.taymaerz.selectiontoolbar.overlay" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
+    <overlay android:targetPackage="android" android:isStatic="true" android:priority="10" />
+    <application android:hasCode="false" />
+</manifest>

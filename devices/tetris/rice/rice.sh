@@ -39,6 +39,19 @@ as_tay env TETRIS_ICONS_SETTLE=0 python3 -I $R/icons.py $look
 as_tay systemctl --user daemon-reload
 if [ $look = cmf ]; then as_tay systemctl --user enable --now tetris-icons.path
 else as_tay systemctl --user disable --now tetris-icons.path; fi
+
+# Web links open in Firefox for Android: desktop Firefox is too heavy for this CPU (icons.py
+# hides it). A hidden entry of our own, since Droidloom rewrites its entries on every install.
+L=$A/tetris-links.desktop
+sed -i '/^x-scheme-handler\/https\?=tetris-links.desktop;\?$/d' $H/.config/mimeapps.list 2>/dev/null || true
+rm -f $L
+if [ $look = cmf ]; then
+    printf '%s\n' '[Desktop Entry]' 'Type=Application' 'Name=Firefox for Android' \
+        "Exec=/usr/bin/python3 -I $R/open-link.py %u" \
+        'MimeType=x-scheme-handler/http;x-scheme-handler/https;' 'NoDisplay=true' 'X-Tetris-Rice=true' > $L
+    chown tay:tay $L
+    for s in http https; do as_tay gio mime x-scheme-handler/$s tetris-links.desktop >/dev/null; done
+fi
 chown -R tay:tay $A $H/.local/state/denial
 
 # GTK and libadwaita apps.

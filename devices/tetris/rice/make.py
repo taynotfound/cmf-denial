@@ -57,10 +57,12 @@ GLYPHS = {
     "com.google.android.youtube": '<rect x="50" y="74" width="156" height="108" rx="34" fill="none" stroke="{g}" stroke-width="13"/><path d="M114 102l44 26-44 26z" fill="{a}" stroke="{a}" stroke-width="6" stroke-linejoin="round"/>',
     "com.google.android.apps.youtube.music": '<circle cx="128" cy="128" r="72" fill="none" stroke="{g}" stroke-width="13"/><circle cx="128" cy="128" r="42" fill="none" stroke="{g}" stroke-width="9"/><path d="M116 108l34 20-34 20z" fill="{a}" stroke="{a}" stroke-width="5" stroke-linejoin="round"/>',
 }
-# Other names of the same apps (Morphe renames the packages it patches).
+# Other names of the same apps: Morphe renames the packages it patches; Firefox for Android
+# takes desktop Firefox's icon.
 ALIASES = {
     "app.morphe.android.youtube": "com.google.android.youtube",
     "app.morphe.android.apps.youtube.music": "com.google.android.apps.youtube.music",
+    "org.mozilla.firefox": "firefox",
 }
 
 LOOKS = {

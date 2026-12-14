@@ -19,7 +19,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
 | Touch and buttons | 5 | 3 | works: FT3519, Power/Vol |
 | Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
-| Sleep and battery life | 7 | 4 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms, guessed) |
+| Sleep and battery life | 7 | 4 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time) |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
 | Speaker and vibration | 3 | 2 | speaker works; vibration driver and hapticd run (chip reports playing), not yet felt |
@@ -123,11 +123,13 @@ without `BRAUN_CPU`.
 ### Phase 7: polish (the user's list)
 
 1. **Look and feel:** black and orange (user's choice) is on the phone: accent, still and live wallpaper
-   (`tetris-dots`), icons for every app, GTK, kitty (`tools/install-rice.sh`). Open: the battery's charging colour
+   (`tetris-dots`), icons for every app, GTK, kitty (`tools/install-rice.sh`), a one-page home with folders
+   (`home.py`). Open: the battery's charging colour
    (Denial's theme tokens), the font, a lock screen check, screenshots of real use.
 2. **Our own on-screen keyboard;** fcitx's is poor on this phone (user).
 3. **Fingerprint speed:** a resident worker that keeps the HAL loaded; HBM and dimming around the touch.
-4. **Droidloom:** no Cut/Copy/Paste toolbar on long-press (its SystemUI lacks the selection toolbar service).
+4. **Droidloom:** Cut/Copy/Paste toolbar: done, our own render service (`tools/install-selection-toolbar.sh`); Paste
+   seen working. Web links open in Firefox for Android; desktop Firefox is hidden (too heavy for the CPU, user).
 5. **Display (7 of 8)** runs at 120 Hz; what the last point needs is not written down. Check brightness outdoors and
    HBM outside fingerprint use.
 6. **Denial (5 of 6):** the saturation freeze above; Settings pages not yet gone through one by one.

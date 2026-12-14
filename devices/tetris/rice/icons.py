@@ -11,7 +11,9 @@ A = os.path.join(H, ".local/share/applications")
 DRAWN, AUTO = os.path.join(R, "cmf"), os.path.join(R, "auto")
 MARK = "X-Tetris-Rice=true"
 TILE = '<rect x="8" y="8" width="240" height="240" rx="60" fill="#161618" stroke="#2c2c30" stroke-width="3"/>'
-HIDE = ("cmake-gui", "qv4l2", "qvidcap")  # bring-up tools: installed, not on the grid
+# Installed but off the grid: bring-up tools, and desktop Firefox (too heavy for this CPU;
+# Firefox for Android takes its place and its icon).
+HIDE = ("cmake-gui", "qv4l2", "qvidcap", "firefox")
 NAMES = {"com.android.settings": "Android settings", "com.android.documentsui": "Android files"}
 
 

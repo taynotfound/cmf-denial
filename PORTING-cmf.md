@@ -30,6 +30,45 @@ root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM 
 
 ## Log
 
+### 2026-12-14: Paste in Android apps, Firefox for Android, home screen (no new image)
+
+**Selection toolbar (Cut/Copy/Paste).** Cause in the clipboard note under "CPU thermal" below: Android 17 draws the
+toolbar through a SystemUI service that Droidloom's SystemUI does not have. Fix on our side: our own render service,
+`de.taymaerz.selectiontoolbar` (`devices/tetris/apps/selection-toolbar/`, built on the PC with the SDK's build-tools 36
+and the android-37.1 jar; installed by `tools/install-selection-toolbar.sh`).
+
+- The framework picks the service from `config_systemUiSelectionToolbarRenderService`, read once when
+  `SelectionToolbarManagerService` starts. An overlay made with `cmd overlay fabricate` worked until the next Droidloom
+  start, then was gone: OverlayManagerService deletes shell-made overlays at boot.
+- Static overlay instead (`TetrisSelectionToolbarOverlay.apk`, `isStatic`), bound into Android by an
+  `android_file_overrides` entry in `/etc/droidloom/cell.json` over `/product/overlay/DisplayCutoutEmulationWaterfall`.
+  The target must exist below `/system`, `/system_ext`, `/product` or `/vendor`; a first try with `/oem` stopped
+  Droidloom from starting (restored from `/root/cell.json.before-toolbar`; the installer now rolls back on its own).
+  Cost: the "Waterfall cutout" choice in Android's developer options is gone.
+- The base class is hidden API (`NoSuchMethodError` on `<init>`, `api=blocked`). The global setting
+  `hidden_api_blacklist_exemptions` lets apps use `Landroid/service/selectiontoolbar/` and
+  `Landroid/view/selectiontoolbar/` only (it was empty).
+- The service draws the toolbar in a `SurfaceControlViewHost` (dark pill, Paste in orange) above the selection, else
+  below. Paste calls `onPasteAction(uid)` first, so the clipboard read counts as the user's.
+- Seen: long-press in Android Settings' search shows Cut, Copy, Share; with text on the clipboard, Paste too, and a tap
+  pasted. Still there after a Droidloom restart. The test left test text on the clipboard.
+- Guess: a Droidloom update or setup that writes `cell.json` again drops the override; then run the installer again.
+
+**Firefox for Android** (from Aurora) replaces desktop Firefox, which loads the CPU too much ("The CPU HATES the Desktop
+browser", user). `icons.py` hides desktop Firefox; Android Firefox gets the drawn globe. Web links: a hidden
+`tetris-links.desktop` is the `http`/`https` handler in `~/.config/mimeapps.list` and runs `open-link.py`, which
+starts Firefox with `droidloomctl launch` and then sends the link as a VIEW intent through Droidloom's adb server
+(`droidloomctl launch` refuses web links: "not an app link"). Seen: `gio open "https://example.org/?a=1&b=2"` opened
+that page in Firefox for Android, query intact.
+
+**Home screen.** `devices/tetris/rice/home.py` writes `~/.config/denia-home/layout.json` while `denial.service` is
+stopped (Denial reads it only at startup). One page: clock; folders Chats (WhatsApp, Telegram, Signal, Messages,
+Calls), Media (YouTube, YT Music, Amberol), Money (Banking, photoTAN, DKB, bunq), Stores (Aurora, Play Store, Morphe);
+Firefox, Files, Bitwarden, folder System (Settings, Sensors, Android settings, Android files, MicroG RE); dock TikTok,
+Camera, kitty, Discord (the user's pick). The landscape layout is dropped (it still listed the hidden tools); Denial
+reflows the portrait one. Seen on screen. Each Denial start, Droidloom writes its entries again and the stock icons
+show for about 4 s until `tetris-icons.path` themes them again.
+
 ### 2026-12-14: black and orange look, live wallpaper (no new image)
 
 The user picked the dark look of two tried on the phone ("i like the dark", "I want everything to be Black and
@@ -616,8 +655,9 @@ Android Settings' search). Cause, from logcat: Android 17 has `android.permissio
 (read-only, on), so apps ask `SelectionToolbarManagerService` to draw the toolbar through SystemUI's
 `SysUiSelectionToolbarRenderService`. Droidloom's SystemUI (`/system_ext/priv-app/SystemUI`) has no such service
 ("Unable to start service ... not found", `pm query-services` empty). The service only falls back to the in-app toolbar
-on TV and watch builds. Each long-press also logs `scene turned down: invalid layers` in droidloom-wayland. The fix
-belongs in Droidloom's image (droidloom-image 0.1.0-66); not reported upstream yet. Workaround: Ctrl+V.
+on TV and watch builds. Each long-press also logs `scene turned down: invalid layers` in droidloom-wayland. The proper fix
+belongs in Droidloom's image (droidloom-image 0.1.0-66); not reported upstream. Fixed on our side 2026-12-14
+(our own render service, see the log entry of that day).
 
 ### 2026-12-13: surfaceflinger oops fixed; Aurora Store (`tetris-0028`)
 

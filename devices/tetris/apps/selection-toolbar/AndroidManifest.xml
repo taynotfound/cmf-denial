@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Droidloom's SystemUI has no selection toolbar, so long-press in a text field shows
+     no Cut/Copy/Paste. This app is the toolbar; install.sh points the framework at it. -->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    package="de.taymaerz.selectiontoolbar" android:versionCode="1" android:versionName="1">
+    <uses-sdk android:minSdkVersion="37" android:targetSdkVersion="37" />
+    <application android:label="Selection toolbar" android:hasCode="true">
+        <!-- Not exported: only system_server (system uid) binds it. -->
+        <service android:name=".ToolbarService" android:exported="false">
+            <intent-filter>
+                <action android:name="android.service.selectiontoolbar.SelectionToolbarRenderService" />
+            </intent-filter>
+        </service>
+    </application>
+</manifest>
