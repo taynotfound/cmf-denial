@@ -91,6 +91,14 @@ cat >> "$SRC/kernel/config-7.2.0-cmf" <<'THERMAL'
 CONFIG_CPU_THERMAL=y
 CONFIG_CPU_FREQ_THERMAL=y
 THERMAL
+# Bluetooth headsets' call profile (HFP) runs over RFCOMM; BNEP for tethering.
+cat >> "$SRC/kernel/config-7.2.0-cmf" <<'BLUETOOTH'
+CONFIG_BT_RFCOMM=m
+CONFIG_BT_RFCOMM_TTY=y
+CONFIG_BT_BNEP=m
+CONFIG_BT_BNEP_MC_FILTER=y
+CONFIG_BT_BNEP_PROTO_FILTER=y
+BLUETOOTH
 # Build the modules with the Image.
 sed -i -e 's/-j"$(nproc)" Image$/-j"$(nproc)" Image modules/' "$SRC/scripts/build-kernel.sh"
 grep -q 'Image modules$' "$SRC/scripts/build-kernel.sh"

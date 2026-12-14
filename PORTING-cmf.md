@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0038` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0039` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -34,8 +34,17 @@ Seen on the phone: the user's Nothing Ear (3a), already paired, connects with A2
 plugin, SBC-XQ and aptX also offered). A quiet 440 Hz tone played straight to the bluez sink: the user heard it.
 The speaker stayed the default output: it ranks 1500 against 1010 for Bluetooth, and WirePlumber's state had it as
 the configured default. `wireplumber.conf.d/60-tetris-bluetooth.conf` raises Bluetooth outputs to 2000; with the
-configured default removed, the buds became the default on reconnect. Not yet seen: an app's sound moving to the
-buds, falling back to the speaker when they go into the case, call audio and the buds' microphone (HFP).
+configured default removed, the buds became the default on reconnect. Two tones played after that: the default
+(the buds) and the speaker, both heard by the user.
+
+Calls on the buds (`tetris-0039`): bluetoothd could not offer HFP, `socket(STREAM, RFCOMM): Protocol not supported`;
+the kernel had `# CONFIG_BT_RFCOMM is not set`. `tools/build-kernel.sh` now sets `BT_RFCOMM` (and `BT_BNEP` for
+tethering). On `tetris-0039` the adapter offers Handsfree Audio Gateway and the buds' card has
+`headset-head-unit` (mSBC) and `-cvsd`. Recording 3 s from `bluez_input` in that profile gave only zeros
+(64000 bytes, rms 0, peak 0); the kernel logged `hci0: ACL packet for unknown connection handle`. Guess, not
+checked: MediaTek's connsys Bluetooth carries SCO voice over PCM to the audio DSP, as Android's audio HAL routes it,
+not over HCI; then call audio on the buds needs that path in our audio setup. Switching back to A2DP returns the
+buds as the default output.
 
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 
@@ -811,3 +820,4 @@ Seen on the phone:
 | `tetris-0036` | 2026-12-14 | as 0035; `goodix_fp` binds as `tee-fp`, node also `goodix,g3s` | `boot_a` | boots; libfprint's `uff` driver finds the sensor |
 | `tetris-0037` | 2026-12-14 | as 0036; boot tail with `fingerprint/sensor.conf` (`Worker=cmf-fp`) and `denial/fingerprint.json` | `boot_a` | boots; a finger enrolled from Denial Settings (user, "buggy and slow but works") |
 | `tetris-0038` | 2026-12-14 | as 0037; `denial/fingerprint.json` with a 270 px target | `boot_a` | boots; finger unlock works with the 270 px target (user: "better, still a little slow, but good enough") |
+| `tetris-0039` | 2026-12-14 | as 0038; `BT_RFCOMM`, `BT_BNEP` | `boot_a` | boots; HFP offered, buds' microphone silent over HFP |
