@@ -122,8 +122,9 @@ without `BRAUN_CPU`.
 
 ### Phase 7: polish (the user's list)
 
-1. **Look and feel:** theme, wallpaper, accent, icons, lock screen that look native, not a demo; then screenshots of
-   real use (`cmf-vnc` can take them).
+1. **Look and feel:** black and orange (user's choice) is on the phone: accent, still and live wallpaper
+   (`tetris-dots`), icons for every app, GTK, kitty (`tools/install-rice.sh`). Open: the battery's charging colour
+   (Denial's theme tokens), the font, a lock screen check, screenshots of real use.
 2. **Our own on-screen keyboard;** fcitx's is poor on this phone (user).
 3. **Fingerprint speed:** a resident worker that keeps the HAL loaded; HBM and dimming around the touch.
 4. **Droidloom:** no Cut/Copy/Paste toolbar on long-press (its SystemUI lacks the selection toolbar service).

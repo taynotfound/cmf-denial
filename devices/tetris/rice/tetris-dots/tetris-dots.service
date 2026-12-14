@@ -1,0 +1,12 @@
+[Unit]
+Description=Live dot wallpaper (tetris rice)
+PartOf=graphical-session.target
+After=graphical-session.target
+
+[Service]
+ExecStart=/usr/local/bin/tetris-dots
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=graphical-session.target

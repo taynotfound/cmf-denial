@@ -30,6 +30,41 @@ root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM 
 
 ## Log
 
+### 2026-12-14: black and orange look, live wallpaper (no new image)
+
+The user picked the dark look of two tried on the phone ("i like the dark", "I want everything to be Black and
+Orange"). All of it is user-level config on the phone, put there by `tools/install-rice.sh` from
+`devices/tetris/rice/`; `sh /root/rice.sh off` restores the earlier state, and the earlier Denial settings are in
+`/root/settings.json.pre-rice`.
+
+- Denial: accent `#FF6A1A`, dark, lock clock `mono`, `pauseLiveWallpaperUnderApps` on. deniald reloads
+  `settings.json` when it changes on disk, so nothing restarts.
+- Still wallpaper `~/Pictures/Wallpapers/tetris-dots.png` (drawn by `make.py`), set through
+  `~/.local/state/denial/wallpaper` (`file:PATH`, which Denial watches). It is the lock screen's wallpaper and the live
+  one's fallback.
+- Icons: 16 drawn by `make.py` (dark tile, white line glyph, one orange detail), every app on the grid. The launcher
+  caches icons by path, so a file over the old icon name did not show; a copy of each desktop entry in
+  `~/.local/share/applications` with an absolute `Icon=` path did, at once. Droidloom's entries are edited in place
+  (written once at install, not since); Droidloom may rewrite them when an app updates. Android's Settings and Files
+  are renamed "Android settings" and "Android files". CMake, qv4l2 and qvidcap are hidden (`NoDisplay=true`).
+- GTK: `color-scheme prefer-dark`, `accent-color orange`. kitty: `tetris-rice.conf`, included after Denial's managed
+  block. Android: dark already; `theme_customization_overlay_packages` set to an orange palette (whether Droidloom's
+  SystemUI applies it is not checked).
+- Live wallpaper: `tetris-dots`, our own wlr-layer-shell background client (GLES2, about 300 lines of C, built on the
+  phone by `build.sh`). Denial shows any background-layer client as a live wallpaper. A dot grid with two drifting
+  orange glows, a pulse ring every 6 s, dots that flare. It draws only on frame callbacks, at most 30 fps, and uses
+  fractional-scale-v1 and viewporter for a 1080x2398 buffer at scale 1.75. User service `tetris-dots.service`
+  (`graphical-session.target`). The first version moved too slowly to see ("Ion rly see a animation", user); the
+  pulse ring and sparks came after.
+- Cost on the home screen, cable in, 10 s samples: live: `tetris-dots` 4.7 % of a core, deniald 4.8 %, all CPUs
+  4 % busy, GPU 535 MHz on average; still: deniald 0.1 %, CPUs 2 %, GPU 265 MHz (its floor). Under an open app
+  (kitty): `tetris-dots` 0 ticks in 10 s. Battery current not measured (cable in).
+- Not changed: the status bar's battery colour while on a charger (cyan, a constant in Denial's theme tokens); the
+  font.
+- Rearranging the grid: Denial reads `~/.config/denia-home/layout.json` only at startup, so the gaps left by the
+  hidden apps were closed by long-press drags through `cmf-vnc`. One drag opened the page editor instead; Done
+  closed it with nothing lost.
+
 ### 2026-12-14: system sleep (`tetris-0046` to `tetris-0053`)
 
 Before: `mem_sleep` offers only `[s2idle]`, `suspend_stats` counted 0 successes. What stood in the way, in order:
