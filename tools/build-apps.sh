@@ -1,6 +1,7 @@
 #!/bin/bash
-# Build Denial's Settings and Phonewave's calls-manager with this phone's
-# patches (devices/tetris/apps/), cross-compiled here for the phone, and
+# Build Denial's Settings and Phonewave's calls-manager and braun with this
+# phone's patches (devices/tetris/apps/, devices/tetris/camera/braun/),
+# cross-compiled here for the phone, and
 # install them on it in /usr/local/bin; drop-ins in devices/tetris/rootfs
 # (tools/install-rootfs.sh) make the services run those copies.
 #
@@ -36,6 +37,9 @@ fresh "$APPS/gpui" https://github.com/denialwm/gpui.git $GPUI_REV
 fresh "$APPS/phonewave" https://github.com/denialwm/phonewave.git $PHONEWAVE_REV
 git -C "$APPS/denial-apps" apply "$TOP/devices/tetris/apps/settings-tetris.patch"
 git -C "$APPS/phonewave" apply --directory=services/modem/calls-manager "$TOP/devices/tetris/apps/calls-manager-ringtone.patch"
+for p in "$TOP"/devices/tetris/camera/braun/*.patch; do
+    git -C "$APPS/phonewave" apply --directory=services/camera/braun "$p"
+done
 
 export PKG_CONFIG_ALLOW_CROSS=1 PKG_CONFIG_SYSROOT_DIR=$SYSROOT
 export PKG_CONFIG_LIBDIR=$SYSROOT/usr/lib/pkgconfig:$SYSROOT/usr/share/pkgconfig
@@ -46,12 +50,14 @@ export CARGO_TARGET_DIR=$OUT/apps-target
 REL=$CARGO_TARGET_DIR/aarch64-unknown-linux-gnu/release
 (cd "$APPS/denial-apps/apps/settings" && cargo build --release --locked --target aarch64-unknown-linux-gnu -p settings)
 (cd "$APPS/phonewave/services/modem/calls-manager" && cargo build --release --locked --target aarch64-unknown-linux-gnu)
+(cd "$APPS/phonewave/services/camera/braun" && cargo build --release --locked --target aarch64-unknown-linux-gnu)
 
 [ $INSTALL = 1 ] || exit 0
 SSH=(ssh -i "$TOP/vault/keys/tetris_ed25519" -o StrictHostKeyChecking=accept-new "$HOST")
-tar -C "$REL" -cf - settings calls-manager | "${SSH[@]}" 'set -e
+tar -C "$REL" -cf - settings calls-manager braun braunctl | "${SSH[@]}" 'set -e
     mkdir -p /tmp/apps && tar -xf - -C /tmp/apps
     install -m755 /tmp/apps/settings /usr/local/bin/denial-settings
     install -m755 /tmp/apps/calls-manager /usr/local/bin/calls-manager
+    install -m755 /tmp/apps/braun /tmp/apps/braunctl /usr/local/bin/
     rm -rf /tmp/apps
     echo installed'

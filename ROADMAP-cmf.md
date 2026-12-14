@@ -45,7 +45,8 @@ seen now, what is missing and how it is checked. Guesses are marked.
 ### Needs from the user
 
 - **A SIM card in the phone.** Cellular is 14 of the 43 open points, and the earpiece, call audio and proximity in a
-  call wait on it. Also: which carrier, and whether the plan has VoLTE.
+  call wait on it. Also: which carrier, and whether the plan has VoLTE. The user has none yet (2026-12-14): phase 2
+  waits; phases 3-7 go first.
 - **A decision on the modem's NVRAM.** The modem keeps its settings through a userspace proxy (`ccci_fsd`; phonewave
   has `mtk-ccci-fsd`) that writes files on `nvdata`/`nvcfg`. AGENTS.md says never touch those. Either it writes there,
   as stock Android does, or it gets a copy in `/data`. Guess: with a copy the modem runs the same, and `nvdata` stays
@@ -56,18 +57,12 @@ seen now, what is missing and how it is checked. Guesses are marked.
 - **OK to delete** the bring-up leftovers in the phone's `/var/tmp` (about 130 MB: fingerprint HAL logs, test
   modules, the Aurora APK). The fingerprint logs may hold enrollment data.
 
-### Phase 1: safety and small fixes (no user needed)
+### Phase 1: safety and small fixes: done (`tetris-0045`)
 
-1. **Battery temperature.** The gauge reports none (healthd `t=0.0`), so charging runs without JEITA limits (stock
-   lowers voltage and current when the battery is cold or hot). Find the NTC channel (MT6375 or the PMIC AUXADC),
-   report `temp`, apply the limits. Check: the reading follows a warm phone; the limits show in the charger registers.
-2. **`slot-success.service` fails on every boot** ("Cannot tell which slot is running"): our boot passes no slot. Tell
-   it the slot, or drop the unit, since Linux only boots from `boot_a`. Check: no failed units after boot.
-3. **USB PHY warning at boot:** `mtk_phy_power_on` queues delayed work before it is initialised (WARNING in
-   `__queue_delayed_work`, from `mtu3_probe`). Fix in the PHY driver.
-4. **braun from the build.** Its patches (0001-0003) are in the repo, the binary is installed by hand. Build it in
-   `tools/build-apps.sh` and ship it with the rootfs.
-5. **`geoclue-demo-agent` autostart fails** in the user session. Harmless; mask it, Denial asks GeoClue itself.
+Battery temperature and stock's JEITA charger limits in the kernel driver (the charger timer is gone), the USB PHY
+warning, `slot-success.service` masked (slot a is marked successful in `misc`; slot-success cannot read MediaTek's
+record), braun built by `tools/build-apps.sh`, GeoClue's demo agent masked. Not seen: a JEITA transition (needs a
+battery under 0 C or over 45 C).
 
 ### Phase 2: cellular, calls and SMS (14, plus 4 call audio, 1 proximity)
 
@@ -139,4 +134,4 @@ Perpetua kernel and an official Denial image (perpetua + phonewave), once everyt
 Wi-Fi and Bluetooth regressions (`tetris-0017`, `0018`), camera in the build (`tetris-0017`), screen access for the
 agent (`cmf-vnc`), ringtone, call vibration and touch sounds (`tetris-0023`), credits, CPU thermal (`tetris-0030`),
 fingerprint unlock (`tetris-0038`), earbuds with music and calls (`tetris-0041`), camera colour and autofocus
-(`tetris-0044`).
+(`tetris-0044`), phase 1 (`tetris-0045`).

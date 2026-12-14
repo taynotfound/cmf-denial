@@ -1,0 +1,279 @@
+From 0000000000000000000000000000000000000000 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Mon, 14 Dec 2026 12:33:07 +0100
+Subject: [PATCH] power: supply: cmf-mt6375: battery temperature and JEITA
+ charger limits
+
+Read the battery NTC on the MT6375 AUXADC (BATON against VREF, 24 kOhm
+pull-up, MediaTek's 10 kOhm table) and report temp and health.
+
+Set the charger limits that a userspace timer set before (4.48 V, 1.5 A
+charge, 1.5 A input) on every poll, with stock's software JEITA: no
+charging below 0 C or from 60 C, 4.10 V from 45 C.
+---
+ drivers/power/supply/cmf-mt6375-battery.c | 162 ++++++++++++++++++++--
+ 1 file changed, 153 insertions(+), 9 deletions(-)
+
+diff --git a/drivers/power/supply/cmf-mt6375-battery.c b/drivers/power/supply/cmf-mt6375-battery.c
+index 26c945a99985..ac3d9be25afb 100644
+--- a/drivers/power/supply/cmf-mt6375-battery.c
++++ b/drivers/power/supply/cmf-mt6375-battery.c
+@@ -18,13 +18,13 @@
+ #define FG_LATCH_CLEAR BIT(3)
+ #define FG_LATCH_ACTIVE BIT(7)
+ 
+-static struct i2c_client *pmu, *gauge;
++static struct i2c_client *pmu, *gauge, *hk2;
+ static struct power_supply *battery, *usb;
+ static struct delayed_work poll;
+ static DEFINE_MUTEX(sample_lock);
+ 
+ struct cmf_sample {
+-	int voltage_uv, current_ua, vbus_uv, capacity, charge_uah;
++	int voltage_uv, current_ua, vbus_uv, capacity, charge_uah, temp;
+ 	s32 counter;
+ };
+ 
+@@ -88,6 +88,67 @@ static int read_adc(unsigned int channel, unsigned int scale, int *value)
+ 	return ret;
+ }
+ 
++/* MT6375 AUXADC (registers 0x4xx at I2C 0x64), as MediaTek's mt6375-auxadc.c: 12 bits. */
++static int read_auxadc(u8 request, u8 out, int *raw)
++{
++	u8 data[2];
++	int ret = i2c_smbus_write_byte_data(hk2, 0x38, request);
++
++	if (ret)
++		return ret;
++	usleep_range(1000, 1200);
++	ret = wait_mask(hk2, out + 1, BIT(7), true);
++	if (!ret)
++		ret = read_reg(hk2, out, data, sizeof(data));
++	if (!ret)
++		*raw = get_unaligned_le16(data) & GENMASK(11, 0);
++	return ret;
++}
++
++/* MediaTek's 10 kOhm battery NTC (mtk_battery_table.h): ohms every 5 C from -40 C. */
++static const int ntc_ohm[] = {
++	195652, 148171, 113347, 87559, 68237, 53650, 42506, 33892, 27219, 22021,
++	17926, 14674, 12081, 10000, 8315, 6948, 5834, 4917, 4161, 3535, 3014,
++};
++
++/*
++ * BATON is the NTC under a 24 kOhm pull-up from VREF (1.84 V), both read
++ * on the AUXADC (2760 mV full scale). The gauge path shifts BATON by
++ * 0.007 mV per mA, compensated as in MediaTek's force_get_tbat_internal().
++ * Seen on this phone: 30 C at rest. Outside the table, the end value
++ * (-40 C, 60 C) is reported.
++ */
++static int read_temp(struct cmf_sample *next)
++{
++	int baton, vref, ohm, i, ret;
++	s64 baton_uv;
++
++	ret = read_auxadc(BIT(3), 0x08, &baton);
++	if (!ret)
++		ret = read_auxadc(BIT(4), 0x0a, &vref);
++	if (ret)
++		return ret;
++	if (vref <= baton)
++		return -ERANGE;
++	baton_uv = div_s64((s64)baton * 2760000, 4096) -
++		   div_s64((s64)next->current_ua * 7, 1000);
++	ohm = div_s64(24000 * baton_uv, div_s64((s64)(vref - baton) * 2760000, 4096));
++	if (ohm >= ntc_ohm[0]) {
++		next->temp = -400;
++		return 0;
++	}
++	for (i = 1; i < ARRAY_SIZE(ntc_ohm) && ohm < ntc_ohm[i]; i++)
++		;
++	if (i == ARRAY_SIZE(ntc_ohm)) {
++		next->temp = 600;
++		return 0;
++	}
++	/* tenths of a degree, linear between the table's 5 C steps */
++	next->temp = (i - 1) * 50 - 400 +
++		     (ntc_ohm[i - 1] - ohm) * 50 / (ntc_ohm[i - 1] - ntc_ohm[i]);
++	return 0;
++}
++
+ static int read_gauge(struct cmf_sample *next)
+ {
+ 	u8 current_raw[2], counter[4];
+@@ -157,6 +218,8 @@ static int collect(struct cmf_sample *next)
+ 		ret = read_adc(11, 25000, &next->vbus_uv);
+ 	if (!ret)
+ 		ret = read_gauge(next);
++	if (!ret)
++		ret = read_temp(next);
+ 	if (ret)
+ 		return ret;
+ 	if (next->voltage_uv < 2500000 || next->voltage_uv > 4700000)
+@@ -178,12 +241,73 @@ static bool is_online(const struct cmf_sample *reading)
+ 	return reading->vbus_uv >= 4000000;
+ }
+ 
++/*
++ * Charger limits (MT6375 PMU at 0x34, registers 0x1xx in mt6375-charger.c).
++ * LK leaves 4.35 V (88 % of this battery) and 500 mA. Stock's device tree:
++ * 4.49 V, 2.05 A charge, 1.5 A input; here 4.48 V, 1.5 A and 1.5 A.
++ * Stock's software JEITA: no charging below 0 C (until 6 C) or from 60 C
++ * (until below 57 C); 4.10 V from 45 C (until below 42 C). Its 0-10 C step
++ * (4.48 V) equals the normal voltage here. Written every poll, since
++ * plugging in can reset the charger.
++ */
++enum { TEMP_NORMAL, TEMP_WARM, TEMP_STOP };
++static int temp_state;
++
++/* temp in tenths of a degree */
++static int jeita(int temp)
++{
++	if (temp < 0 || temp >= 600)
++		temp_state = TEMP_STOP;
++	else if (temp_state == TEMP_STOP && (temp < 60 || temp >= 570))
++		; /* stays off */
++	else if (temp >= 450)
++		temp_state = TEMP_WARM;
++	else if (temp_state != TEMP_WARM || temp < 420)
++		temp_state = TEMP_NORMAL;
++	return temp_state;
++}
++
++static int set_bits(u8 reg, u8 mask, u8 value)
++{
++	int ret = read_byte(pmu, reg);
++
++	if (ret < 0)
++		return ret;
++	if ((ret & mask) == value)
++		return 0;
++	return i2c_smbus_write_byte_data(pmu, reg, (ret & ~mask) | value);
++}
++
++static void apply_limits(const struct cmf_sample *reading)
++{
++	int before = temp_state, state = jeita(reading->temp);
++	int cv = state == TEMP_WARM ? 4100 : 4480;
++	int ret;
++
++	if (state != before)
++		pr_info("cmf-battery: battery at %s%d.%d C: %s\n",
++			reading->temp < 0 ? "-" : "", abs(reading->temp) / 10,
++			abs(reading->temp) % 10, state == TEMP_STOP ? "not charging" :
++			state == TEMP_WARM ? "charging to 4.10 V" : "charging normally");
++	/* AICR (mA - 100) / 25 + 2, CV (mV - 3900) / 10, ICHG (mA - 300) / 50 + 6 */
++	ret = set_bits(0x22, 0x7f, (1500 - 100) / 25 + 2);
++	if (!ret)
++		ret = set_bits(0x25, 0x7f, (cv - 3900) / 10);
++	if (!ret)
++		ret = set_bits(0x26, 0x3f, (1500 - 300) / 50 + 6);
++	if (!ret)
++		ret = set_bits(0x20, BIT(0), state == TEMP_STOP ? 0 : BIT(0));
++	if (ret)
++		pr_warn_ratelimited("cmf-battery: charger limits not set: %d\n", ret);
++}
++
+ static enum power_supply_property battery_props[] = {
+ 	POWER_SUPPLY_PROP_PRESENT, POWER_SUPPLY_PROP_STATUS,
+ 	POWER_SUPPLY_PROP_VOLTAGE_NOW, POWER_SUPPLY_PROP_CURRENT_NOW,
+ 	POWER_SUPPLY_PROP_CAPACITY, POWER_SUPPLY_PROP_CHARGE_NOW,
+ 	POWER_SUPPLY_PROP_CHARGE_FULL, POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
+-	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN,
++	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN, POWER_SUPPLY_PROP_TEMP,
++	POWER_SUPPLY_PROP_HEALTH,
+ };
+ 
+ static int battery_property(struct power_supply *psy,
+@@ -228,6 +352,15 @@ static int battery_property(struct power_supply *psy,
+ 	case POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN:
+ 		val->intval = 3300000;
+ 		break;
++	case POWER_SUPPLY_PROP_TEMP:
++		val->intval = sample.temp;
++		break;
++	case POWER_SUPPLY_PROP_HEALTH:
++		val->intval = temp_state == TEMP_WARM ? POWER_SUPPLY_HEALTH_WARM :
++			      temp_state == TEMP_NORMAL ? POWER_SUPPLY_HEALTH_GOOD :
++			      sample.temp < 300 ? POWER_SUPPLY_HEALTH_COLD :
++			      POWER_SUPPLY_HEALTH_OVERHEAT;
++		break;
+ 	default:
+ 		ret = -EINVAL;
+ 		break;
+@@ -276,6 +409,8 @@ static void poll_battery(struct work_struct *work)
+ 	struct cmf_sample next;
+ 	int ret = collect(&next);
+ 
++	if (!ret)
++		apply_limits(&next);
+ 	mutex_lock(&sample_lock);
+ 	sample_valid = !ret;
+ 	if (!ret)
+@@ -313,38 +448,46 @@ static int cmf_battery_try(void)
+ 		ret = PTR_ERR(gauge);
+ 		goto remove_pmu;
+ 	}
++	hk2 = i2c_new_dummy_device(adapter, 0x64);
++	if (IS_ERR(hk2)) {
++		ret = PTR_ERR(hk2);
++		goto remove_gauge;
++	}
+ 
+ 	ret = read_byte(pmu, 0x00);
+ 	if (ret < 0 || (ret & 0xf0) != 0x70) {
+ 		ret = ret < 0 ? ret : -ENODEV;
+-		goto remove_gauge;
++		goto remove_hk2;
+ 	}
+ 	ret = read_byte(pmu, 0xa4);
+ 	if (ret < 0 || !(ret & BIT(7))) {
+ 		ret = ret < 0 ? ret : -ENODATA;
+-		goto remove_gauge;
++		goto remove_hk2;
+ 	}
+ 	ret = collect(&sample);
+ 	if (ret)
+-		goto remove_gauge;
++		goto remove_hk2;
++	apply_limits(&sample);
+ 	sample_valid = true;
+ 
+ 	battery = power_supply_register(&pmu->dev, &battery_desc, &config);
+ 	if (IS_ERR(battery)) {
+ 		ret = PTR_ERR(battery);
+-		goto remove_gauge;
++		goto remove_hk2;
+ 	}
+ 	usb = power_supply_register(&pmu->dev, &usb_desc, &config);
+ 	if (IS_ERR(usb)) {
+ 		ret = PTR_ERR(usb);
+ 		power_supply_unregister(battery);
+-		goto remove_gauge;
++		goto remove_hk2;
+ 	}
+ 	INIT_DELAYED_WORK(&poll, poll_battery);
+ 	schedule_delayed_work(&poll, msecs_to_jiffies(5000));
+ 	i2c_put_adapter(adapter);
+ 	return 0;
+ 
++remove_hk2:
++	i2c_unregister_device(hk2);
+ remove_gauge:
+ 	i2c_unregister_device(gauge);
+ remove_pmu:
+@@ -394,11 +537,12 @@ static void __exit cmf_battery_exit(void)
+ 	cancel_delayed_work_sync(&poll);
+ 	power_supply_unregister(usb);
+ 	power_supply_unregister(battery);
++	i2c_unregister_device(hk2);
+ 	i2c_unregister_device(gauge);
+ 	i2c_unregister_device(pmu);
+ }
+ module_init(cmf_battery_init);
+ module_exit(cmf_battery_exit);
+ MODULE_LICENSE("GPL");
+-MODULE_DESCRIPTION("CMF Phone 1 MT6375 battery telemetry with estimated capacity");
++MODULE_DESCRIPTION("CMF Phone 1 MT6375 battery telemetry, estimated capacity and charger limits");
+ 

@@ -14,19 +14,77 @@
 
 ## Current state
 
-`tetris-0044` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0045` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
 `preloader_raw_a/b`, and there are Nothing partitions `nt_kmsg`, `nt_log`, `nt_reserve1/2`, `nt_uefi`. Treat `modem_*`
 and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root access is disabled by system setting"; Developer options → Rooted debugging enables it (works, uid 0).
 
-**Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14): small fixes first, cellular once a SIM is in the phone.
+**Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14). Phase 1 is done; cellular waits until the user has a SIM.
 Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.../tetris-debug.conf`) and SSH
-`root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: modem, sleep, battery temperature,
-`slot-success.service`, GLES 3.2.
+`root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: modem, sleep, GLES 3.2.
 
 ## Log
+
+### 2026-12-14: battery temperature, JEITA, phase 1 fixes (`tetris-0045`)
+
+Battery temperature (kernel patch `0030`):
+- The NTC is on the MT6375's own AUXADC, which Nothing's gauge node names `bat_temp` (channel BATON). The MT6375
+  answers on six I2C addresses; `reg >> 8` picks one (MediaTek's `mt6375.c`): 0 TCPC 0x4e, 1 PMU 0x34, 2 BM 0x1a,
+  3 HK1 0x4a, 4 HK2 0x64, 5 TM 0x3f. The AUXADC is 0x4xx, so 0x64. From MediaTek's `mt6375-auxadc.c`: write 0x438
+  (BATON bit 3, VREF bit 4), wait 1 ms, poll bit 7 of the high byte, read 12 bits at 0x408 (BATON) or 0x40a (VREF),
+  2760 mV full scale.
+- Seen by hand first: BATON 0x2bd (472 mV), VREF 0xaaa (1840 mV, as the DT's `rbat-pull-up-volt`). With the 24 kOhm
+  pull-up and MediaTek's 10 kOhm table that is 8.3 kOhm, 30 C.
+- The current compensation: with the charger in high-impedance mode (11 s, phone on battery at -335 mA) BATON moved
+  1-2 LSB, about 1 mV. That fits stock's formula (0.007 mV per mA, 10 mV at 1.5 A), not a 70 mOhm drop (23 mV).
+  The driver applies stock's formula.
+- On `tetris-0045`: `temp` 300, `health` Good. Under two minutes of load on all cores it rose 30.3 -> 33.3 C, and
+  33.6 C a minute later.
+
+Charger limits and JEITA (same patch):
+- The driver sets what `cmf-charger.timer` set (4.48 V, 1.5 A charge, 1.5 A input) on every 5 s poll, and stock's
+  software JEITA from Android's `mediatek,charger` node:
+  - no charging below 0 C (until 6 C) or from 60 C (until below 57 C);
+  - 4.10 V from 45 C (until below 42 C);
+  - stock's 4.48 V at 0-10 C is the normal voltage here.
+- Charge enable is PMU 0x120 bit 0 (`mt6375-charger.c`).
+- Seen: CV set back to LK's 4.35 V by hand returned to 4.48 V within 6 s.
+- The state machine and the table lookup were checked on the host with the driver's own functions (cold and hot
+  edges, hysteresis both ways).
+- Not seen: a real transition; the battery was not taken past 45 C or below 0 C.
+- `cmf-charger` (script, service, timer) is removed from the repo and the phone. `i2c-tools` is no longer needed for
+  charging.
+
+USB PHY warning (kernel patch `0031`):
+- `failed to initialize role switching` (no graph to the controller, no `usb_role` class) returned before
+  `INIT_DELAYED_WORK`. `power_on` then queued the uninitialised work: the `__queue_delayed_work` WARNING on every
+  boot.
+- The work is now set up first, and is not queued when setup failed. Running it would have set the PHY role to none,
+  since there is no role switch. The forced VBUS and ID bits that the gadget runs with are unchanged.
+- Seen on `tetris-0045`: no WARNING, and USB networking up.
+
+`slot-success.service` (masked in `devices/tetris/rootfs`):
+- It reads slot state only from Qualcomm's GPT (qbootctl) or Tensor's devinfo. MediaTek keeps it in `misc` at 0x800
+  (AOSP `bootloader_control`, magic BCAB). Read only, it shows:
+  - suffix `_a`;
+  - slot a: priority 15, 7 tries, successful;
+  - slot b: priority 14, successful.
+- So LK does not count down slot a and there is nothing to mark. Teaching slot-success that record is phonewave's
+  call (not asked).
+
+GeoClue's demo agent:
+- It failed at login: `libnotify.so.4` is missing.
+- Denial's `denial-portal` is GeoClue's agent (`/etc/geoclue/conf.d/90-denial.conf`), so the demo agent is now masked
+  for the user session.
+
+braun from the build:
+- `tools/build-apps.sh` builds braun from phonewave at the pinned commit (`services/camera/braun`) with patches
+  0001-0003 and installs it to `/usr/local/bin`. A drop-in points `braun.service` there.
+- The packaged `/usr/bin/braun{,ctl}` are back. `pacman -Qkk` reports only their modification times.
+- The patched tree equals the hand-patched `out/braun`, except for an AWB debug log that never was a patch.
+- Seen: a rear photo through `/usr/local/bin/braun`, 1152x2048, the controller sharp.
 
 ### 2026-12-14: Bluetooth earbuds (`tetris-0038`)
 
@@ -947,3 +1005,4 @@ Seen on the phone:
 | `tetris-0042` | 2026-12-14 | as 0041; camera RGGB, DW9800W lens subdev | `boot_a` | boots; rear photo colour right, braun autofocus sharp |
 | `tetris-0043` | 2026-12-14 | as 0042; lens range from the EEPROM, lens parked at stream off | `boot_a` | boots; range not read (stubbed `v4l2_ctrl_find`) |
 | `tetris-0044` | 2026-12-14 | as 0043; focus control kept by pointer | `boot_a` | boots; calibration 419/758 read, lens 319..858, AF sharp |
+| `tetris-0045` | 2026-12-14 | as 0044; `0030` battery temperature and JEITA, `0031` tphy role switch work | `boot_a` | boots; 30 C, follows load; charger limits kept by the driver; no USB PHY WARNING |
