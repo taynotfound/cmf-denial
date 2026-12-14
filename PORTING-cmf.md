@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0039` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0041` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -49,6 +49,40 @@ buds as the default output.
 A Discord call through Droidloom works with the buds (user, "sound seems to work"): the buds stay on A2DP for its
 sound, and its microphone is `voice.source`, the phone's own echo-cancelled mic, not the buds'. So VoIP works with
 the phone near the speaker's mouth; the buds' microphone still needs HFP voice.
+
+### 2026-12-14: the earbuds' microphone (HFP over BTCVSD, `tetris-0040`, `tetris-0041`)
+
+Seen: stock's DT has `btcvsd_snd: mtk-btcvsd-snd@18830000` (connsys PKV registers, SRAM bank 2, SPI 130,
+`infra_ao` + offsets `0xf00 0x800 0x140 0x144 0x148`). Connsys puts the SCO air packets there, not on HCI, which is
+why the SCO socket gave only zeros. Mainline has the driver (`SND_SOC_MTK_BTCVSD`) but no board uses it.
+
+- `cmf-mainline/0009-dts-bt-cvsd.patch`: the node at `/`, and `mediatek,bt-cvsd` in the sound node.
+- `kernel/0028`: `mt6878-cmf` gets a `BTCVSD` front end (dummy CPU/codec, btcvsd as platform), last in the list,
+  dropped when the DT has no `mediatek,bt-cvsd`. It is PCM 6 (`hw:0,6`).
+- `tetris-0040`: the driver failed `request_irq` (-EINVAL: it asks `IRQF_TRIGGER_LOW`, the GIC SPI is level-high),
+  and the card waited for it: **no sound card at all**. Flashed `tetris-0039` back. `kernel/0029` takes the trigger
+  from the DT; `tetris-0041` has the card with PCM 6.
+- The PCM carries air data, not audio. Capture: 32-byte packets, 30 bytes of data and a 16-bit valid flag; in WB
+  band (`BTCVSD Band` = WB) the data is a clean mSBC stream (60-byte frames, H2 headers cycling, all flagged valid).
+  Playback: 60-byte packets, one mSBC frame each. The driver's copy waits for the BT interrupt, which comes only once
+  the stream runs: with alsa-lib's default start threshold (the whole buffer, larger than the 18-packet TX ring)
+  both directions hang; start threshold 1 fixes it.
+- `devices/tetris/bluetooth/cmf-btsco/`: user service, libsbc mSBC decode/encode between PCM 6 and two PipeWire
+  nodes (`cmf-btsco.sink`, `cmf-btsco.source`, 16 kHz mono, priority 1). Built on the phone in `/var/tmp/btsco`,
+  installed to `/usr/lib/cmf/cmf-btsco`, enabled globally (`pipewire.service.wants`).
+- WirePlumber: `bluez5.hw-offload-sco = true`. Its `create-offload-node.lua` (0.5.21) makes loopbacks named like the
+  buds' nodes; our copy in `/usr/local/share/wireplumber/scripts/` (WirePlumber looks for scripts in data dirs, not
+  `/etc`) targets their far sides at cmf-btsco, and fixes the hook that sets `bluetoothOffloadActive`: upstream
+  matches `*.bluez_*put*`, which no loopback name fits, so the SCO link never came up; ours matches
+  `factory.name` `api.bluez5.sco.*` and keeps the link while either loopback runs.
+- PCM 6 is hidden from PipeWire's ALSA nodes (`node.disabled`); its capture node had ranked 2500, above the phone mic.
+  Bluetooth inputs rank 3500 (phone `voice.source` 3000).
+
+Seen after that, with the buds connected in A2DP: a plain `parec` on the default source switched the card to
+`headset-head-unit` (mSBC), cmf-btsco logged the first frame, and 12 s gave 119289 non-zero samples of 160000 (peak
+1935, quiet room); the card went back to A2DP afterwards. The first ~2 s after the link comes up are digital silence
+from the buds. A 500 Hz tone to `bluez_output` in HFP played without errors; not yet heard by the user. Not seen yet:
+a real call both ways.
 
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 
@@ -825,3 +859,5 @@ Seen on the phone:
 | `tetris-0037` | 2026-12-14 | as 0036; boot tail with `fingerprint/sensor.conf` (`Worker=cmf-fp`) and `denial/fingerprint.json` | `boot_a` | boots; a finger enrolled from Denial Settings (user, "buggy and slow but works") |
 | `tetris-0038` | 2026-12-14 | as 0037; `denial/fingerprint.json` with a 270 px target | `boot_a` | boots; finger unlock works with the 270 px target (user: "better, still a little slow, but good enough") |
 | `tetris-0039` | 2026-12-14 | as 0038; `BT_RFCOMM`, `BT_BNEP` | `boot_a` | boots; HFP offered, buds' microphone silent over HFP |
+| `tetris-0040` | 2026-12-14 | as 0039; BTCVSD node and card link, `SND_SOC_MTK_BTCVSD` | `boot_a` | boots, **no sound card** (btcvsd `request_irq` -EINVAL); replaced by 0039 again |
+| `tetris-0041` | 2026-12-14 | as 0040; btcvsd IRQ trigger from the DT | `boot_a` | boots; card with PCM 6 `BTCVSD`; mSBC from the buds decoded by cmf-btsco |

@@ -98,6 +98,8 @@ CONFIG_BT_RFCOMM_TTY=y
 CONFIG_BT_BNEP=m
 CONFIG_BT_BNEP_MC_FILTER=y
 CONFIG_BT_BNEP_PROTO_FILTER=y
+# SCO voice to and from connsys SRAM (stock: btcvsd_snd).
+CONFIG_SND_SOC_MTK_BTCVSD=m
 BLUETOOTH
 # Build the modules with the Image.
 sed -i -e 's/-j"$(nproc)" Image$/-j"$(nproc)" Image modules/' "$SRC/scripts/build-kernel.sh"

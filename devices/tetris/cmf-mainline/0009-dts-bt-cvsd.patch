@@ -1,0 +1,29 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts
++++ b/kernel/dts/mt6878-cmf-phone-1.dts
+@@ -1969,6 +1969,18 @@
+ 	 * 1 MiB LK reserves after the connsys EMI: mblock-41 is 0xd00000 at
+ 	 * 0x85e00000, connsys emi-size 0xc00000.
+ 	 */
++	/*
++	 * tetris: Bluetooth SCO voice, as stock's btcvsd_snd. Connsys hands the
++	 * encoded CVSD/mSBC packets to the AP through this SRAM, not over HCI.
++	 */
++	cmf_btcvsd: mtk-btcvsd-snd@18830000 {
++		compatible = "mediatek,mtk-btcvsd-snd";
++		reg = <0x00 0x18830000 0x00 0x2000 0x00 0x18840000 0x00 0x20000>;
++		interrupts = <0x00 0x82 0x04 0x00>;
++		mediatek,infracfg = <&cmf_infra_ao>;
++		mediatek,offset = <0xf00 0x800 0x140 0x144 0x148>;
++	};
++
+ 	gps@18c00000 {
+ 		compatible = "mediatek,mt6878-gps";
+ 		reg = <0x00 0x18c00000 0x00 0x100000 0x00 0x18000000 0x00 0x100000 0x00 0x1c000000 0x00 0x04 0x00 0x1c013058 0x00 0x04 0x00 0x1c013060 0x00 0x04 0x00 0x1c0130f8 0x00 0x28>;
+@@ -2122,6 +2134,7 @@
+ 		compatible = "nothing,tetris-sound";
+ 		model = "CMF Phone 1";
+ 		mediatek,platform = <0x3f>;
++		mediatek,bt-cvsd = <&cmf_btcvsd>;
+ 		audio-routing = "Earpiece", "Receiver", "Speaker", "DAC Output", "AIN0", "Mic input 0", "AIN1", "Mic input 1", "AIN2", "Mic input 2";
+ 
+ 		dai-link-1 {

@@ -1,0 +1,11 @@
+[Unit]
+Description=Bluetooth call audio for the BTCVSD PCM (mSBC)
+After=pipewire.service
+BindsTo=pipewire.service
+
+[Service]
+ExecStart=/usr/lib/cmf/cmf-btsco
+Restart=on-failure
+
+[Install]
+WantedBy=pipewire.service

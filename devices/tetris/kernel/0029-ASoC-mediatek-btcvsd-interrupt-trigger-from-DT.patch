@@ -1,0 +1,28 @@
+From 9bdbffe05b4b75073bfff15a249a9210a37fa5ca Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Mon, 14 Dec 2026 11:10:14 +0100
+Subject: [PATCH] ASoC: mediatek: btcvsd: take the interrupt trigger from the
+ devicetree
+
+IRQF_TRIGGER_LOW fails on the GICv3 SPI of MT6878 (request_irq -EINVAL);
+stock describes it level-high.
+---
+ sound/soc/mediatek/common/mtk-btcvsd.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/sound/soc/mediatek/common/mtk-btcvsd.c b/sound/soc/mediatek/common/mtk-btcvsd.c
+index 85cfc602dfd3..2b8dfbeffd26 100644
+--- a/sound/soc/mediatek/common/mtk-btcvsd.c
++++ b/sound/soc/mediatek/common/mtk-btcvsd.c
+@@ -1298,7 +1298,7 @@ static int mtk_btcvsd_snd_probe(struct platform_device *pdev)
+ 		return irq_id < 0 ? irq_id : -ENXIO;
+ 
+ 	ret = devm_request_irq(dev, irq_id, mtk_btcvsd_snd_irq_handler,
+-			       IRQF_TRIGGER_LOW, "BTCVSD_ISR_Handle",
++			       0, "BTCVSD_ISR_Handle",
+ 			       (void *)btcvsd);
+ 	if (ret) {
+ 		dev_err(dev, "could not request_irq for BTCVSD_ISR_Handle\n");
+-- 
+2.56.1
+
