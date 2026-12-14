@@ -27,11 +27,13 @@
 #define AIR 60			/* mSBC frame on air, with header and pad */
 #define RX_PKT 32		/* capture packet: 30 data + 2 flag */
 #define RING (RATE / 5)		/* 200 ms */
+#define PRIME (RATE / 12)	/* 83 ms: the PCM delivers in bursts of ~56 ms */
 
 struct ring {
 	pthread_mutex_t lock;
 	int16_t buf[RING];
 	unsigned r, n;
+	int primed;
 };
 
 static struct ring rx_ring = { .lock = PTHREAD_MUTEX_INITIALIZER };	/* buds mic */
@@ -55,13 +57,21 @@ static void ring_put(struct ring *q, const int16_t *s, unsigned n)
 	pthread_mutex_unlock(&q->lock);
 }
 
-/* fills n samples, zeros where the ring runs dry; returns samples taken */
+/*
+ * Fills n samples, zeros where the ring runs dry; returns samples taken.
+ * After running dry it waits for PRIME samples before giving any again:
+ * handing out each burst as it came made a third of the stream zeros.
+ */
 static unsigned ring_get(struct ring *q, int16_t *s, unsigned n)
 {
 	unsigned got;
 
 	pthread_mutex_lock(&q->lock);
-	got = n < q->n ? n : q->n;
+	if (!q->primed && q->n >= PRIME)
+		q->primed = 1;
+	got = !q->primed ? 0 : n < q->n ? n : q->n;
+	if (q->primed && got < n)
+		q->primed = 0;
 	for (unsigned i = 0; i < got; i++)
 		s[i] = q->buf[(q->r + i) % RING];
 	q->r = (q->r + got) % RING;
@@ -75,6 +85,7 @@ static void ring_clear(struct ring *q)
 {
 	pthread_mutex_lock(&q->lock);
 	q->r = q->n = 0;
+	q->primed = 0;
 	pthread_mutex_unlock(&q->lock);
 }
 

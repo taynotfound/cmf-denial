@@ -81,8 +81,15 @@ why the SCO socket gave only zeros. Mainline has the driver (`SND_SOC_MTK_BTCVSD
 Seen after that, with the buds connected in A2DP: a plain `parec` on the default source switched the card to
 `headset-head-unit` (mSBC), cmf-btsco logged the first frame, and 12 s gave 119289 non-zero samples of 160000 (peak
 1935, quiet room); the card went back to A2DP afterwards. The first ~2 s after the link comes up are digital silence
-from the buds. A 500 Hz tone to `bluez_output` in HFP played without errors; not yet heard by the user. Not seen yet:
-a real call both ways.
+from the buds. A 500 Hz tone to `bluez_output` in HFP played without errors; not yet heard by the user.
+
+First Discord call (Droidloom) on this: the user said the mic did not work. Seen during it: Droidloom's capture
+stream linked to the buds (autoswitch to `headset-head-unit`, cmf-btsco receiving frames), but only about a third of
+the bridge's output samples were non-zero. The bridge handed PipeWire whatever it had; the PCM delivers in bursts of
+~56 ms, so between bursts PipeWire got zeros. Now it waits for 83 ms of audio before giving any, and again after
+running dry: over 15 s, 240156 samples handed out against 240000 decoded, 1990 of them zero-filled at the start.
+About half the decoded frames are digital silence from the buds themselves (between words; guess: their noise gate).
+Second call: "They hear me" (user). Call audio from Discord into the buds in HFP was not reported as a problem.
 
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 

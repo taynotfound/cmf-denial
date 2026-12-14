@@ -25,7 +25,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Speaker and vibration | 3 | 2 | speaker works; vibration driver and hapticd run (chip reports playing), not yet felt |
 | Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
-| Bluetooth | 4 | 3 | basic (here: A2DP headphones work; HFP call audio silent) |
+| Bluetooth | 4 | 4 | earbuds: A2DP music and HFP calls (mic through BTCVSD + cmf-btsco) seen working |
 | Camera | 5 | 3 | front and rear photos through braun (V4L2 driver, CPU path), stock colour (locus, matrices); no lens shading, no GPU path, rotation and app unchecked |
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
