@@ -385,7 +385,8 @@ static struct platform_driver gf_driver = {
 	.probe = gf_probe,
 	.remove = gf_remove,
 	.driver = {
-		.name = "goodix_fp",
+		/* libfprint finds TEE-only sensors by this driver name */
+		.name = "tee-fp",
 		.of_match_table = gf_of_match,
 	},
 };

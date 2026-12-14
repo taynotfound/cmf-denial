@@ -66,7 +66,7 @@
 +	 * keeps its clocks running for the TEE.
 +	 */
 +	fingerprint {
-+		compatible = "mediatek,goodix-fp";
++		compatible = "mediatek,goodix-fp", "goodix,g3s";	/* G3T; libfprint lists the family as g3s */
 +		interrupt-parent = <&cmf_md_pio>;
 +		interrupts = <18 1>;	/* IRQ_TYPE_EDGE_RISING */
 +		VFP-supply = <&cmf_fp_vfp>;
