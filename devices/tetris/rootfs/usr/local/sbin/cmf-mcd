@@ -11,4 +11,17 @@ for d in "$R$reg"/*.drbin; do
 	set -- "$@" -r "$reg/${d##*/}"
 done
 mkdir -p "$R/mnt/vendor/persist/mcRegistry" "$R/data/vendor/mcRegistry"
+# The trusted apps' storage starts as a copy of persist's, made once: the
+# Goodix TA's factory calibration (gf_cali_persist.so) is in it. persist is
+# mounted read-only and never written; the copy is ours from then on.
+S=$R/mnt/vendor/persist/mcRegistry/Store_1.tf
+if [ ! -e "$S" ]; then
+	m=/run/cmf-persist
+	mkdir -p "$m"
+	mount -t ext4 -o ro,noload,nosuid,nodev,noexec /dev/disk/by-partlabel/persist "$m"
+	if [ -f "$m/mcRegistry/Store_1.tf" ]; then
+		install -m 600 "$m/mcRegistry/Store_1.tf" "$S.new" && mv "$S.new" "$S"
+	fi
+	umount "$m"
+fi
 exec /usr/bin/chroot "$R" /vendor/bin/mcDriverDaemon --P1 /mnt/vendor/persist/mcRegistry "$@"

@@ -28,7 +28,7 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
-### 2026-12-14: Kinibi at boot; how fingerprint fits Denial (`tetris-0034`, commit c91abc2)
+### 2026-12-14: Kinibi at boot, factory calibration, how fingerprint fits Denial (`tetris-0034`)
 
 Seen on the phone:
 - `cmf-kinibi.service` loads `ffa-module` and `mcDrvModule-ffa` after the display (cmf-mainline's order and crash
@@ -53,8 +53,11 @@ How it plugs into Denial (read from the sources, not tested):
 - libfprint finds the sensor by bound kernel driver `tee-fp` plus a listed compatible. Our `goodix_fp` does not match.
 - Phonewave's `g3s-worker` speaks ivan's TA build and needs a `cali_data.so`; not used.
 
-Guess: the factory calibration may still be in `persist` (the TA's storage `Store_*.tf` under `mcRegistry`). Reading
-it needs the user's OK. Without it, captures may fail or match badly.
+Factory calibration (user OK for a read-only mount of `persist`, 2026-12-14): `persist` holds no Goodix files, only
+Kinibi's storage `mcRegistry/Store_1.tf` (4.9 MB). With a copy of it as the daemon's `--P1` store, the TA logs
+`open so(gf_cali_persist.so) success`, `load cali from file success` and `check efuse crc in file success`. With the
+empty store it had none of these. `cmf-mcd` now makes that copy once, from `persist` mounted `ro,noload`, and unmounts
+it; tested from a clean start. The copy stays on the phone and out of git.
 
 Next: HBM in the panel driver as `/dev/fp_illumination`, from the stock panel's HBM commands. Then a worker that
 drives the stock HAL and speaks phonewave's UFW1 protocol. Then a libfprint entry for our driver, and the tail files.
