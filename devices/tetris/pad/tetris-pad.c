@@ -251,6 +251,7 @@ static void release_all(void)
 
 static void circle(cairo_t *cr, const struct control *c, int lit)
 {
+	cairo_new_path(cr); /* no line from the last label or arm */
 	cairo_arc(cr, c->cx, c->cy, c->cr, 0, 2 * M_PI);
 	if (lit)
 		cairo_set_source_rgba(cr, 1.0, 0.42, 0.0, 0.75); /* the accent orange */

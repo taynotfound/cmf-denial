@@ -1,8 +1,0 @@
-[Unit]
-Description=On-screen game controller
-PartOf=graphical-session.target
-
-[Service]
-Environment=DISPLAY=:0
-ExecStart=/usr/local/bin/tetris-pad
-Restart=on-failure

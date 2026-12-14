@@ -1,0 +1,5 @@
+# Started by labwc inside tetris-play, with labwc's own Xwayland as DISPLAY.
+echo "$DISPLAY" > "$TETRIS_PLAY_DISPLAY_FILE"
+/usr/local/bin/tetris-pad &
+# shortcut: arguments split on spaces, enough for steam:// links and -flags.
+/usr/bin/steam $TETRIS_PLAY_ARGS &

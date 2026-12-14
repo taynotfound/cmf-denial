@@ -6,5 +6,5 @@ gcc -O2 -Wall -Wextra -Wno-unused-parameter -Wno-missing-field-initializers -o t
     $(pkg-config --cflags --libs x11 xi xfixes cairo cairo-xlib) -lm
 P=${1:-/usr/local}
 install -m 755 tetris-pad $P/bin/tetris-pad
-install -Dm 644 tetris-pad.service /etc/systemd/user/tetris-pad.service
-install -Dm 644 tetris-pad.desktop /usr/local/share/applications/tetris-pad.desktop
+install -m 755 tetris-play $P/bin/tetris-play
+install -Dm 644 -t /usr/local/share/tetris-play labwc/rc.xml labwc/autostart

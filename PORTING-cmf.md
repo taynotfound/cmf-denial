@@ -30,6 +30,22 @@ root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM 
 
 ## Log
 
+### 2026-12-14: tetris-play, Steam in labwc with the pad; touches land 84 px high (no new image)
+
+labwc 0.20.3 is installed (user's OK). `devices/tetris/pad/tetris-play` runs labwc as a Denial window, with
+Steam and `tetris-pad` inside it (labwc's own Xwayland, `:1`). Seen: Steam's UI and the pad's controls over it,
+Steam's "Controller Connected: Xbox 360 Controller", and stick axes on the uinput device from a drag.
+
+Not working: inside the labwc window every touch lands 84 px (the status bar, 39 px in labwc's space) above the
+finger. Seen with labwc's root menu: a tap at y 104 opened it at y 20. Denial draws the window from the top of
+the screen but maps its touches as if it began below the status bar. So the pad's small buttons miss, and so do
+taps on Steam's buttons; the stick still catches touches. Not traced in deniald. Also seen: X11 Steam on `:0`
+draws below the status bar, so the mismatch may be particular to the wlroots window.
+
+Left on the phone: `tetris-play` and `tetris-pad` in `/usr/local/bin`, nothing starts them. Steam is plain Steam
+again (the `/usr/local/bin/steam` redirect is removed). Gravity Wars (877150, native Linux, 315 MB) was picked as
+the light test game; not installed, the Install tap missed.
+
 ### 2026-12-14: on-screen game controller, not on screen yet (no new image)
 
 The user asked for a controller overlay for Steam games. `devices/tetris/pad/tetris-pad.c` makes a uinput gamepad
