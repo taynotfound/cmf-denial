@@ -46,6 +46,10 @@ checked: MediaTek's connsys Bluetooth carries SCO voice over PCM to the audio DS
 not over HCI; then call audio on the buds needs that path in our audio setup. Switching back to A2DP returns the
 buds as the default output.
 
+A Discord call through Droidloom works with the buds (user, "sound seems to work"): the buds stay on A2DP for its
+sound, and its microphone is `voice.source`, the phone's own echo-cancelled mic, not the buds'. So VoIP works with
+the phone near the speaker's mouth; the buds' microphone still needs HFP voice.
+
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 
 Commits ff5428e, 0df73ac. Seen on the phone:
