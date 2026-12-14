@@ -1,0 +1,425 @@
+From 7afd6898e5ce82e0e57fdde119c84f9a9de375b6 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Mon, 14 Dec 2026 09:30:12 +0100
+Subject: [PATCH] drm/panel: s6e8fc3x02: fingerprint HBM as
+ /dev/fp_illumination
+
+The optical fingerprint sensor needs the panel bright over it. The stock
+driver's hbm_mode_store sends 53 E0, 51 05 F4, F7 0B and waits 17 ms;
+leaving it sends 53 20 and the saved level. Expose that as Denial's
+/dev/fp_illumination (the interface linux-perpetua's AMS643AG01 and
+S6E3FC3 drivers use), with a 3 s cap, and keep backlight changes from
+undoing it while it is on.
+---
+ .../drm/panel/panel-samsung-s6e8fc3x02-fp.h   | 246 ++++++++++++++++++
+ .../gpu/drm/panel/panel-samsung-s6e8fc3x02.c  |  55 +++-
+ include/uapi/linux/fp_illumination.h          |  26 ++
+ 3 files changed, 316 insertions(+), 11 deletions(-)
+ create mode 100644 drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02-fp.h
+ create mode 100644 include/uapi/linux/fp_illumination.h
+
+diff --git a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02-fp.h b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02-fp.h
+new file mode 100644
+index 000000000000..b1b7f73f360e
+--- /dev/null
++++ b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02-fp.h
+@@ -0,0 +1,246 @@
++/* SPDX-License-Identifier: GPL-2.0-only */
++/*
++ * /dev/fp_illumination for the S6E8FC3X02: the stock driver's fingerprint
++ * high brightness mode (its hbm_mode_store), which brightens the whole panel
++ * while the compositor shows the optical sensor's spot. Disable, close,
++ * blank and a 3 s timeout restore normal mode at the backlight's level.
++ * The pattern follows panel-samsung-ams643ag01-fp.h in linux-perpetua.
++ */
++
++#define S6E8FC3X02_FP_TIMEOUT_MS	3000
++
++struct s6e8fc3x02_fp {
++	struct kref refs;
++	/* Serialises opened/ctx; taken before ctx->lock, never after it. */
++	struct mutex lock;
++	struct miscdevice misc;
++	struct delayed_work timeout;
++	struct s6e8fc3x02 *ctx;
++	bool opened;
++	bool registered;
++};
++
++/* Stock HBM off: F0 key, WRCTRLD 0x20, DBV at the backlight level, F7 update. */
++static int s6e8fc3x02_fp_off_locked(struct s6e8fc3x02_fp *fp)
++{
++	struct s6e8fc3x02 *ctx = fp->ctx;
++	struct mipi_dsi_multi_context dsi_ctx;
++	unsigned long flags;
++	u8 dbv[3];
++
++	cancel_delayed_work(&fp->timeout);
++	if (!ctx)
++		return 0;
++	mutex_lock(&ctx->lock);
++	if (!ctx->hbm || !ctx->prepared) {
++		ctx->hbm = false;
++		mutex_unlock(&ctx->lock);
++		return 0;
++	}
++	s6e8fc3x02_dbv(ctx, dbv);
++	dsi_ctx = (struct mipi_dsi_multi_context) { .dsi = ctx->dsi };
++	flags = s6e8fc3x02_hs_begin(ctx);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xf0, 0x5a, 0x5a);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x53, 0x20);
++	s6e8fc3x02_write(&dsi_ctx, dbv, sizeof(dbv));
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xf7, 0x0b);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xf0, 0xa5, 0xa5);
++	ctx->dsi->mode_flags = flags;
++	if (dsi_ctx.accum_err)
++		/* Keep the HBM state and retry while the restore is unconfirmed. */
++		mod_delayed_work(system_dfl_wq, &fp->timeout, msecs_to_jiffies(1000));
++	else
++		ctx->hbm = false;
++	mutex_unlock(&ctx->lock);
++
++	return dsi_ctx.accum_err;
++}
++
++/* Stock HBM on: WRCTRLD 0xe0, DBV 0x5f4, F7 update, then 17 ms to settle. */
++static int s6e8fc3x02_fp_on_locked(struct s6e8fc3x02_fp *fp)
++{
++	struct s6e8fc3x02 *ctx = fp->ctx;
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++	struct backlight_device *bl = ctx->panel.backlight;
++	unsigned long flags;
++
++	mutex_lock(&ctx->lock);
++	if (!ctx->prepared || backlight_is_blank(bl) || !backlight_get_brightness(bl)) {
++		mutex_unlock(&ctx->lock);
++		return -EHOSTDOWN;
++	}
++	if (ctx->hbm) {
++		mutex_unlock(&ctx->lock);
++		return 0; /* Repeated enable cannot extend the deadline. */
++	}
++	ctx->hbm = true;
++	flags = s6e8fc3x02_hs_begin(ctx);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x53, 0xe0);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x51, 0x05, 0xf4);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xf7, 0x0b);
++	ctx->dsi->mode_flags = flags;
++	mutex_unlock(&ctx->lock);
++	if (dsi_ctx.accum_err) {
++		s6e8fc3x02_fp_off_locked(fp);
++		return dsi_ctx.accum_err;
++	}
++	msleep(17);
++	mod_delayed_work(system_dfl_wq, &fp->timeout,
++			 msecs_to_jiffies(S6E8FC3X02_FP_TIMEOUT_MS));
++
++	return 0;
++}
++
++static void s6e8fc3x02_fp_timeout(struct work_struct *work)
++{
++	struct s6e8fc3x02_fp *fp = container_of(to_delayed_work(work),
++						 struct s6e8fc3x02_fp, timeout);
++
++	mutex_lock(&fp->lock);
++	if (s6e8fc3x02_fp_off_locked(fp) && fp->ctx)
++		dev_err(&fp->ctx->dsi->dev, "failed to leave fingerprint HBM\n");
++	mutex_unlock(&fp->lock);
++}
++
++static void s6e8fc3x02_fp_free(struct kref *refs)
++{
++	struct s6e8fc3x02_fp *fp = container_of(refs, struct s6e8fc3x02_fp, refs);
++
++	mutex_destroy(&fp->lock);
++	kfree(fp);
++}
++
++static int s6e8fc3x02_fp_open(struct inode *inode, struct file *file)
++{
++	struct s6e8fc3x02_fp *fp = container_of(file->private_data,
++						 struct s6e8fc3x02_fp, misc);
++	int ret = 0;
++
++	mutex_lock(&fp->lock);
++	if (!fp->ctx) {
++		ret = -ENODEV;
++	} else if (fp->opened) {
++		ret = -EBUSY;
++	} else {
++		fp->opened = true;
++		kref_get(&fp->refs);
++		file->private_data = fp;
++	}
++	mutex_unlock(&fp->lock);
++
++	return ret ?: nonseekable_open(inode, file);
++}
++
++static int s6e8fc3x02_fp_release(struct inode *inode, struct file *file)
++{
++	struct s6e8fc3x02_fp *fp = file->private_data;
++
++	mutex_lock(&fp->lock);
++	s6e8fc3x02_fp_off_locked(fp);
++	fp->opened = false;
++	mutex_unlock(&fp->lock);
++	kref_put(&fp->refs, s6e8fc3x02_fp_free);
++
++	return 0;
++}
++
++static long s6e8fc3x02_fp_ioctl(struct file *file, unsigned int cmd,
++				unsigned long arg)
++{
++	struct s6e8fc3x02_fp *fp = file->private_data;
++	struct fp_illumination_info info = {
++		.version = 1,
++		.panel_width = 1080,
++		.panel_height = 2400,
++		.max_duration_ms = S6E8FC3X02_FP_TIMEOUT_MS,
++		.compatible = "samsung,s6e8fc3x02",
++	};
++	u32 on;
++	int ret = 0;
++
++	mutex_lock(&fp->lock);
++	if (!fp->ctx) {
++		ret = -ENODEV;
++		goto out;
++	}
++
++	switch (cmd) {
++	case FP_ILLUMINATION_GET_INFO:
++		mutex_lock(&fp->ctx->lock);
++		info.enabled = fp->ctx->hbm;
++		info.panel_on = fp->ctx->prepared &&
++				!backlight_is_blank(fp->ctx->panel.backlight);
++		mutex_unlock(&fp->ctx->lock);
++		if (copy_to_user((void __user *)arg, &info, sizeof(info)))
++			ret = -EFAULT;
++		break;
++	case FP_ILLUMINATION_SET:
++		if (copy_from_user(&on, (void __user *)arg, sizeof(on)))
++			ret = -EFAULT;
++		else if (on > 1)
++			ret = -EINVAL;
++		else
++			ret = on ? s6e8fc3x02_fp_on_locked(fp) :
++				   s6e8fc3x02_fp_off_locked(fp);
++		break;
++	default:
++		ret = -ENOTTY;
++	}
++out:
++	mutex_unlock(&fp->lock);
++
++	return ret;
++}
++
++static const struct file_operations s6e8fc3x02_fp_fops = {
++	.owner = THIS_MODULE,
++	.open = s6e8fc3x02_fp_open,
++	.release = s6e8fc3x02_fp_release,
++	.unlocked_ioctl = s6e8fc3x02_fp_ioctl,
++	.compat_ioctl = compat_ptr_ioctl,
++};
++
++static void s6e8fc3x02_fp_destroy(void *data)
++{
++	struct s6e8fc3x02_fp *fp = data;
++
++	mutex_lock(&fp->lock);
++	s6e8fc3x02_fp_off_locked(fp);
++	fp->ctx = NULL;
++	mutex_unlock(&fp->lock);
++	if (fp->registered)
++		misc_deregister(&fp->misc);
++	cancel_delayed_work_sync(&fp->timeout);
++	kref_put(&fp->refs, s6e8fc3x02_fp_free);
++}
++
++static int s6e8fc3x02_fp_init(struct s6e8fc3x02 *ctx)
++{
++	struct s6e8fc3x02_fp *fp;
++	int ret;
++
++	fp = kzalloc_obj(*fp);
++	if (!fp)
++		return -ENOMEM;
++
++	kref_init(&fp->refs);
++	mutex_init(&fp->lock);
++	INIT_DELAYED_WORK(&fp->timeout, s6e8fc3x02_fp_timeout);
++	fp->ctx = ctx;
++	fp->misc = (struct miscdevice) {
++		.minor = MISC_DYNAMIC_MINOR,
++		.name = "fp_illumination",
++		.fops = &s6e8fc3x02_fp_fops,
++		.parent = &ctx->dsi->dev,
++		.mode = 0600,
++	};
++
++	ret = misc_register(&fp->misc);
++	if (ret) {
++		kref_put(&fp->refs, s6e8fc3x02_fp_free);
++		return ret;
++	}
++	fp->registered = true;
++
++	return devm_add_action_or_reset(&ctx->dsi->dev, s6e8fc3x02_fp_destroy, fp);
++}
+diff --git a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
+index b28c762269b7..6527bbcd6d0f 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
++++ b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
+@@ -7,9 +7,16 @@
+ 
+ #include <linux/backlight.h>
+ #include <linux/delay.h>
++#include <linux/fp_illumination.h>
++#include <linux/fs.h>
+ #include <linux/gpio/consumer.h>
++#include <linux/kref.h>
++#include <linux/miscdevice.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
++#include <linux/slab.h>
++#include <linux/uaccess.h>
++#include <linux/workqueue.h>
+ #include <drm/display/drm_dsc.h>
+ #include <drm/display/drm_dsc_helper.h>
+ #include <drm/drm_connector.h>
+@@ -30,6 +37,8 @@ struct s6e8fc3x02 {
+ 	struct mutex lock;
+ 	bool prepared;
+ 	bool backlight_unblank;
++	/* Fingerprint HBM is on; the backlight keeps its level for afterwards. */
++	bool hbm;
+ };
+ 
+ static const struct drm_dsc_config s6e8fc3x02_dsc = {
+@@ -100,6 +109,27 @@ static void s6e8fc3x02_write(struct mipi_dsi_multi_context *ctx,
+ 	s6e8fc3x02_write(ctx, data, ARRAY_SIZE(data)); \
+ } while (0)
+ 
++/* DBV for the backlight's level, outside the vendor's excluded 417..424. */
++static void s6e8fc3x02_dbv(struct s6e8fc3x02 *ctx, u8 dbv[3])
++{
++	u16 level = backlight_get_brightness(ctx->panel.backlight);
++
++	if (level >= 417 && level <= 424)
++		level = 425;
++	dbv[0] = 0x51;
++	dbv[1] = level >> 8;
++	dbv[2] = level & 0xff;
++}
++
++/* The vendor sends brightness command packs in HS mode; returns the old flags. */
++static unsigned long s6e8fc3x02_hs_begin(struct s6e8fc3x02 *ctx)
++{
++	unsigned long flags = ctx->dsi->mode_flags;
++
++	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++	return flags;
++}
++
+ static void s6e8fc3x02_power_off(struct s6e8fc3x02 *ctx)
+ {
+ 	gpiod_set_value_cansleep(ctx->reset, 1);
+@@ -212,6 +242,7 @@ static int s6e8fc3x02_unprepare(struct drm_panel *panel)
+ 		s6e8fc3x02_power_off(ctx);
+ 		ctx->prepared = false;
+ 		ctx->backlight_unblank = false;
++		ctx->hbm = false;
+ 	}
+ 	mutex_unlock(&ctx->lock);
+ 
+@@ -277,24 +308,20 @@ static int s6e8fc3x02_bl_update_status(struct backlight_device *bl)
+ {
+ 	struct s6e8fc3x02 *ctx = bl_get_data(bl);
+ 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
+-	u16 level = backlight_get_brightness(bl);
+-	u8 brightness[] = { 0x51, 0x00, 0x00 };
++	u8 brightness[3];
+ 	unsigned long flags;
+ 	bool unblank = !backlight_is_blank(bl);
+ 
+-	/* Preserve the panel vendor's normal-brightness exclusion range. */
+-	if (level >= 417 && level <= 424)
+-		level = 425;
+-	brightness[1] = level >> 8;
+-	brightness[2] = level & 0xff;
+-
+ 	mutex_lock(&ctx->lock);
+ 	if (!ctx->prepared)
+ 		goto out;
++	/* Fingerprint HBM restores the new level when it ends; blanking ends it now. */
++	if (ctx->hbm && unblank)
++		goto out;
++	ctx->hbm = false;
+ 
+-	/* The vendor backlight command pack is sent in HS mode. */
+-	flags = ctx->dsi->mode_flags;
+-	ctx->dsi->mode_flags &= ~MIPI_DSI_MODE_LPM;
++	s6e8fc3x02_dbv(ctx, brightness);
++	flags = s6e8fc3x02_hs_begin(ctx);
+ 	/* The panel bridge also calls this for its backlight power changes. */
+ 	if (unblank && ctx->backlight_unblank)
+ 		ctx->dsi->mode_flags |= MIPI_DSI_MODE_VIDEO_CMD;
+@@ -308,6 +335,8 @@ static int s6e8fc3x02_bl_update_status(struct backlight_device *bl)
+ 	return dsi_ctx.accum_err;
+ }
+ 
++#include "panel-samsung-s6e8fc3x02-fp.h"
++
+ static const struct backlight_ops s6e8fc3x02_bl_ops = {
+ 	.options = BL_CORE_SUSPENDRESUME,
+ 	.update_status = s6e8fc3x02_bl_update_status,
+@@ -366,6 +395,10 @@ static int s6e8fc3x02_probe(struct mipi_dsi_device *dsi)
+ 		return dev_err_probe(dev, PTR_ERR(ctx->panel.backlight),
+ 				     "Failed to register backlight\n");
+ 
++	ret = s6e8fc3x02_fp_init(ctx);
++	if (ret)
++		return dev_err_probe(dev, ret, "Failed to register fingerprint illumination\n");
++
+ 	drm_panel_add(&ctx->panel);
+ 	ret = mipi_dsi_attach(dsi);
+ 	if (ret) {
+diff --git a/include/uapi/linux/fp_illumination.h b/include/uapi/linux/fp_illumination.h
+new file mode 100644
+index 000000000000..2b2527629e0a
+--- /dev/null
++++ b/include/uapi/linux/fp_illumination.h
+@@ -0,0 +1,26 @@
++/* SPDX-License-Identifier: GPL-2.0 WITH Linux-syscall-note */
++#ifndef _UAPI_LINUX_FP_ILLUMINATION_H
++#define _UAPI_LINUX_FP_ILLUMINATION_H
++
++#include <linux/ioctl.h>
++#include <linux/types.h>
++
++/* /dev/fp_illumination: one exclusive, transferable fd that lights only a
++ * panel's under-display fingerprint region. A panel driver with an optical
++ * sensor above it registers it. No DSI payloads, global brightness control
++ * or biometric data are exposed. Enable requires an already powered display;
++ * final close disables the region.
++ */
++struct fp_illumination_info {
++	__u32 version;
++	__u32 panel_width;
++	__u32 panel_height;
++	__u32 max_duration_ms;
++	__u32 enabled;
++	__u32 panel_on;
++	char compatible[40];
++};
++#define FP_ILLUMINATION_GET_INFO _IOR('a', 0, struct fp_illumination_info)
++#define FP_ILLUMINATION_SET _IOW('a', 1, __u32)
++
++#endif
+-- 
+2.56.1
+
