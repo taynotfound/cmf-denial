@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**61 % under Denial** (`tetris-0053`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
+**61 % under Denial** (`tetris-0054`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -89,20 +89,21 @@ stays awake (the kernel refuses sleep while VBUS is there, since the charger lim
 the charger wake it; no reset after a Power wake yet (the reference has a rare one). The fingerprint HAL no longer
 blocks the freezer. Power-off stays off. Asleep 60-70 mA, awake with the screen on 134 mA.
 
-1. **Wakes every 15 s or so.** Guess: Android's wake alarms under Droidloom reach the RTC through the kernel's alarm
-   timer. Denial lights the display after every wake.
+1. **Android's wake alarms** (Droidloom's `system_server`) wake the phone through the RTC (checked: woke at 134.2 s
+   for an alarm due at 134 s). Denial lights the display after every wake.
 2. **The sleep floor.** Guess, in order of size: no SoC low-power state (cpuidle has WFI and `cpuoff-l` only;
    stock's DT has cluster, MCUSYS and system idle states), no SPM system suspend (stock's `mtk-lpm` and SPM firmware),
    and `clk_ignore_unused pd_ignore_unused regulator_ignore_unused` on the command line. Check: drain asleep (the
    high-impedance method in `PORTING-cmf.md`), a night on battery.
-3. Bluetooth and Wi-Fi wakes; the modem's (call, SMS) after phase 2. The slow shutdown (1 min 47 s once).
+3. Bluetooth and Wi-Fi wakes; the modem's (call, SMS) after phase 2.
 
 ### Phase 4: stability (3)
 
 1. A 24-hour run of normal use: no reset, no hung session, Wi-Fi and Bluetooth still up. The reference sometimes
    misses Wi-Fi or the modem on a cold boot.
 2. Known: Denial freezes on the saturation slider (set aside by the user); restarting `denial.service` during a
-   fingerprint verify leaves fprintd claimed (boot instead); Droidloom's shutdown can stall.
+   fingerprint verify leaves fprintd claimed (boot instead); Droidloom's shutdown can stall. Fixed: every shutdown waited
+   90 s for the root console on `ttyGS0` (`tetris-0054` drops it; reboot now 2.5 s). Running: the 24-hour sampler.
 
 ### Phase 5: GPU (3)
 

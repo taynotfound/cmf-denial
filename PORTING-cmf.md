@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0053` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0054` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -23,9 +23,10 @@ and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root a
 
 **Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14). Phase 1 is done; cellular waits until the user has a SIM.
 Phase 3 (sleep): Denial suspends the phone on battery; Power, the RTC and the charger wake it; power-off stays off.
-Open: wakes every 15 s or so (Android's alarms, guessed), the sleep floor (about 70 mA), the slow shutdown.
-Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.../tetris-debug.conf`) and SSH
-`root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: modem, the sleep floor, GLES 3.2.
+Open: Android's wake alarms (each wake lights the display), the sleep floor (about 70 mA). Phase 4: the 24-hour run
+started 14:52 on `tetris-0054`.
+Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_ed25519` (key installed by hand). The
+root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor, GLES 3.2.
 
 ## Log
 
@@ -114,8 +115,9 @@ On battery (`tetris-0052`, `tetris-0053`):
   unknown.
 - On `0053` the three sleeps ended after 14-16 s through IRQ 147 (PMIC), with no Power press logged. Android under
   Droidloom (`system_server`) holds a `CLOCK_BOOTTIME_ALARM` timer, and the kernel's alarm timer hands the nearest one
-  to the RTC at suspend. Guess, being checked: these were Android's wake alarms. Denial turns the display back on
-  after every wake, so each one costs a minute awake.
+  to the RTC at suspend. Checked (three suspends, cable in, our own alarm at 300 s): with Android's alarm 134 s ahead
+  the phone woke at 134.2 s; with it 439 s and 3649 s ahead it slept to our 300 s. So Android's wake alarms wake the
+  phone. Denial turns the display back on after every wake, so each one costs a minute awake.
 - `echo 1 > /sys/power/pm_debug_messages` logs the IRQ behind each wake (`PM: Triggering wakeup from IRQ`).
 
 Power-off (kernel patch `0036`, in `tetris-0053`):
@@ -124,7 +126,16 @@ Power-off (kernel patch `0036`, in `tetris-0053`):
 - Seen on `0053` (user, cable out): after a shutdown from Denial the phone stayed off until the user pressed Power
   (journal ends 14:23:12, next boot 14:24:00). Not tested with a charger connected, where MediaTek starts power-off
   charging.
-- That shutdown took 1 min 47 s (14:21:25 to 14:23:12). Cause not looked at.
+- That shutdown took 1 min 47 s (14:21:25 to 14:23:12): `session-5.scope`, the root autologin on `ttyGS0`, hit the
+  90 s stop timeout (the user had seen it on screen). Reproduced with the cable in: `systemctl stop session-5.scope`
+  took 90 s, then 16 s more after SIGKILL. Guess: nothing on the host reads `/dev/ttyACM0`, the gadget's write buffer
+  fills, the shell blocks writing, and `u_serial` waits up to 15 s at close for the host to drain it. The console was
+  bring-up only and gave root to anyone with a cable; `tetris-0054` drops it.
+- Seen on `0054`: no session but Denial's; `systemctl reboot` from "Stopping Session 1" to "Journal stopped" took
+  2.5 s, and the phone came back 18 s later. That shutdown also logged "Timed out opening hwrng /dev/hw_random" from
+  some unit (not looked at).
+- Phase 4 started: a sampler (`/root/stab.sh`, transient timer `tetris-stab`, every 5 min while awake) appends Wi-Fi,
+  Bluetooth, Denial, battery, sleep counts and kernel errors to `/var/log/tetris-stab.log`. Start 14:52.
 
 ### 2026-12-14: battery temperature, JEITA, phase 1 fixes (`tetris-0045`)
 
@@ -1113,3 +1124,4 @@ Seen on the phone:
 | `tetris-0051` | 2026-12-14 | as 0050; wake IRQ left to the I2C core | `boot_a` | boots; battery driver bound, charger interrupt armed for wakeup |
 | `tetris-0052` | 2026-12-14 | as 0051; `0035` mtu3 sleeps with the bus suspended | `boot_a` | boots; Denial's suspend on battery taken (woken by Wi-Fi after 20 ms) |
 | `tetris-0053` | 2026-12-14 | as 0052; `0036` RTC clears PWREN at power-off | `boot_a` | boots; sleep on battery, wakes by Power, RTC and charger; power-off stays off |
+| `tetris-0054` | 2026-12-14 | as 0053; no root autologin on `ttyGS0` | `boot_a` | boots; `systemctl reboot` shuts down in 2.5 s (was 1 min 47 s) |
