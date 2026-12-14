@@ -28,6 +28,15 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-14: Bluetooth earbuds (`tetris-0038`)
+
+Seen on the phone: the user's Nothing Ear (3a), already paired, connects with A2DP and AAC (PipeWire's bluez5
+plugin, SBC-XQ and aptX also offered). A quiet 440 Hz tone played straight to the bluez sink: the user heard it.
+The speaker stayed the default output: it ranks 1500 against 1010 for Bluetooth, and WirePlumber's state had it as
+the configured default. `wireplumber.conf.d/60-tetris-bluetooth.conf` raises Bluetooth outputs to 2000; with the
+configured default removed, the buds became the default on reconnect. Not yet seen: an app's sound moving to the
+buds, falling back to the speaker when they go into the case, call audio and the buds' microphone (HFP).
+
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 
 Commits ff5428e, 0df73ac. Seen on the phone:
