@@ -1,0 +1,14 @@
+diff --git a/src/util/u_gralloc/u_gralloc_fallback.c b/src/util/u_gralloc/u_gralloc_fallback.c
+index 44fb32d..bcf17d6 100644
+--- a/src/util/u_gralloc/u_gralloc_fallback.c
++++ b/src/util/u_gralloc/u_gralloc_fallback.c
+@@ -142,7 +142,8 @@ fallback_gralloc_get_buffer_info(struct u_gralloc *gralloc,
+    }
+ 
+    out->drm_fourcc = drm_fourcc;
+-   out->modifier = DRM_FORMAT_MOD_INVALID;
++   /* No gralloc metadata API here; Droidloom's minigbm allocates linear buffers. */
++   out->modifier = DRM_FORMAT_MOD_LINEAR;
+    out->num_planes = num_planes;
+    out->fds[0] = hnd->handle->data[0];
+    out->strides[0] = stride;

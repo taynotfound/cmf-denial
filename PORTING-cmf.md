@@ -26,9 +26,38 @@ Phase 3 (sleep): Denial suspends the phone on battery; Power, the RTC and the ch
 Open: Android's wake alarms (each wake lights the display), the sleep floor (about 70 mA). Phase 4: the 24-hour run
 started 14:52 on `tetris-0054`.
 Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_ed25519` (key installed by hand). The
-root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor, Vulkan for Android apps.
+root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor.
 
 ## Log
+
+### 2026-12-14: Vulkan for Android apps (no new image)
+
+`tools/build-android-panvk.sh` builds PanVK as an Android HAL with NDK 30: the host's Mesa commit (98a55f45, as
+mesa-denial), first Mesa's OpenCL C compilers for the PC (as the mesa-denial recipe does; libclc and
+spirv-llvm-translator come from Arch's packages, checked against pacman's sync database and unpacked under
+`out/`), then the driver against Mesa's Android stubs, libdrm linked in. It needs only Android's LLNDK
+libraries (`libhardware`, `liblog`, `libnativewindow`, `libsync`, libc and friends); the script checks that.
+Two patches in `devices/tetris/mesa-android/`:
+- `panvk-no-switch-on-android.patch`: PanVK refuses arch v11 (this G615) without
+  `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER`, and Android apps cannot set environment variables for the HAL.
+- `u_gralloc-fallback-linear.patch`: an NDK build has no `libui`, so Mesa reads Android buffers through its
+  fallback gralloc, which reports no modifier. Droidloom's minigbm allocates linear buffers from a dma-heap,
+  so the fallback says linear.
+
+`tools/install-android-vulkan.sh` binds the result over `/vendor/lib64/hw/vulkan.freedreno.so` (Android loads
+that file for `ro.hardware.vulkan=freedreno`; the freedreno driver finds no GPU here) and restarts Droidloom.
+
+Seen on the phone:
+- `pm list features`: `android.hardware.vulkan.version=4210688` (1.4) and `android.hardware.vulkan.level`.
+- `cmd gpu vkjson`: one device, Mali-G615 MC2, API 1.4.367, 172 extensions, including
+  `VK_ANDROID_external_memory_android_hardware_buffer`. logcat: "Using fallback gralloc implementation".
+- With `setprop debug.hwui.renderer skiavk`, Calendar runs on "Skia (Vulkan)" (`dumpsys gfxinfo`): right colours
+  and layout, month swipes drawn. The property is back to `skiagl`; Android's UI stays on GL.
+- A full rebuild with the script takes 90 s on the PC. The 24-hour sampler stayed on boot 8b4371c0, kerr 0.
+
+Guesses: apps that pick Vulkan when it exists (games, some browsers) now run on PanVK, which Mesa calls
+non-conformant; a misbehaving app can be pointed back at GL only by removing the override. Buffers that are
+not linear (none seen) would draw garbled. Video buffers (YUV) go through the fallback's lock path, untested.
 
 ### 2026-12-14: vibration off, GPU levels measured, braun on Vulkan (no new image)
 
@@ -58,8 +87,6 @@ unit lacked the PanVK switch, so it saw no GPU; with it braun logs "preview on M
 Seen: preview and 16-frame photos on the Vulkan path, same picture as the CPU path; 60 preview frames cost braun
 1.42 s of CPU instead of 3.23 s; the Camera app's live preview works. `braun.service.d/cpu.conf` (`BRAUN_CPU=1`)
 is replaced by `gpu.conf`. Not known: what fixed the earlier crash (Mesa or kernel updates since are a guess).
-
-Not done: Vulkan for Android apps (PanVK built with the NDK, see Phase 5 in `ROADMAP-cmf.md`).
 
 ### 2026-12-14: our own font and keyboard, Calendar and DAVx5 (no new image)
 

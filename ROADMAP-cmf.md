@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**64 % under Denial** (`tetris-0054`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
+**65 % under Denial** (`tetris-0054`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -15,7 +15,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Boot and startup | 6 | 6 | works: LK → shim → 7.2, `boot_a`, dual boot menu |
 | CPU, memory, storage | 4 | 4 | works: UFS, microSD, root in a pinned file in `/data` |
 | Display | 8 | 7 | works: mediatek-drm + DSI, backlight |
-| GPU (Panthor, GLES + PanVK) | 6 | 5 | works: Panthor + Mesa 26.3, Phosh GLES2 |
+| GPU (Panthor, GLES + PanVK) | 6 | 6 | works: Panthor + Mesa 26.3, Phosh GLES2 |
 | Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
 | Touch and buttons | 5 | 3 | works: FT3519, Power/Vol |
 | Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
@@ -105,14 +105,13 @@ blocks the freezer. Power-off stays off. Asleep 60-70 mA, awake with the screen 
    fingerprint verify leaves fprintd claimed (boot instead); Droidloom's shutdown can stall. Fixed: every shutdown waited
    90 s for the root console on `ttyGS0` (`tetris-0054` drops it; reboot now 2.5 s). Running: the 24-hour sampler.
 
-### Phase 5: GPU (1)
+### Phase 5: GPU: done
 
 Measured 2026-12-14. The host has OpenGL ES 3.1 (panfrost) and Vulkan 1.4 (PanVK, behind
-`PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`); Denial's renderer and braun use PanVK. ES 3.2 needs geometry and
-tessellation shaders, which Mesa's panfrost does not have for this GPU: not fixable here. Android gets the same
-ES 3.1 and now declares 3.1 (`tools/install-android-gles.sh`). Open: Android has no Vulkan driver
-(`ro.hardware.vulkan=freedreno`, only `vulkan.freedreno.so` in the vendor image). Fix: PanVK built for Android with
-the NDK, in place of that file through `cell.json`. Needs the NDK, Mesa's source and meson (downloads, ask first).
+`PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`); Denial's renderer and braun use PanVK. Android has the same ES 3.1, now
+declared as 3.1 (`tools/install-android-gles.sh`), and Vulkan 1.4 through PanVK built for Android
+(`tools/build-android-panvk.sh`, `tools/install-android-vulkan.sh`). ES 3.2 needs geometry and tessellation
+shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver does): not done here.
 
 ### Phase 6: camera, the rest (1)
 

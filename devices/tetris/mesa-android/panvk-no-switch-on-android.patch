@@ -1,0 +1,22 @@
+diff --git a/src/panfrost/vulkan/panvk_physical_device.c b/src/panfrost/vulkan/panvk_physical_device.c
+index 5a0ae9d..ff1c83a 100644
+--- a/src/panfrost/vulkan/panvk_physical_device.c
++++ b/src/panfrost/vulkan/panvk_physical_device.c
+@@ -15,6 +15,7 @@
+ 
+ #include "util/disk_cache.h"
+ #include "util/os_misc.h"
++#include "util/detect_os.h"
+ #include "util/u_atomic.h"
+ #include "git_sha1.h"
+ 
+@@ -456,7 +457,8 @@ panvk_physical_device_init(struct panvk_physical_device *device,
+    case 7:
+    case 11:
+    case 14:
+-      if (!os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")) {
++      /* Android apps cannot set environment variables for the HAL. */
++      if (!DETECT_OS_ANDROID && !os_get_option("PAN_I_WANT_A_BROKEN_VULKAN_DRIVER")) {
+          result = panvk_errorf(instance, VK_ERROR_INCOMPATIBLE_DRIVER,
+                                "WARNING: panvk is not well-tested on v%d, "
+                                "pass PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1 "
