@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0051` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0053` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -22,14 +22,14 @@ Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_
 and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root access is disabled by system setting"; Developer options → Rooted debugging enables it (works, uid 0).
 
 **Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14). Phase 1 is done; cellular waits until the user has a SIM.
-Phase 3 (sleep): suspend and resume work with Denial, Power and the RTC wake it; still to see Denial's own suspend on
-battery and a charger wake (user, cable out), then a lower sleep floor (about 70 mA now).
+Phase 3 (sleep): Denial suspends the phone on battery; Power, the RTC and the charger wake it; power-off stays off.
+Open: wakes every 15 s or so (Android's alarms, guessed), the sleep floor (about 70 mA), the slow shutdown.
 Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.../tetris-debug.conf`) and SSH
 `root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: modem, the sleep floor, GLES 3.2.
 
 ## Log
 
-### 2026-12-14: system sleep (`tetris-0046` to `tetris-0051`)
+### 2026-12-14: system sleep (`tetris-0046` to `tetris-0053`)
 
 Before: `mem_sleep` offers only `[s2idle]`, `suspend_stats` counted 0 successes. What stood in the way, in order:
 - **logind.** phonewave's `/usr/lib/systemd/sleep.conf.d/70-phone-no-sleep.conf` turns suspend off on every phone
@@ -98,9 +98,33 @@ Mistake, for the next agent: restarting `systemd-logind` to load the drop-in cos
 commit failed (`Permission denied`), the display power-off before the suspend aborted, and the panel showed the
 kernel console (user's photo). A reboot fixed it. logind settings take effect at the next boot.
 
-Not seen yet: Denial's own idle suspend on battery (needs the cable out), a charger wake, Bluetooth and modem wakes,
-a night on battery. Each resume logs `pin_config_group_set op failed for group
+Not seen yet: Bluetooth and modem wakes, a night on battery. Each resume logs `pin_config_group_set op failed for group
 78` four times: the microSD pins' `bias-pull-up = <0x65>`, also at boot; not a sleep problem.
+
+On battery (`tetris-0052`, `tetris-0053`):
+- With the cable pulled, the USB controller refused every suspend (`mtu3 11201000.usb0 ... returns -16`, 10 of 10 on
+  `0051`). Traced: the port has no VBUS sense. A pulled cable raises one bus SUSPEND interrupt and nothing else: no
+  disconnect, no speed change, and of the controller's registers only `USB20_OPSTATE` changes (0x12 to 0x13). mtu3
+  clears its `connected` flag only on a speed change. Kernel patch `0035` allows sleep while the bus is suspended;
+  with VBUS there the battery driver still refuses sleep.
+- Seen on `0053` (user, cable out): Denial suspends 60 s after the screen goes off; Power wakes it, no reset; plugging
+  the cable in wakes it.
+- Seen on `0052`: one sleep ended 20 ms in, woken by `wlan0` (IRQ 188). Ten 20 s `rtcwake` sleeps with Wi-Fi
+  connected all ran to the RTC, and an SSH attempt over Wi-Fi did not wake the sleeping phone. Cause of the one wake
+  unknown.
+- On `0053` the three sleeps ended after 14-16 s through IRQ 147 (PMIC), with no Power press logged. Android under
+  Droidloom (`system_server`) holds a `CLOCK_BOOTTIME_ALARM` timer, and the kernel's alarm timer hands the nearest one
+  to the RTC at suspend. Guess, being checked: these were Android's wake alarms. Denial turns the display back on
+  after every wake, so each one costs a minute awake.
+- `echo 1 > /sys/power/pm_debug_messages` logs the IRQ behind each wake (`PM: Triggering wakeup from IRQ`).
+
+Power-off (kernel patch `0036`, in `tetris-0053`):
+- The user: shutting down did not seem to turn the phone off. Stock's RTC driver clears PWREN in BBPU at shutdown
+  (`mt6323-poweroff` powers those PMICs off the same way); ours did not. `0036` clears it at power-off, not at reboot.
+- Seen on `0053` (user, cable out): after a shutdown from Denial the phone stayed off until the user pressed Power
+  (journal ends 14:23:12, next boot 14:24:00). Not tested with a charger connected, where MediaTek starts power-off
+  charging.
+- That shutdown took 1 min 47 s (14:21:25 to 14:23:12). Cause not looked at.
 
 ### 2026-12-14: battery temperature, JEITA, phase 1 fixes (`tetris-0045`)
 
@@ -1087,3 +1111,5 @@ Seen on the phone:
 | `tetris-0049` | 2026-12-14 | as 0048; cmf-mainline `0011` Kinibi command wait freezable | `boot_a` | boots; logind suspend woken by the RTC, also with a fingerprint verify waiting |
 | `tetris-0050` | 2026-12-14 | as 0049; `0034` battery driver bound to `mt6375@34`, charger events wake; DT `0012` | `boot_a` | boots; **no battery driver** (wake IRQ set twice, -EEXIST) |
 | `tetris-0051` | 2026-12-14 | as 0050; wake IRQ left to the I2C core | `boot_a` | boots; battery driver bound, charger interrupt armed for wakeup |
+| `tetris-0052` | 2026-12-14 | as 0051; `0035` mtu3 sleeps with the bus suspended | `boot_a` | boots; Denial's suspend on battery taken (woken by Wi-Fi after 20 ms) |
+| `tetris-0053` | 2026-12-14 | as 0052; `0036` RTC clears PWREN at power-off | `boot_a` | boots; sleep on battery, wakes by Power, RTC and charger; power-off stays off |

@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**60 % under Denial** (`tetris-0051`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (4).
+**61 % under Denial** (`tetris-0053`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -19,7 +19,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
 | Touch and buttons | 5 | 3 | works: FT3519, Power/Vol |
 | Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
-| Sleep and battery life | 7 | 3 | s2idle through logind with Denial's sleep transition, woken by Power and the RTC; asleep 60-70 mA against 134 mA awake with the screen on (about three days); Denial's own suspend on battery and a charger wake not yet seen |
+| Sleep and battery life | 7 | 4 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms, guessed) |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
 | Speaker and vibration | 3 | 2 | speaker works; vibration driver and hapticd run (chip reports playing), not yet felt |
@@ -84,18 +84,18 @@ cmf-mainline has 5G/LTE data and VoLTE; Titan 2 (same SoC) has CCCI and a ModemM
 
 ### Phase 3: sleep and battery life (7)
 
-Seen (`tetris-0051`): s2idle through logind, Denial powering the display off first; Power and the RTC wake it; the
-fingerprint HAL no longer blocks the freezer. Denial suspends 60 s after the last input on battery only; on a charger
-the phone stays awake (the kernel refuses sleep while VBUS is there, since the charger limits need the poll). Asleep
-60-70 mA, awake with the screen on 134 mA. No reset after a wake yet (the reference has a rare one after Power).
+Seen (`tetris-0053`): Denial suspends the phone 60 s after the last input, on battery only; on a charger the phone
+stays awake (the kernel refuses sleep while VBUS is there, since the charger limits need the poll). Power, the RTC and
+the charger wake it; no reset after a Power wake yet (the reference has a rare one). The fingerprint HAL no longer
+blocks the freezer. Power-off stays off. Asleep 60-70 mA, awake with the screen on 134 mA.
 
-1. **By hand (user):** cable out, Power off, wait 90 s, Power on: Denial's own idle suspend and a Power wake. Then
-   asleep again and plug the cable in: the charger wake (`0051`).
+1. **Wakes every 15 s or so.** Guess: Android's wake alarms under Droidloom reach the RTC through the kernel's alarm
+   timer. Denial lights the display after every wake.
 2. **The sleep floor.** Guess, in order of size: no SoC low-power state (cpuidle has WFI and `cpuoff-l` only;
    stock's DT has cluster, MCUSYS and system idle states), no SPM system suspend (stock's `mtk-lpm` and SPM firmware),
    and `clk_ignore_unused pd_ignore_unused regulator_ignore_unused` on the command line. Check: drain asleep (the
    high-impedance method in `PORTING-cmf.md`), a night on battery.
-3. Bluetooth and Wi-Fi wakes; the modem's (call, SMS) after phase 2.
+3. Bluetooth and Wi-Fi wakes; the modem's (call, SMS) after phase 2. The slow shutdown (1 min 47 s once).
 
 ### Phase 4: stability (3)
 

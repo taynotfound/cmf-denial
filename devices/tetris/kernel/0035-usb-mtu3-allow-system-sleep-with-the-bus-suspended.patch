@@ -1,0 +1,81 @@
+From 1601775f3d415b30c7f7c4d65b1659a19307837e Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Mon, 14 Dec 2026 13:59:41 +0100
+Subject: [PATCH] usb: mtu3: allow system sleep with the bus suspended
+
+ssusb_gadget_suspend() refuses system sleep while the gadget is
+connected, and only a link speed change to unknown clears that. The
+CMF Phone 1's port has no VBUS sense: a pulled cable raises a bus
+SUSPEND interrupt and nothing else (traced: no disconnect, no speed
+change, no register but USB20_OPSTATE changes). The phone then never
+sleeps on battery after it was once connected.
+
+Track bus suspend (set on SUSPEND, cleared on RESUME and RESET) and
+allow sleep while the bus is suspended. The host is not talking to the
+device then; the MT6375 battery driver keeps the system awake while
+VBUS is there.
+---
+ drivers/usb/mtu3/mtu3.h        | 1 +
+ drivers/usb/mtu3/mtu3_core.c   | 8 +++++++-
+ drivers/usb/mtu3/mtu3_gadget.c | 3 +++
+ 3 files changed, 11 insertions(+), 1 deletion(-)
+
+diff --git a/drivers/usb/mtu3/mtu3.h b/drivers/usb/mtu3/mtu3.h
+index ba5a63669e5f..eb1a78c7c683 100644
+--- a/drivers/usb/mtu3/mtu3.h
++++ b/drivers/usb/mtu3/mtu3.h
+@@ -367,6 +367,7 @@ struct mtu3 {
+ 	unsigned delayed_status:1;
+ 	unsigned gen2cp:1;
+ 	unsigned connected:1;
++	unsigned suspended:1;
+ 	unsigned async_callbacks:1;
+ 	unsigned separate_fifo:1;
+ 
+diff --git a/drivers/usb/mtu3/mtu3_core.c b/drivers/usb/mtu3/mtu3_core.c
+index 66dbfe1705d5..e497c713ee05 100644
+--- a/drivers/usb/mtu3/mtu3_core.c
++++ b/drivers/usb/mtu3/mtu3_core.c
+@@ -1037,7 +1037,13 @@ int ssusb_gadget_suspend(struct ssusb_mtk *ssusb, pm_message_t msg)
+ 	if (!mtu->gadget_driver)
+ 		return 0;
+ 
+-	if (mtu->connected)
++	/*
++	 * A port without VBUS sense sees a pulled cable as a suspended bus,
++	 * never as a disconnect. Sleep with the bus suspended: the host is
++	 * not talking to us, and a charger driver can keep the system awake
++	 * while VBUS is there.
++	 */
++	if (mtu->connected && !mtu->suspended)
+ 		return -EBUSY;
+ 
+ 	mtu3_dev_suspend(mtu);
+diff --git a/drivers/usb/mtu3/mtu3_gadget.c b/drivers/usb/mtu3/mtu3_gadget.c
+index f224f2ee379a..e09fa770f40c 100644
+--- a/drivers/usb/mtu3/mtu3_gadget.c
++++ b/drivers/usb/mtu3/mtu3_gadget.c
+@@ -729,6 +729,7 @@ void mtu3_gadget_cleanup(struct mtu3 *mtu)
+ void mtu3_gadget_resume(struct mtu3 *mtu)
+ {
+ 	dev_dbg(mtu->dev, "gadget RESUME\n");
++	mtu->suspended = 0;
+ 	if (mtu->async_callbacks && mtu->gadget_driver && mtu->gadget_driver->resume) {
+ 		spin_unlock(&mtu->lock);
+ 		mtu->gadget_driver->resume(&mtu->g);
+@@ -740,6 +741,7 @@ void mtu3_gadget_resume(struct mtu3 *mtu)
+ void mtu3_gadget_suspend(struct mtu3 *mtu)
+ {
+ 	dev_dbg(mtu->dev, "gadget SUSPEND\n");
++	mtu->suspended = 1;
+ 	if (mtu->async_callbacks && mtu->gadget_driver && mtu->gadget_driver->suspend) {
+ 		spin_unlock(&mtu->lock);
+ 		mtu->gadget_driver->suspend(&mtu->g);
+@@ -764,6 +766,7 @@ void mtu3_gadget_disconnect(struct mtu3 *mtu)
+ void mtu3_gadget_reset(struct mtu3 *mtu)
+ {
+ 	dev_dbg(mtu->dev, "gadget RESET\n");
++	mtu->suspended = 0;
+ 
+ 	/* report disconnect, if we didn't flush EP state */
+ 	if (mtu->g.speed != USB_SPEED_UNKNOWN)

@@ -1,0 +1,60 @@
+From 6b225dd98fcaec4333c38fbcc75f48da3bc32671 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Mon, 14 Dec 2026 14:05:06 +0100
+Subject: [PATCH] rtc: mt6685: clear PWREN at power-off
+
+The vendor driver's shutdown hook writes BBPU with PWREN clear and
+disables the alarm interrupt; mt6323-poweroff powers its PMICs off the
+same way. Without it the CMF Phone 1 does not seem to stay off after a
+power-off. Do the same at power-off only; reboots are left alone.
+Power-on alarms are not supported.
+---
+ drivers/rtc/rtc-mt6685.c | 28 ++++++++++++++++++++++++++++
+ 1 file changed, 28 insertions(+)
+
+diff --git a/drivers/rtc/rtc-mt6685.c b/drivers/rtc/rtc-mt6685.c
+index b7de511c7319..64af7bb85377 100644
+--- a/drivers/rtc/rtc-mt6685.c
++++ b/drivers/rtc/rtc-mt6685.c
+@@ -458,6 +458,33 @@ static int mt6685_rtc_probe(struct platform_device *pdev)
+ 	return devm_rtc_register_device(rtc_dev);
+ }
+ 
++/*
++ * At power-off, clear PWREN and the alarm, as the vendor driver does at
++ * shutdown (and mt6323-poweroff does to power those PMICs off). Power-on
++ * alarms are not supported. Reboots are left alone.
++ */
++static void mt6685_rtc_shutdown(struct platform_device *pdev)
++{
++	struct mt6685_rtc *rtc = platform_get_drvdata(pdev);
++	int ret;
++	u8 gates;
++
++	if (system_state != SYSTEM_POWER_OFF)
++		return;
++	ret = mt6685_rtc_clocks_on(rtc, &gates);
++	if (!ret)
++		ret = mt6685_rtc_update_counter(rtc, MT6685_RTC_IRQ_EN,
++						MT6685_RTC_IRQ_AL, 0);
++	if (!ret)
++		ret = mt6685_rtc_write_counter(rtc, MT6685_RTC_BBPU,
++					       MT6685_RTC_BBPU_KEY);
++	if (!ret)
++		ret = mt6685_rtc_write_trigger(rtc);
++	mt6685_rtc_clocks_restore(rtc, gates);
++	if (ret)
++		dev_err(&pdev->dev, "Cannot clear PWREN: %d\n", ret);
++}
++
+ static const struct of_device_id mt6685_rtc_of_match[] = {
+ 	{ .compatible = "mediatek,mt6685-rtc" },
+ 	{ }
+@@ -466,6 +493,7 @@ MODULE_DEVICE_TABLE(of, mt6685_rtc_of_match);
+ 
+ static struct platform_driver mt6685_rtc_driver = {
+ 	.probe = mt6685_rtc_probe,
++	.shutdown = mt6685_rtc_shutdown,
+ 	.driver = {
+ 		.name = "mt6685-rtc",
+ 		.of_match_table = mt6685_rtc_of_match,
