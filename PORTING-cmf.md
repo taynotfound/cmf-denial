@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0041` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0042` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -90,6 +90,23 @@ the bridge's output samples were non-zero. The bridge handed PipeWire whatever i
 running dry: over 15 s, 240156 samples handed out against 240000 decoded, 1990 of them zero-filled at the start.
 About half the decoded frames are digital silence from the buds themselves (between words; guess: their noise gate).
 Second call: "They hear me" (user). Call audio from Discord into the buds in HFP was not reported as a problem.
+
+### 2026-12-14: camera colour order and autofocus (`tetris-0042`)
+
+The user's rear photo of their monitor next to a reference: blue came out orange, the monitor's blue LED red, and
+the picture was blurred. A braun preview on `tetris-0041` showed the same. So `tetris-0019`'s change to BGGR was
+wrong: its grey ratios were misread, and the "red LED is red" check then was likely this same blue LED. Both
+sensors are RGGB again.
+
+Focus: nothing drove the lens. During streaming, bus 8 answers at 0x0c (focus motor) and 0x50 (EEPROM) besides
+the sensor at 0x1a; register 7 reads 0x60, as Nothing's `dw9800w.c` sets it. With that driver's init and positions
+written by hand, sharpness at ~50 cm (variance of edges): 0: 135, 200: 132, 400: 254, 600: 198, 800: 124, 1023: 126.
+`cmf_cam.c` now has a lens subdev (`dw9800w 8-000c`, `FOCUS_ABSOLUTE` 0..1023, ancillary link to the IMX882) set
+up at stream on; braun finds it ("lens dw9800w 8-000c: sweeps 0..=1023") and runs its contrast sweep.
+
+Seen on `tetris-0042`: a braun shot of the monitor is sharp, its blue LED and blue lines are blue. Not checked: the
+front camera's colour (same order change), focus at other distances, and the EEPROM's AF calibration (unused).
+Exposure: the screen is exposed right and the rest of the room is dark; not changed.
 
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 
@@ -868,3 +885,4 @@ Seen on the phone:
 | `tetris-0039` | 2026-12-14 | as 0038; `BT_RFCOMM`, `BT_BNEP` | `boot_a` | boots; HFP offered, buds' microphone silent over HFP |
 | `tetris-0040` | 2026-12-14 | as 0039; BTCVSD node and card link, `SND_SOC_MTK_BTCVSD` | `boot_a` | boots, **no sound card** (btcvsd `request_irq` -EINVAL); replaced by 0039 again |
 | `tetris-0041` | 2026-12-14 | as 0040; btcvsd IRQ trigger from the DT | `boot_a` | boots; card with PCM 6 `BTCVSD`; mSBC from the buds decoded by cmf-btsco |
+| `tetris-0042` | 2026-12-14 | as 0041; camera RGGB, DW9800W lens subdev | `boot_a` | boots; rear photo colour right, braun autofocus sharp |

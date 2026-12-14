@@ -4,13 +4,13 @@
  *
  * The media graph has the shape braun (Denial's camera service) routes for
  * MediaTek ISP 6s ("mtk-seninf"): one subdev per sensor, linked to "seninf",
- * then "camsv" and a video node that gives frames in V4L2_PIX_FMT_SBGGR16:
+ * then "camsv" and a video node that gives frames in V4L2_PIX_FMT_SRGGB16:
  * CAMSV FORMAT_TAG 0xf writes each 10-bit sample in bits 15..6 of a 16-bit
  * word (seen with the IMX882 solid-colour test pattern). ISP 6s CAMSV puts
  * it in bits 13..4 (SRGGB14); this one cannot.
- * Both sensors' frames are BGGR as read here: the raw R/G and B/G of a grey
- * under a warm lamp fit the stock AWB data only with R and B swapped (likely
- * the register tables set mirror and flip).
+ * Both sensors' frames are RGGB: with BGGR (tetris-0019) a blue screen and a
+ * blue LED came out orange and red. (0019's evidence, grey ratios under a
+ * warm lamp, was misread.)
  * Only one sensor streams at a time: the one whose link to seninf was enabled
  * last.
  *
@@ -94,6 +94,7 @@ struct cmf_sensor_desc {
 	const char *fw[2];
 	const struct cmf_step *power;
 	u8 reset;
+	u16 vcm;		/* focus motor on the same bus (DW9800W), 0: none */
 };
 
 /*
@@ -123,6 +124,7 @@ static const struct cmf_sensor_desc sensors[] = {
 		.mclk_pin = 93, .mclk_id = TOP_CAMTG2_SEL,
 		.fw = { "cmf-cam/imx882_init.bin", "cmf-cam/imx882_slim.bin" },
 		.power = imx882_power, .reset = 25,
+		.vcm = 0x0c,
 	}, {
 		.name = "gc16b3c", .bus = 4, .addr = 0x10,
 		.port = CSI_PORT_0, .cphy = false, .lanes = 4,
@@ -155,6 +157,8 @@ struct cmf_sensor {
 	struct i2c_adapter *adap;
 	struct clk *mclk;
 	bool on;
+	struct v4l2_subdev lens;
+	struct v4l2_ctrl_handler lens_ctrls;
 };
 
 struct cmf_buf {
@@ -296,6 +300,43 @@ static int sensor_power_on(struct cmf_sensor *s)
 	return ret;
 }
 
+/*
+ * DW9800W at 0x0c, powered with the sensor. Init as Nothing's dw9800w.c:
+ * reset, then SAC mode (0x06 = 0x40) and its timing (0x07 = 0x60). Position
+ * 0..1023 in 0x03/0x04; seen: 400 sharp at ~50 cm, 0 and 1023 blurred.
+ */
+static int vcm_wr(struct cmf_sensor *s, u8 reg, u8 val)
+{
+	u8 b[2] = { reg, val };
+	struct i2c_msg m = { .addr = s->d->vcm, .len = 2, .buf = b };
+
+	return i2c_transfer(s->adap, &m, 1) == 1 ? 0 : -EIO;
+}
+
+static int vcm_start(struct cmf_sensor *s)
+{
+	int ret = vcm_wr(s, 0x02, 0x01) ?: vcm_wr(s, 0x02, 0x00);
+
+	usleep_range(100, 200);
+	return ret ?: vcm_wr(s, 0x02, 0x02) ?: vcm_wr(s, 0x06, 0x40) ?:
+	       vcm_wr(s, 0x07, 0x60) ?: v4l2_ctrl_handler_setup(&s->lens_ctrls);
+}
+
+static int lens_s_ctrl(struct v4l2_ctrl *c)
+{
+	struct cmf_sensor *s = container_of(c->handler, struct cmf_sensor, lens_ctrls);
+
+	if (!s->on || c->id != V4L2_CID_FOCUS_ABSOLUTE)
+		return 0;	/* applied by vcm_start() */
+	return vcm_wr(s, 0x03, c->val >> 8) ?: vcm_wr(s, 0x04, c->val & 0xff);
+}
+
+static const struct v4l2_ctrl_ops lens_ctrl_ops = {
+	.s_ctrl = lens_s_ctrl,
+};
+
+static const struct v4l2_subdev_ops lens_ops = { };
+
 static int sensor_s_ctrl(struct v4l2_ctrl *c)
 {
 	struct cmf_sensor *s = container_of(c->handler, struct cmf_sensor, ctrls);
@@ -328,6 +369,8 @@ static int sensor_start(struct cmf_sensor *s)
 		ret = sensor_wr16(s, 0x0340, d->frame_length);
 	if (!ret)
 		ret = v4l2_ctrl_handler_setup(&s->ctrls);
+	if (!ret && d->vcm)
+		ret = vcm_start(s);
 	if (ret) {
 		dev_err(s->cam->dev, "%s: setup failed: %d\n", d->name, ret);
 		sensor_power_off(s);
@@ -341,7 +384,7 @@ static void fill_mbus(const struct cmf_sensor_desc *d, struct v4l2_mbus_framefmt
 {
 	*f = (struct v4l2_mbus_framefmt){
 		.width = d->width, .height = d->height,
-		.code = MEDIA_BUS_FMT_SBGGR10_1X10,
+		.code = MEDIA_BUS_FMT_SRGGB10_1X10,
 		.field = V4L2_FIELD_NONE, .colorspace = V4L2_COLORSPACE_RAW,
 	};
 }
@@ -358,7 +401,7 @@ static int sensor_enum_code(struct v4l2_subdev *sd, struct v4l2_subdev_state *st
 {
 	if (c->index)
 		return -EINVAL;
-	c->code = MEDIA_BUS_FMT_SBGGR10_1X10;
+	c->code = MEDIA_BUS_FMT_SRGGB10_1X10;
 	return 0;
 }
 
@@ -873,7 +916,7 @@ static int vid_enum_fmt(struct file *f, void *fh, struct v4l2_fmtdesc *d)
 {
 	if (d->index)
 		return -EINVAL;
-	d->pixelformat = V4L2_PIX_FMT_SBGGR16;
+	d->pixelformat = V4L2_PIX_FMT_SRGGB16;
 	return 0;
 }
 
@@ -886,7 +929,7 @@ static int vid_fmt(struct file *f, void *fh, struct v4l2_format *fmt)
 	memset(p, 0, sizeof(*p));
 	p->width = d->width;
 	p->height = d->height;
-	p->pixelformat = V4L2_PIX_FMT_SBGGR16;
+	p->pixelformat = V4L2_PIX_FMT_SRGGB16;
 	p->field = V4L2_FIELD_NONE;
 	p->colorspace = V4L2_COLORSPACE_RAW;
 	p->num_planes = 1;
@@ -1007,7 +1050,21 @@ static int sensor_init(struct cmf_cam *cam, int i)
 	snprintf(s->sd.name, sizeof(s->sd.name), "%s %d-%04x", d->name, d->bus, d->addr);
 	s->pad.flags = MEDIA_PAD_FL_SOURCE;
 	ret = media_entity_pads_init(&s->sd.entity, 1, &s->pad);
-	return ret ?: v4l2_device_register_subdev(&cam->v4l2, &s->sd);
+	ret = ret ?: v4l2_device_register_subdev(&cam->v4l2, &s->sd);
+	if (ret || !d->vcm)
+		return ret;
+
+	v4l2_ctrl_handler_init(&s->lens_ctrls, 1);
+	v4l2_ctrl_new_std(&s->lens_ctrls, &lens_ctrl_ops, V4L2_CID_FOCUS_ABSOLUTE, 0, 1023, 1, 512);
+	if (s->lens_ctrls.error)
+		return s->lens_ctrls.error;
+	v4l2_subdev_init(&s->lens, &lens_ops);
+	s->lens.ctrl_handler = &s->lens_ctrls;
+	s->lens.flags |= V4L2_SUBDEV_FL_HAS_DEVNODE;
+	s->lens.entity.function = MEDIA_ENT_F_LENS;
+	snprintf(s->lens.name, sizeof(s->lens.name), "dw9800w %d-%04x", d->bus, d->vcm);
+	ret = media_entity_pads_init(&s->lens.entity, 0, NULL);
+	return ret ?: v4l2_device_register_subdev(&cam->v4l2, &s->lens);
 }
 
 static int pass_init(struct cmf_cam *cam, struct v4l2_subdev *sd, struct media_pad *pads,
@@ -1139,9 +1196,13 @@ static int cmf_cam_probe(struct platform_device *pdev)
 	if (ret)
 		goto err_v4l2;
 
-	for (i = 0; i < ARRAY_SIZE(sensors) && !ret; i++)
+	for (i = 0; i < ARRAY_SIZE(sensors) && !ret; i++) {
 		ret = media_create_pad_link(&cam->sensor[i].sd.entity, 0, &cam->seninf.entity, 0,
 					    i == 0 ? MEDIA_LNK_FL_ENABLED : 0);
+		if (!ret && sensors[i].vcm)
+			ret = PTR_ERR_OR_ZERO(media_create_ancillary_link(&cam->sensor[i].sd.entity,
+									  &cam->sensor[i].lens.entity));
+	}
 	ret = ret ?: media_create_pad_link(&cam->seninf.entity, 1, &cam->camsv.entity, 0,
 					   MEDIA_LNK_FL_ENABLED);
 	ret = ret ?: media_create_pad_link(&cam->camsv.entity, 1, &vdev->entity, 0,
@@ -1162,6 +1223,7 @@ err_v4l2:
 	v4l2_device_unregister(&cam->v4l2);
 	for (i = 0; i < ARRAY_SIZE(sensors); i++) {
 		v4l2_ctrl_handler_free(&cam->sensor[i].ctrls);
+		v4l2_ctrl_handler_free(&cam->sensor[i].lens_ctrls);
 		if (!IS_ERR_OR_NULL(cam->sensor[i].mclk))
 			clk_put(cam->sensor[i].mclk);
 		if (cam->sensor[i].adap)
@@ -1185,6 +1247,7 @@ static void cmf_cam_remove(struct platform_device *pdev)
 	v4l2_device_unregister(&cam->v4l2);
 	for (i = 0; i < ARRAY_SIZE(sensors); i++) {
 		v4l2_ctrl_handler_free(&cam->sensor[i].ctrls);
+		v4l2_ctrl_handler_free(&cam->sensor[i].lens_ctrls);
 		clk_put(cam->sensor[i].mclk);
 		i2c_put_adapter(cam->sensor[i].adap);
 	}
