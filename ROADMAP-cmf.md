@@ -124,9 +124,10 @@ without `BRAUN_CPU`.
 
 1. **Look and feel:** black and orange (user's choice) is on the phone: accent, still and live wallpaper
    (`tetris-dots`), icons for every app, GTK, kitty (`tools/install-rice.sh`), a one-page home with folders
-   (`home.py`). Open: the battery's charging colour
-   (Denial's theme tokens), the font, a lock screen check, screenshots of real use.
-2. **Our own on-screen keyboard;** fcitx's is poor on this phone (user).
+   (`home.py`), our own font Maerz (`devices/tetris/font`). Open: the battery's charging colour
+   (Denial's theme tokens), a lock screen check, screenshots of real use.
+2. **Our own on-screen keyboard:** on the phone (`tools/install-keyboard.sh`): QWERTZ with a number row, terminal keys,
+   German and English suggestions. Open: latency not measured against the stock panel; no swipe typing.
 3. **Fingerprint speed:** a resident worker that keeps the HAL loaded; HBM and dimming around the touch.
 4. **Droidloom:** Cut/Copy/Paste toolbar: done, our own render service (`tools/install-selection-toolbar.sh`); Paste
    seen working. Web links open in Firefox for Android; desktop Firefox is hidden (too heavy for the CPU, user).

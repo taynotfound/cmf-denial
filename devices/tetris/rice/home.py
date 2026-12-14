@@ -32,8 +32,9 @@ slots += [
     folder("money", "Money", ["de.commerzbanking.mobil", "com.commerzbank.photoTAN",
                               "com.dkbcodefactory.banking", "com.bunq.android"]),
     folder("stores", "Stores", ["com.aurora.store", "com.android.vending", "app.morphe.manager"]),
-    app("org.mozilla.firefox"), app("org.gnome.Nautilus.desktop"), app("com.x8bit.bitwarden"),
-    folder("system", "System", ["org.denialwm.Settings.desktop", "org.denialwm.Sensors.desktop",
+    app("org.mozilla.firefox"), app("org.fossify.calendar"), app("com.x8bit.bitwarden"),
+    folder("system", "System", ["org.denialwm.Settings.desktop", "org.gnome.Nautilus.desktop",
+                                "at.bitfire.davdroid", "org.denialwm.Sensors.desktop",
                                 "com.android.settings", "com.android.documentsui", "app.revanced.android.gms"]),
     # The dock: the bottom row, shown on every page (the user's pick).
     app("com.zhiliaoapp.musically"), app("org.denialwm.Camera.desktop"), app("kitty.desktop"), app("com.discord"),

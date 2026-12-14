@@ -1,6 +1,6 @@
 #!/bin/sh
 # rice.sh cmf|off: black and orange look for Denial (live and still wallpaper, accent,
-# lock clock, app icons, GTK, kitty, Android palette). "off" puts back what was there.
+# lock clock, our Maerz fonts, app icons, GTK, kitty, Android palette). "off" puts back what was there.
 # Run as root on the phone, after tetris-dots/build.sh.
 set -e
 look=$1; H=/home/tay; R=$H/.local/share/tetris-rice; S=$H/.config/denial/settings.json
@@ -9,18 +9,27 @@ case $look in cmf|off) ;; *) echo "usage: rice.sh cmf|off"; exit 1;; esac
 [ -f /root/settings.json.pre-rice ] || cp -p $S /root/settings.json.pre-rice
 as_tay() { runuser -u tay -- env HOME=$H XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@"; }
 
-# Denial: accent, dark scheme, lock clock. deniald reloads the file on its own.
+# Fonts first: Denial and GTK look the family up through fontconfig.
+F=$H/.local/share/fonts/maerz
+rm -rf $F
+if [ $look = cmf ]; then
+    mkdir -p $F && cp $R/fonts/*.ttf $F/ && chown -R tay:tay $H/.local/share/fonts
+fi
+as_tay fc-cache $H/.local/share/fonts >/dev/null 2>&1 || true
+
+# Denial: accent, dark scheme, font, lock clock. deniald reloads the file on its own.
 as_tay python3 - "$S" "$look" <<'PY'
 import json, os, sys
 p, look = sys.argv[1], sys.argv[2]
 d = json.load(open(p)); a = d.setdefault("appearance", {}); l = d.setdefault("lockScreen", {})
 if look == "cmf":
     a.update(accentSource="custom", customAccentColor=0xFFFF6A1A, colorSchemePreference="preferDark",
-             pauseLiveWallpaperUnderApps=True)
+             pauseLiveWallpaperUnderApps=True, fontFamily="Maerz")
     l.update(clockStyle="mono", dimAmount=0.1)
 else:
     a.update(accentSource="custom", customAccentColor=4291869951, colorSchemePreference="preferDark")
     a.pop("pauseLiveWallpaperUnderApps", None)
+    a.pop("fontFamily", None)
     l.update(clockStyle="classic", dimAmount=0.24)
 t = p + ".tmp"; json.dump(d, open(t, "w"), indent=2); os.replace(t, p)
 PY
@@ -58,9 +67,13 @@ chown -R tay:tay $A $H/.local/state/denial
 if [ $look = cmf ]; then
     as_tay gsettings set org.gnome.desktop.interface color-scheme prefer-dark
     as_tay gsettings set org.gnome.desktop.interface accent-color orange
+    as_tay gsettings set org.gnome.desktop.interface font-name 'Maerz 11'
+    as_tay gsettings set org.gnome.desktop.interface document-font-name 'Maerz 11'
+    as_tay gsettings set org.gnome.desktop.interface monospace-font-name 'Maerz Mono 11'
 else
-    as_tay gsettings reset org.gnome.desktop.interface color-scheme
-    as_tay gsettings reset org.gnome.desktop.interface accent-color
+    for k in color-scheme accent-color font-name document-font-name monospace-font-name; do
+        as_tay gsettings reset org.gnome.desktop.interface $k
+    done
 fi
 
 # kitty: an include after Denial's managed block, which Denial rewrites.

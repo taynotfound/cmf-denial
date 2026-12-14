@@ -30,6 +30,51 @@ root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM 
 
 ## Log
 
+### 2026-12-14: our own font and keyboard, Calendar and DAVx5 (no new image)
+
+**Font: Maerz.** `devices/tetris/font/make-font.py` draws the typefaces in code with fontTools: Maerz in Light,
+Regular, Medium, SemiBold and Bold, Maerz Mono in Regular and Bold. ASCII, German and Western European letters,
+punctuation, €, « », the arrows ← ↑ → ↓. OFL. `tools/install-rice.sh` builds them on the PC; `rice.sh` puts them in
+`~/.local/share/fonts/maerz` and sets Denial's `appearance.fontFamily` to `Maerz`, GTK to `Maerz 11` and `Maerz Mono 11`,
+kitty to Maerz Mono.
+
+- Seen: `fc-match` finds all seven files. After a Denial restart the shell (clock, home labels, status bar) and kitty
+  draw in Maerz.
+- deniald loads fonts only when it starts: a plugin swap alone kept the old face (seen). After the first install,
+  `systemctl restart denial.service` once.
+
+**Keyboard.** `devices/tetris/keyboard/tetris_keyboard.dart` replaces Denial's on-screen keyboard panel. The user's
+complaints: no German layout, slow, looks and key size. It goes in through Denial's plugin manager:
+
+- `tools/install-keyboard.sh` copies `denial_desktop` from the manager's kit snapshot. `fork.py` turns it into
+  `tetris_desktop`: our panel in `ShellOskHost`, an opaque sheet without the backdrop blur, keys at 37 % of the
+  portrait height instead of 30 %. fork.py stops when one of its patches does not match exactly once.
+- `denial-plugins apply` builds it on the phone (about 3 minutes) and swaps it in. A compile error leaves the running
+  desktop. Back to stock: `denial-plugins undo`.
+- The fork's path dependencies must name the manager's kit snapshot (`~/.local/state/denial/plugins/build-kits/*/runtime`);
+  `/usr/lib/denial/plugin-build-kit` gives "Package denial_clock_ui has conflicting local sources".
+
+Layout: a number row, QWERTZ with ü ö ä, shift (a double tap locks), ?123 for symbols, a third page with Esc, Tab,
+Ctrl, Alt, arrows, Home, End, PgUp, PgDn, Del and typographic marks, and a number pad for numeric fields. A long press
+gives accents (ß on s, é on e). Backspace and arrows repeat. Sliding on the space bar moves the cursor. Suggestions
+come from Denial's dictionaries in German and English (`osk.predictionLanguages`), with no autocorrect on space. One
+painter draws all keys, so a touch repaints that canvas and rebuilds no widgets.
+
+- Seen in kitty: `echo Grüße` typed (shift, ü, ß from a long press) and run with Enter. Ctrl then c stopped `cat`
+  (`^C`). The space bar shows an armed Ctrl in orange.
+- Seen in Fossify Calendar's search: the sheet opened by itself with a capital at the start and Enter labelled "Done".
+  `Geburtstg` offered `Geburtstag` in orange, and a tap replaced the word.
+- Not measured: typing latency against the stock panel. Not built: swipe typing, a layout switch, per-key accessibility.
+- Denial opens the sheet by itself for Droidloom apps only when they were started from the home grid
+  (`registerLegacyTextInputAppIds` in `home_launch.dart`). For an app started with `am start`, or one started before a
+  plugin swap, open the keyboard with the pill. This is stock behaviour, seen twice while testing.
+
+**Wallpaper under apps.** The live dots pause under an app: `tetris-dots` used 0 CPU ticks while Firefox was in front
+and 47 to 49 on home (`appearance.pauseLiveWallpaperUnderApps`).
+
+**Calendar and DAVx5** from F-Droid: Fossify Calendar is on the home grid, DAVx5 in the System folder. The user sets up
+the DAVx5 account.
+
 ### 2026-12-14: Paste in Android apps, Firefox for Android, home screen (no new image)
 
 **Selection toolbar (Cut/Copy/Paste).** Cause in the clipboard note under "CPU thermal" below: Android 17 draws the
