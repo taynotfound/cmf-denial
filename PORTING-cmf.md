@@ -21,9 +21,9 @@ Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_
 `preloader_raw_a/b`, and there are Nothing partitions `nt_kmsg`, `nt_log`, `nt_reserve1/2`, `nt_uefi`. Treat `modem_*`
 and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root access is disabled by system setting"; Developer options → Rooted debugging enables it (works, uid 0).
 
-**Next step:** audio, modem, camera.
+**Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14): small fixes first, cellular once a SIM is in the phone.
 Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.../tetris-debug.conf`) and SSH
-`root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: Wi-Fi (out-of-tree drivers), modem,
+`root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: modem, sleep, battery temperature,
 `slot-success.service`, GLES 3.2.
 
 ## Log
@@ -160,6 +160,12 @@ braun's white balance stays on the locus by design. Guess: an RGB light in the r
 0.6 EV under the target at the longest frame (33 ms at 30 fps) and full gain; not changed.
 
 `braunctl shot ID FILE RAW NOTES` (patch 0003) also keeps the raw frame and how it was exposed.
+
+In Denial's camera app on `tetris-0044` the user pointed at the controller close up, then at something far: "Both
+sharp". braun's log for that test: two sweeps, both after a tap (no "the scene changed" line), landing at 424 and 446.
+So tap to focus works; the automatic refocus never fired, and no sweep went near the macro code (758), so the near
+object was probably not at 10 cm. Guess, not checked: the watch waits for sharpness to hold within 10 % from frame to
+frame, which noisy frames at 128x total gain do not do. The debug drop-in is removed again.
 
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 

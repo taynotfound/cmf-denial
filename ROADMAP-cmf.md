@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**45 % under Denial** (`tetris-0009`, 2026-12-13). Seen on the phone: boot from `boot_a`, root on `userdata`, Denial session and Settings, touch, battery level and charging, USB network and serial, Wi-Fi (scan 2.4 and 5 GHz, connect from Settings), Bluetooth (controller up at boot, scan; the user saw it work in Settings), speaker (44.1 kHz; 48 kHz stutters), screen rotation (steinerd). Partial: GPU (GLES 3.0, 3.2 fails; PanVK untested), display backlight untested, buttons untested.
+**57 % under Denial** (`tetris-0044`, 2026-12-14). Most of what is open: cellular (14), sleep (7), call audio (4).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -26,7 +26,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 4 | earbuds: A2DP music and HFP calls (mic through BTCVSD + cmf-btsco) seen working |
-| Camera | 5 | 3 | front and rear photos through braun (V4L2 driver, CPU path), stock colour (locus, matrices); no lens shading, no GPU path, rotation and app unchecked |
+| Camera | 5 | 4 | rear and front photos in Denial's camera app through braun (V4L2 driver, CPU path); colour from the stock tuning ("Colors are okay", user); tap to focus near and far ("Both sharp", user) in the factory focus range; no lens shading, no GPU path, no automatic refocus, dim photos 0.6 EV under |
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
 | Fingerprint | 2 | 2 | missing (Titan 2 has a route) |
@@ -36,65 +36,107 @@ The last column says where the reference port is, so it shows how much is "copy"
 
 Total weight 100.
 
-## Order
+## Plan (2026-12-14)
 
-1. Track A: cmf-mainline kernel + Arch Linux ARM + Denial → Boot, Display, GPU, Denial shell, Touch.
-2. Wi-Fi, battery, audio under Denial.
-3. Track B kernel in perpetua; same rows must stay green.
-4. Modem under Denial (ModemManager vs phonewave's stack), then sleep.
-5. Camera, GNSS, fingerprint: borrow from Titan 2.
+Goal from the user: a phone that works on its own, every feature, nothing for show. 43 points are open. The phases
+are ordered by what they unblock and what they are worth; within a phase, the top item first. Each item says what is
+seen now, what is missing and how it is checked. Guesses are marked.
 
-## Plan (2026-12-13, after the camera driver)
+### Needs from the user
 
-Goal from the user: a phone that works like a phone, every feature, nothing for show. The user is away and
-cannot test, so every item below must be checked by the agent on the phone (SSH, screenshots, input injection)
-before it is scored. Ordered by what blocks most.
+- **A SIM card in the phone.** Cellular is 14 of the 43 open points, and the earpiece, call audio and proximity in a
+  call wait on it. Also: which carrier, and whether the plan has VoLTE.
+- **A decision on the modem's NVRAM.** The modem keeps its settings through a userspace proxy (`ccci_fsd`; phonewave
+  has `mtk-ccci-fsd`) that writes files on `nvdata`/`nvcfg`. AGENTS.md says never touch those. Either it writes there,
+  as stock Android does, or it gets a copy in `/data`. Guess: with a copy the modem runs the same, and `nvdata` stays
+  as Nothing OS left it.
+- **A few minutes by hand:** feel the vibration (a tap in Denial, a ringtone preview); press Vol+, Vol- and Power in
+  Denial; put the phone by a window or outside for 15 minutes with Location on. Worth up to 3 points (vibration,
+  buttons, GNSS fix) for no code.
+- **OK to delete** the bring-up leftovers in the phone's `/var/tmp` (about 130 MB: fingerprint HAL logs, test
+  modules, the Aurora APK). The fingerprint logs may hold enrollment data.
 
-### Fix first (broken or regressed)
+### Phase 1: safety and small fixes (no user needed)
 
-1. ~~**Wi-Fi regressed on `tetris-0016`.**~~ Done in `tetris-0017` (stale vendor objects; the connectivity build now
-   cleans when the kernel config changes). Bluetooth broke the same way and is fixed in `tetris-0018`.
-   Was: `conninfra` oopses in probe on every boot (`string+0xb8`, right after
-   "failed to parse 'coex_wmt_epa_elna'"). Worked on `tetris-0009`. Find what 0016 changed (CMA, media config,
-   rebuilt modules) and fix; Discord, updates and screenshots-by-network all need it.
-2. **Camera GPU path.** braun segfaults importing CAMSV buffers into Vulkan; `BRAUN_CPU=1` is the workaround.
-3. ~~**Camera in the build.**~~ Done in `tetris-0017`: the module and tables come from `tools/build-kernel.sh`,
-   the profiles from the rootfs overlay. braun's patched binary is still installed by hand. Was: `cmf_cam_drv.ko`, sensor tables and braun profiles are copied by hand. Build them with
-   the kernel, load the module at boot, extract the tables from the phone's vendor files at build time.
-4. **GLES 3.2** fails (3.0 works); PanVK untested. Needed for some apps and for braun's GPU path.
-4b. **Camera tuning.** Calibration files (`braun/<id>.toml` in the boot tail) for both sensors: illuminant
-   locus, colour matrices, lens shading, rotation. Rear photos come out magenta. Source: the sensor OTP or the
-   stock tuning.
+1. **Battery temperature.** The gauge reports none (healthd `t=0.0`), so charging runs without JEITA limits (stock
+   lowers voltage and current when the battery is cold or hot). Find the NTC channel (MT6375 or the PMIC AUXADC),
+   report `temp`, apply the limits. Check: the reading follows a warm phone; the limits show in the charger registers.
+2. **`slot-success.service` fails on every boot** ("Cannot tell which slot is running"): our boot passes no slot. Tell
+   it the slot, or drop the unit, since Linux only boots from `boot_a`. Check: no failed units after boot.
+3. **USB PHY warning at boot:** `mtk_phy_power_on` queues delayed work before it is initialised (WARNING in
+   `__queue_delayed_work`, from `mtu3_probe`). Fix in the PHY driver.
+4. **braun from the build.** Its patches (0001-0003) are in the repo, the binary is installed by hand. Build it in
+   `tools/build-apps.sh` and ship it with the rootfs.
+5. **`geoclue-demo-agent` autostart fails** in the user session. Harmless; mask it, Denial asks GeoClue itself.
 
-### Add (missing features the user named)
+### Phase 2: cellular, calls and SMS (14, plus 4 call audio, 1 proximity)
 
-5. ~~**Screen access for the agent.**~~ Done: `cmf-vnc` on 10.77.71.2:5900, taps work. Was: `grim` is on the phone (deniald speaks wlr-screencopy). Add a small VNC
-   server (RFB over the USB network, frames from screencopy, touch through uinput) so the screen can be seen and
-   driven without the user; also used for screenshots.
-6. **Audio for calls and VoIP** (Discord etc.): microphone capture, earpiece routing, speaker 48 kHz stutter,
-   echo cancellation in PipeWire. Discord itself needs Android apps (Droidloom) or a browser; check which runs.
-7. **Vibration.** ICS RT6010 on I2C0 0x5f, Nothing's driver ported (`tetris-0022`), hapticd drives it.
-   Left: someone feels it; Denial's taps and ring/unlock patterns. Before that, stock DT has `haptic_f0=2338` on the command line.
-   phonewave has `hapticd`. Find the IC, bring up the driver, check feedback on touch and on calls.
-8. ~~**Ringtone, notification and unlock settings, touch sounds.**~~ Done in `tetris-0023`: ringtone (picked and
-   previewed; plays on a call through patched calls-manager, untested without a modem), call vibration, touch sounds.
-   Was: **Ringtone, notification and unlock settings, touch sounds.** Check what Denial Settings offers on this phone;
-   wire the sound theme and haptics events to the hardware that works.
-9. **Fingerprint.** Goodix optical in-display sensor behind Trustonic Kinibi (the `fpc*` pin names are leftovers).
-   Status (`tetris-0037`): a finger enrolls from Denial Settings through fprintd, `cmf-fp-worker` and the stock HAL;
-   the lock PIN is in Kinibi's Gatekeeper. Unlock works on `tetris-0038` with a 270 px target: "better, still a
-   little slow, but good enough" (user). Later: speed (a resident worker that keeps the HAL loaded), HBM and dimming.
-10. **GNSS.** MT6878 GPS is in connsys (`conn_gps_base` in the stock DT); needs the connectivity GPS driver and a
-    location daemon. Depends on item 1. Status (`tetris-0033`): driver, `mnld`, NMEA and GeoClue run from boot; no
-    satellites seen yet (indoors only). Score stays 0 until a fix is seen.
-11. ~~**Credits.**~~ Done in `tetris-0023` ("This phone" in About Denial). Was: About page in Settings: name the person who tested and drove this port.
-12. **Look and feel.** A finished theme (wallpaper, accent, icons, lock screen) that looks native, not a demo;
-    then a set of screenshots of real use.
-    Includes our own on-screen keyboard: Denial's fcitx keyboard is poor on this phone (user, 2026-12-14). Built when
-    only polish is left.
+Seen now: `CONFIG_MTK_CCCI=y` and the `mtk-ccci-md` driver are there, but the device tree node `mddriver@d180000`
+says `status = "fail"`, so nothing binds: no `/dev/ccci*`, no ccmni interface, no ModemManager. Reference:
+cmf-mainline has 5G/LTE data and VoLTE; Titan 2 (same SoC) has CCCI and a ModemManager `mtk-ccci` plugin.
 
-13. **Done in `tetris-0030`: CPU thermal (LVTS) for MT6878.** No CPU thermal zone, so nothing throttles the CPUs. The resets under load were protected memory instead (fixed in `tetris-0025`). Nothing's `soc_temp_lvts.c` has the MT6878 tables.
+1. **Why "fail".** Find who writes it (LK when it has not loaded the modem image, or the shim) and what it needs
+   (LK's modem reservations, which the shim copies). Compare with cmf-mainline's boot and DT. Check: the node is
+   `okay`, the ccci devices appear, the modem reports booted.
+2. **NVRAM proxy** as the user decides, and the other modem init daemons the reference runs.
+3. **Data.** ModemManager with the `mtk-ccci` plugin, NetworkManager for the connection. Check: registered on the
+   network, a page loads with Wi-Fi off.
+4. **Calls.** Denial's calls (calls-manager, patched in `tetris-0023`) through ModemManager. Call audio: the modem's
+   voice PCM to the earpiece and from the main mic, speakerphone, earbuds in HFP during a call. The phone has no jack;
+   a USB-C headset needs host mode, not tried. Check: a call to another phone both ways, each side hears the other,
+   the screen blanks at the ear.
+5. **SMS** send and receive. **VoLTE** (IMS) last; guess: the hardest part.
 
-### Later
+### Phase 3: sleep and battery life (7)
 
-- Cellular (no SIM at hand), sleep and battery life, stability runs, Track B kernel (perpetua), official image.
+Seen: only `s2idle` is offered, and `suspend_stats` counts 0 successes: the phone never sleeps.
+
+1. Suspend after Denial's screen-off timeout; wake on Power, RTC alarms, the modem (call, SMS), Bluetooth. The
+   reference has a rare reset after a Power-key wake; watch for it.
+2. Measure the drain over a night with the screen off (gauge current), then per wake source.
+3. After phase 2, so that a call wakes the phone.
+
+### Phase 4: stability (3)
+
+1. A 24-hour run of normal use: no reset, no hung session, Wi-Fi and Bluetooth still up. The reference sometimes
+   misses Wi-Fi or the modem on a cold boot.
+2. Known: Denial freezes on the saturation slider (set aside by the user); restarting `denial.service` during a
+   fingerprint verify leaves fprintd claimed (boot instead); Droidloom's shutdown can stall.
+
+### Phase 5: GPU (3)
+
+GLES 3.2 fails (3.0 works), PanVK is untested. Some Android apps need them, and braun's GPU path (it segfaults
+importing CAMSV buffers into Vulkan; `BRAUN_CPU=1` for now). Check: a GLES 3.2 and a Vulkan test program, braun
+without `BRAUN_CPU`.
+
+### Phase 6: camera, the rest (1)
+
+1. **Automatic refocus** never fired in the user's test; only taps swept. Guess: the watch's 10 % frame-to-frame
+   stillness test fails on noisy dim frames. Log its scores while the phone moves.
+2. **Close range:** the test's sweeps landed at 424-451, the macro code is 758. Try an object at 10 cm.
+3. **Lens shading**, from the module EEPROM (a table from 0x80) or the stock tuning.
+4. **Dim light:** frames longer than 33 ms (15 fps) once gain is full; photos are 0.6 EV under now.
+5. Front camera colour after the RGGB change; video recording (not tried).
+
+### Phase 7: polish (the user's list)
+
+1. **Look and feel:** theme, wallpaper, accent, icons, lock screen that look native, not a demo; then screenshots of
+   real use (`cmf-vnc` can take them).
+2. **Our own on-screen keyboard;** fcitx's is poor on this phone (user).
+3. **Fingerprint speed:** a resident worker that keeps the HAL loaded; HBM and dimming around the touch.
+4. **Droidloom:** no Cut/Copy/Paste toolbar on long-press (its SystemUI lacks the selection toolbar service).
+5. **Display (7 of 8)** runs at 120 Hz; what the last point needs is not written down. Check brightness outdoors and
+   HBM outside fingerprint use.
+6. **Denial (5 of 6):** the saturation freeze above; Settings pages not yet gone through one by one.
+
+### Phase 8: Track B and the official image (2)
+
+Perpetua kernel and an official Denial image (perpetua + phonewave), once everything on mainline is done (user,
+2026-12-14). A written install path for other owners of the phone belongs here.
+
+### Done (details in `PORTING-cmf.md`)
+
+Wi-Fi and Bluetooth regressions (`tetris-0017`, `0018`), camera in the build (`tetris-0017`), screen access for the
+agent (`cmf-vnc`), ringtone, call vibration and touch sounds (`tetris-0023`), credits, CPU thermal (`tetris-0030`),
+fingerprint unlock (`tetris-0038`), earbuds with music and calls (`tetris-0041`), camera colour and autofocus
+(`tetris-0044`).
