@@ -1,0 +1,11 @@
+[Unit]
+Description=Trustonic Kinibi TEE driver (FF-A)
+ConditionPathExists=/proc/device-tree/mobicore
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/local/sbin/cmf-kinibi-up
+
+[Install]
+WantedBy=multi-user.target

@@ -1,5 +1,5 @@
 [Unit]
-Description=CMF Phone 1 vendor chroot for closed daemons (GNSS)
+Description=CMF Phone 1 vendor chroot for closed daemons (GNSS, TEE)
 
 [Service]
 Type=oneshot

@@ -1,0 +1,14 @@
+#!/bin/sh
+# Trustonic's daemon from this phone's vendor partition, in the vendor chroot.
+# It loads the trusted apps and drivers the clients ask for; -r preloads every
+# secure driver at start, as Android's trustonic.rc does (the Goodix sensor's
+# SPI driver 0507 among them). Its storage (--P1) is in the chroot, not persist.
+set -eu
+R=/var/lib/cmf-vendor
+reg=/vendor/app/mcRegistry
+set --
+for d in "$R$reg"/*.drbin; do
+	set -- "$@" -r "$reg/${d##*/}"
+done
+mkdir -p "$R/mnt/vendor/persist/mcRegistry" "$R/data/vendor/mcRegistry"
+exec /usr/bin/chroot "$R" /vendor/bin/mcDriverDaemon --P1 /mnt/vendor/persist/mcRegistry "$@"

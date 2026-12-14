@@ -89,6 +89,8 @@ before it is scored. Ordered by what blocks most.
 11. ~~**Credits.**~~ Done in `tetris-0023` ("This phone" in About Denial). Was: About page in Settings: name the person who tested and drove this port.
 12. **Look and feel.** A finished theme (wallpaper, accent, icons, lock screen) that looks native, not a demo;
     then a set of screenshots of real use.
+    Includes our own on-screen keyboard: Denial's fcitx keyboard is poor on this phone (user, 2026-12-14). Built when
+    only polish is left.
 
 13. **Done in `tetris-0030`: CPU thermal (LVTS) for MT6878.** No CPU thermal zone, so nothing throttles the CPUs. The resets under load were protected memory instead (fixed in `tetris-0025`). Nothing's `soc_temp_lvts.c` has the MT6878 tables.
 

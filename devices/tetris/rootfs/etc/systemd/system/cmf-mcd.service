@@ -1,0 +1,13 @@
+[Unit]
+Description=Trustonic TEE daemon (mcDriverDaemon, from this phone's vendor partition)
+Requires=cmf-kinibi.service cmf-vendor.service
+After=cmf-kinibi.service cmf-vendor.service
+
+[Service]
+Environment=LD_LIBRARY_PATH=/system/lib64:/vendor/lib64
+ExecStart=/usr/local/sbin/cmf-mcd
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

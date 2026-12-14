@@ -1,0 +1,30 @@
+#!/bin/sh
+# Load FF-A and the Trustonic Kinibi driver (both in the boot image's module
+# tail, extra/), after the display is up: the order cmf-mainline tested
+# (its cmf-kinibi-boot). Crash guard as there: the marker is written and
+# synced first and removed after; if an attempt never finished, loading is
+# skipped until /var/lib/cmf-kinibi/attempt is deleted by hand.
+set -u
+state=/var/lib/cmf-kinibi
+mkdir -p "$state"
+grep -q '^mcDrvModule_ffa ' /proc/modules && exit 0
+if [ -e "$state/attempt" ]; then
+	echo "previous attempt ($(cat "$state/attempt")) did not finish; skipped" >&2
+	exit 1
+fi
+i=0
+until [ "$(basename "$(readlink /sys/class/drm/card0/device/driver)")" = mediatek-drm ]; do
+	i=$((i + 1)); [ $i -le 60 ] || break
+	sleep 1
+done
+sleep 10
+cat /proc/sys/kernel/random/boot_id > "$state/attempt"
+sync
+modprobe ffa-module && modprobe mcDrvModule-ffa || { rm -f "$state/attempt"; exit 1; }
+i=0
+until [ -c /dev/mobicore ]; do
+	i=$((i + 1)); [ $i -le 20 ] || { rm -f "$state/attempt"; exit 1; }
+	sleep 0.5
+done
+rm -f "$state/attempt"
+sync

@@ -1,5 +1,5 @@
 #!/bin/sh
-# The vendor chroot that runs MediaTek's GNSS daemon (mnld): Titan 2's
+# The vendor chroot that runs closed daemons (GNSS mnld, Trustonic mcDriverDaemon): Titan 2's
 # titan2-vendor-runtime layout (github.com/Serlk/titan2-tools). On the first
 # run the root is copied from this phone's own system_a (Android 14 bionic)
 # and vendor_a in super, mounted read-only; nothing of it is in git.
@@ -8,7 +8,7 @@ R=/var/lib/cmf-vendor
 export T2_VENDOR_FILES_D=/usr/share/titan2-vendor-runtime/files.d
 export T2_VENDOR_PROPS_D=/usr/share/titan2-vendor-runtime/props.d
 
-if [ ! -x "$R/vendor/bin/mnld" ]; then
+if [ ! -x "$R/vendor/bin/mnld" ] || [ ! -x "$R/vendor/bin/mcDriverDaemon" ]; then
 	F=/run/cmf-factory
 	# super's LP metadata: "name first_sector sectors" of each logical partition
 	python3 - > /run/cmf-super.txt <<'PY'
