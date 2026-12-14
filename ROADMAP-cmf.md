@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**65 % under Denial** (`tetris-0054`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
+**71 % under Denial** (`tetris-0054`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -17,13 +17,13 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Display | 8 | 7 | works: mediatek-drm + DSI, backlight |
 | GPU (Panthor, GLES + PanVK) | 6 | 6 | works: Panthor + Mesa 26.3, Phosh GLES2 |
 | Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
-| Touch and buttons | 5 | 3 | works: FT3519, Power/Vol |
+| Touch and buttons | 5 | 5 | works: FT3519, Power/Vol; everything seen working (user, 2026-12-14) |
 | Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
-| Sleep and battery life | 7 | 4 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time) |
+| Sleep and battery life | 7 | 6 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time) |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
 | Speaker and vibration | 3 | 3 | speaker works; vibration felt (Discord notifications), now off at the user's request |
-| Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
+| Microphone, earpiece, headset | 4 | 2 | phone mic works in Discord calls (user, 2026-12-14); earpiece and call audio need the modem |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 4 | earbuds: A2DP music and HFP calls (mic through BTCVSD + cmf-btsco) seen working |
 | Camera | 5 | 4 | rear and front photos in Denial's camera app through braun (V4L2 driver, Vulkan path); colour from the stock tuning ("Colors are okay", user); tap to focus near and far ("Both sharp", user) in the factory focus range; no lens shading, no GPU path, no automatic refocus, dim photos 0.6 EV under |
