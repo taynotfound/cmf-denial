@@ -28,6 +28,37 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 
 ## Log
 
+### 2026-12-14: Kinibi at boot; how fingerprint fits Denial (`tetris-0034`, commit c91abc2)
+
+Seen on the phone:
+- `cmf-kinibi.service` loads `ffa-module` and `mcDrvModule-ffa` after the display (cmf-mainline's order and crash
+  guard). `cmf-mcd.service` runs the vendor `mcDriverDaemon` in the vendor chroot with every `.drbin` preloaded. After a
+  reboot both are active, and `t2-fp list` through the stock HAL enumerates as root (still segfaults on close).
+- Phonewave's own `trustonic-daemon` (from ivan) does not work here. On a clean boot, its FSD2 start kills Kinibi in the
+  STH2 driver `07050501…0020` (mcExcep cause 0x12), and every later open session fails with -113. Reboot needed.
+- Our Goodix TA has the same UUID as ivan's (`05060000…tabin`) but another build: sha256 `0c6a3cb0…`, ivan's
+  `a47d932b…`.
+- The stock HAL keeps its calibration as `*_encrypt.dat` under `/data/vendor/goodix`, which is Android's userdata and
+  gone since Denial took `userdata`. No persist path appears in the HAL's strings.
+- The ROM's overlays (read-only loop mount of `vendor_a`) give `config_udfps_sensor_props = [540, 2109, 93]`
+  (center x, y, radius on 1080x2400), a dimming table `config_udfpsDimmingBrightnessAlphaArray`, and the HBM nodes
+  `/sys/devices/platform/soc/1401a000.dsi0/hbm` and `/sys/panel_feature/ui_status`.
+
+How it plugs into Denial (read from the sources, not tested):
+- Phonewave ships the whole stack and it is installed: libfprint's `uff` driver, then `helper`, then a
+  `<Worker>-worker`, plus the `presentation` client. Denial lights the sensor through `denial-fingerprint-v1`. The
+  phone's tail names the worker in `fingerprint/sensor.conf` and gives the spot in `denial/fingerprint.json`.
+- Denial requires a panel illumination control, `/dev/fp_illumination` (`PanelFd`) or a DRM connector property. Our
+  panel driver has neither yet.
+- libfprint finds the sensor by bound kernel driver `tee-fp` plus a listed compatible. Our `goodix_fp` does not match.
+- Phonewave's `g3s-worker` speaks ivan's TA build and needs a `cali_data.so`; not used.
+
+Guess: the factory calibration may still be in `persist` (the TA's storage `Store_*.tf` under `mcRegistry`). Reading
+it needs the user's OK. Without it, captures may fail or match badly.
+
+Next: HBM in the panel driver as `/dev/fp_illumination`, from the stock panel's HBM commands. Then a worker that
+drives the stock HAL and speaks phonewave's UFW1 protocol. Then a libfprint entry for our driver, and the tail files.
+
 ### 2026-12-14: fingerprint HAL talks to the sensor through Kinibi (`tetris-0034`)
 
 The sensor is a Goodix optical in-display reader (TA reports chip `GF_CHIP_SZ_G3T`, version 0x0102), not the FPC the
