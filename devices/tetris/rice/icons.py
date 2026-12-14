@@ -194,6 +194,10 @@ def ours(text, name):
     return MARK in text or f"Icon={R}/" in text or (name in HIDE and "NoDisplay=true" in text)
 
 
+# Apps this phone builds with its own patches (tools/build-apps.sh): the entry starts that copy.
+OWN_BUILD = {"org.denialwm.Settings": "/usr/local/bin/denial-settings"}
+
+
 def run(look):
     # System apps: a marked copy in ~/.local/share/applications with an absolute Icon path
     # (the launcher caches icons by name). The copy follows the system entry when it changes.
@@ -202,7 +206,10 @@ def run(look):
         name = base[:-8]
         if os.path.exists(mine) and not ours(open(mine).read(), name):
             continue  # the user's own entry
-        text = open(d).read(); k = keys(text)
+        text = open(d).read()
+        if name in OWN_BUILD and os.access(OWN_BUILD[name], os.X_OK):
+            text = set_key(set_key(text, "Exec", OWN_BUILD[name]), "TryExec", OWN_BUILD[name])
+        k = keys(text)
         icon = None
         if look == "cmf" and k.get("NoDisplay") != "true" and k.get("Hidden") != "true" and name not in HIDE:
             icon = theme_icon(k.get("Icon", name), find_icon(k.get("Icon", name)))

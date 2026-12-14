@@ -25,7 +25,7 @@ index 61ed9a9..e2d0c9a 100644
                                  .detail("Taps, keys, long presses and a rejected fingerprint")
                                  .icon(Icon::Vibrate)
 diff --git a/apps/settings/src/settings/phone.rs b/apps/settings/src/settings/phone.rs
-index 013919e..0ca850e 100644
+index 013919e..3ee5e59 100644
 --- a/apps/settings/src/settings/phone.rs
 +++ b/apps/settings/src/settings/phone.rs
 @@ -79,6 +79,19 @@ const BUILT_ON: &[(&str, &str)] = &[
@@ -48,11 +48,49 @@ index 013919e..0ca850e 100644
  impl Settings {
      /// About Denial: the wordmark, how to support the project, and who
      /// and what it comes from.
-@@ -153,6 +166,16 @@ impl Settings {
+@@ -136,7 +149,7 @@ impl Settings {
+             .items_center()
+             .text_center()
+             .gap(px(6.))
+-            .child(self.caption("Conceived, directed and tested by"))
++            .child(self.caption("Denial's groundwork: conceived and built by"))
+             .child(
+                 div()
+                     .text_size(px(26.))
+@@ -153,6 +166,45 @@ impl Settings {
                           Opus 5.5.",
                      )),
              );
-+        let port = port_credits();
++        // The main developer of Denial on this phone, above Denial's own author.
++        let lead = island(&self.look)
++            .px(px(ROW_PAD))
++            .py(px(24.))
++            .flex()
++            .flex_col()
++            .items_center()
++            .text_center()
++            .gap(px(6.))
++            .child(self.caption("Main developer on the CMF Phone 1"))
++            .child(
++                div()
++                    .text_size(px(26.))
++                    .font_weight(FontWeight::BOLD)
++                    .child("Tay Maerz"),
++            )
++            .child(
++                div()
++                    .max_w(px(440.))
++                    .text_size(px(14.))
++                    .text_color(secondary)
++                    .child(say(
++                        "taynotfound \u{b7} taymaerz.de. Made it all work together on this phone: \
++                         kernel, drivers, camera, GPU, Android apps, the look and the keyboard.",
++                    )),
++            );
++        let port: Vec<_> = port_credits()
++            .into_iter()
++            .filter(|(name, _)| !name.starts_with("Tay Maerz"))
++            .collect();
 +        let port_island = self.rows_island(port.iter().enumerate(), 0., |(i, (name, did)), ends| {
 +            self.row(
 +                SharedString::from(format!("port-credit-{i}")),
@@ -65,9 +103,11 @@ index 013919e..0ca850e 100644
          let built_on = self.rows_island(BUILT_ON.iter(), 0., |(name, does), ends| {
              self.row(*name, None, *name, None, ends)
                  .child(self.value(*does))
-@@ -166,9 +189,16 @@ impl Settings {
+@@ -165,10 +217,18 @@ impl Settings {
+             self.chip_row("No money? It still helps"),
              help,
              self.chip_row("Credits"),
++            lead,
              author,
 -            self.chip_row("Built on"),
 -            built_on,

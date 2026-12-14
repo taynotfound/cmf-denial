@@ -30,6 +30,18 @@ root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM 
 
 ## Log
 
+### 2026-12-14: credits; our Settings build was never started (no new image)
+
+The user asked to be credited as the main developer, with Denial's author for the groundwork. About Denial now
+opens Credits with "Main developer on the CMF Phone 1: Tay Maerz", then Doctor Logix under "Denial's groundwork:
+conceived and built by" (`devices/tetris/apps/settings-tetris.patch`). The boot tail's `denial/credits` line is
+reworded to match for the next image; Settings skips that line, since the block above says it.
+
+Found on the way: the Settings entry (`org.denialwm.Settings.desktop`) runs `/usr/lib/denial-apps/settings`, so
+the patched copy in `/usr/local/bin` (since `tetris-0023`) never ran from the launcher. That includes its
+Ringtone, Vibrate for calls and Touch sounds rows. `icons.py` now points the entry's Exec and TryExec at
+`/usr/local/bin/denial-settings` when it exists. Seen: the launcher starts that copy and the credits show.
+
 ### 2026-12-14: Steam (no new image)
 
 Denial's repository has it: `pacman -S denial-steam denial-fex-steam`. `denial-steam` is a launcher
