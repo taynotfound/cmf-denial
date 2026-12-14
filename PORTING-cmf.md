@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0033` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0034` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,41 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-14: fingerprint HAL talks to the sensor through Kinibi (`tetris-0034`)
+
+The sensor is a Goodix optical in-display reader (TA reports chip `GF_CHIP_SZ_G3T`, version 0x0102), not the FPC the
+stock DT pin names suggest. It sits on SPI1, which only the TEE drives (stock DT: `tee-only`).
+
+Kernel (`tetris-0034`):
+- FF-A: this firmware's SPMC speaks FF-A 1.0. Mainline's driver announced 1.2 and then listed no partitions (-EINVAL).
+  `tools/build-kernel.sh` now builds `ffa-core.ko`/`ffa-module.ko` out of tree with `FFA_DRIVER_VERSION` set to 1.0,
+  and cmf-mainline's pinned Kinibi driver as `mcDrvModule-ffa.ko`. Seen: 13 FF-A partitions, Kinibi
+  "Kinibi-FFA-A-600a-V015", `/dev/mobicore` and `/dev/mobicore-user`. Loaded by hand with `modprobe` so far (no
+  service yet). "Notification setup failed -95" is harmless.
+- `devices/tetris/fingerprint/goodix_fp/goodix_fp.c`: our own small driver with the ioctl and netlink (protocol 29)
+  interface of Nothing's `gf_spi_tee.c`, which the HAL uses. It powers VFP, toggles reset, keeps the SPI1 clocks on
+  for the TEE and passes the IRQ. Touch and display events, which stock got from its touch and display drivers, are
+  written to `/sys/class/misc/goodix_fp/event` (`down X Y`, `up X Y`, `ui_ready`, `ui_gone`, `screen_on|off`).
+- `devices/tetris/kernel/0026`: MT6369 VFP rail in `mt636x-rf-regulator` (registers from MediaTek's
+  `mt6369-regulator.h`). `devices/tetris/cmf-mainline/0008-dts-fingerprint.patch`: VFP, pins, the fingerprint node
+  with the SPI1 clocks. Seen on 0034: `/dev/goodix_fp`, VFP enabled at 3.3 V when the HAL opens.
+
+User space (by hand so far):
+- `devices/tetris/fingerprint/fingerprint.txt` adds the Kinibi daemon, `mcRegistry` and the HAL closure to the vendor
+  root (`t2-vendor-setup` list format).
+- `mcDriverDaemon` runs in the chroot with an empty `--P1` registry and `-r` for every `.drbin`. Without the `-r`
+  list the TA opens but every SPI transfer fails (Goodix's secure SPI driver is `05070000...drbin`).
+- Titan 2's `t2-fp -B -U -l /vendor/lib64/hw/fingerprint.mt6878.so list` loads the stock legacy HAL through
+  bionic_translation. Two things were needed: `libgcc_s.so.1` preloaded (Android `libc++` imports the unwinder; Alpine
+  has it in the process already, Arch does not), and a host `bionic_AServiceManager_addService` returning 0 (the HAL
+  registers an extra AIDL service and otherwise waits for a servicemanager forever). Seen: HAL open,
+  `set_active_group` 0, enumerate 0 templates. The HAL's close then segfaults (not looked at).
+- TA log: `fail to load otp info from DATA_OTP`, empty calibration store. Guess: stock keeps the sensor's factory
+  calibration in `persist`; not read (needs the user's OK).
+
+Not done: Kinibi/daemon services, an enroll (needs the bright spot and HBM under the finger, and touch-down in the
+sensor area), the HAT for a trusted enroll (stock gatekeeper is AIDL only), the lock screen.
 
 ### 2026-12-13: GNSS engine runs, no fix yet (`tetris-0031` to `tetris-0033`)
 

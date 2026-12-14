@@ -180,6 +180,29 @@ assert len(data) == 4 * size
 cells = ((0x1ac, 0x30), (0x140, 0x14), (0x310, 0xc), (0x2d8, 0x4))
 open(sys.argv[2], "wb").write(b"".join(data[o:o + n] for o, n in cells))
 EOF
+# Fingerprint: the Trustonic Kinibi TEE (FF-A transport, then cmf-mainline's
+# pinned Kinibi driver) and our Goodix sensor driver (devices/tetris/fingerprint/).
+# The SPMC of this phone speaks FF-A 1.0: announced 1.2, it lists no partitions.
+TEE=$TOP/out/tee
+rm -rf "$TEE" && mkdir -p "$TEE/ffa" "$TEE/mc" "$TEE/gf"
+cp "$WORK"/linux/drivers/firmware/arm_ffa/*.[ch] "$WORK/linux/drivers/firmware/arm_ffa/Makefile" "$TEE/ffa/"
+sed -i 's/^#define FFA_DRIVER_VERSION\tFFA_VERSION_1_2$/#define FFA_DRIVER_VERSION\tFFA_VERSION_1_0/' "$TEE/ffa/driver.c"
+grep -q "FFA_DRIVER_VERSION.FFA_VERSION_1_0" "$TEE/ffa/driver.c"
+cp -a "$SRC/drivers-oot/kinibi-mobicore/." "$TEE/mc/"
+cp "$TOP/devices/tetris/fingerprint/goodix_fp/goodix_fp.c" "$TEE/gf/"
+echo 'obj-m := goodix_fp.o' > "$TEE/gf/Kbuild"
+FFADEF="-DCONFIG_ARM_FFA_TRANSPORT_MODULE=1 -DCONFIG_ARM_FFA_SMCCC=1"
+MK="make -j$(nproc) -C $WORK/linux O=$WORK/out ARCH=arm64 LLVM=1 LOCALVERSION=+"
+$MK M="$TEE/ffa" CONFIG_ARM_FFA_TRANSPORT=m CONFIG_ARM_FFA_SMCCC=y KCFLAGS="$FFADEF" modules
+$MK M="$TEE/mc" CONFIG_TRUSTONIC_TEE_SUPPORT=m GUD_ROOT_FOLDER="$TEE/mc" \
+    KCFLAGS="$FFADEF -I$TEE/mc -I$TEE/mc/public -Wno-error" KBUILD_EXTRA_SYMBOLS="$TEE/ffa/Module.symvers" modules
+$MK M="$TEE/gf" modules
+for ko in ffa/ffa-core.ko ffa/ffa-module.ko mc/mcDrvModule-ffa.ko gf/goodix_fp.ko; do
+    dst=$MODROOT/lib/modules/$KREL/extra/$(basename "$ko")
+    install -D -m644 "$TEE/$ko" "$dst"
+    llvm-objcopy --strip-debug "$dst"
+    "$WORK/out/scripts/sign-file" sha512 "$WORK/out/certs/signing_key.pem" "$WORK/out/certs/signing_key.x509" "$dst"
+done
 depmod -b "$MODROOT" "$KREL"
 T=$MODROOT/lib/modules/$KREL/firmware/cmf-cam
 S=$NM/imgsensor/src-v4l2/common

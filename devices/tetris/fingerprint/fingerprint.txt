@@ -1,0 +1,24 @@
+# Vendor-root files for the fingerprint reader (t2-vendor-setup list format:
+# <source below the partitions>  <path below the vendor root>). Copied from the
+# phone's own system_a/vendor_a when the root is built; nothing here is shipped.
+
+# Trustonic Kinibi: the daemon that hands trusted applications to the TEE.
+vendor/bin/mcDriverDaemon				vendor/bin/mcDriverDaemon
+vendor/app/mcRegistry/					vendor/app/mcRegistry/
+@dir	mnt/vendor/persist/mcRegistry
+@dir	data/vendor/mcRegistry
+
+# Goodix optical sensor: the legacy HAL module and what it links.
+vendor/lib64/hw/fingerprint.mt6878.so			vendor/lib64/hw/fingerprint.mt6878.so
+vendor/lib64/libgf_hal.so				vendor/lib64/libgf_hal.so
+vendor/lib64/libMcClient.so				vendor/lib64/libMcClient.so
+vendor/lib64/libvendor.goodix.hardware.biometrics.fingerprint.so	vendor/lib64/libvendor.goodix.hardware.biometrics.fingerprint.so
+system/lib64/libhardware.so				system/lib64/libhardware.so
+system/lib64/libhidlbase.so				system/lib64/libhidlbase.so
+system/lib64/libion.so					system/lib64/libion.so
+system/lib64/libbinder.so				system/lib64/libbinder.so
+system/lib64/libbinder_ndk.so				system/lib64/libbinder_ndk.so
+system/lib64/libvndksupport.so				system/lib64/libvndksupport.so
+system/lib64/libapexsupport.so				system/lib64/libapexsupport.so
+system/lib64/libcrypto.so				system/lib64/libcrypto.so
+@dir	data/vendor/goodix

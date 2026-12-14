@@ -80,8 +80,9 @@ before it is scored. Ordered by what blocks most.
    previewed; plays on a call through patched calls-manager, untested without a modem), call vibration, touch sounds.
    Was: **Ringtone, notification and unlock settings, touch sounds.** Check what Denial Settings offers on this phone;
    wire the sound theme and haptics events to the hardware that works.
-9. **Fingerprint.** Stock DT has an FPC sensor (`fpc*` pins, `fingerprint_irq`). phonewave's `fpc` route serves an
-   FPC1542 in a Beanpod TEE on a MediaTek phone; check this phone's TEE and trusted app against it.
+9. **Fingerprint.** Goodix optical in-display sensor behind Trustonic Kinibi (the `fpc*` pin names are leftovers).
+   Status (`tetris-0034`): TEE up, our `goodix_fp` driver, stock HAL loads and enumerates through Titan 2's `t2-fp`.
+   Next: services, enroll with the bright spot and HBM, lock screen. Score stays 0 until a finger unlocks the phone.
 10. **GNSS.** MT6878 GPS is in connsys (`conn_gps_base` in the stock DT); needs the connectivity GPS driver and a
     location daemon. Depends on item 1. Status (`tetris-0033`): driver, `mnld`, NMEA and GeoClue run from boot; no
     satellites seen yet (indoors only). Score stays 0 until a fix is seen.
