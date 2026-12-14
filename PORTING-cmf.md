@@ -108,6 +108,28 @@ Seen on `tetris-0042`: a braun shot of the monitor is sharp, its blue LED and bl
 front camera's colour (same order change), focus at other distances, and the EEPROM's AF calibration (unused).
 Exposure: the screen is exposed right and the rest of the room is dark; not changed.
 
+User: "Colors are okay, focus is meh." Raw sweep with `v4l2-ctl` (braun stopped, exposure 7200, gain 4x), the user's
+controller at ~40 cm: sharpness (green, 2x2 binned, gradient over mean squared) flat at ~1.0-1.2 from 0 to 352, then
+1.98, 2.41, **3.47 at 448**, 2.06, 1.60, back to ~1.0 by 608 and below 1.0 towards 1023. So the in-focus band is
+about 100 positions wide, and braun's sweep missed it: it stepped 80, scored the tone-mapped preview (in this light
+mostly noise), swept while auto exposure was still changing, never again unless tapped, and `braunctl shot` fired
+before the sweep ended.
+
+braun patch `devices/tetris/camera/braun/0002-raw-scored-autofocus.patch` (new `src/focus.rs`):
+- the score is taken on the raw frame (MTK layout only; others keep the preview score), at the focus point mapped
+  back through rotation, mirror and zoom;
+- coarse steps of 64 with an early stop once past a clear peak, fine steps of 16 over +-64, a parabola through the
+  best three; a measurement waits (at most 9 frames) for an exposure change to land;
+- afterwards it watches: once sharpness or brightness leaves its focused value for 3 frames and then holds still
+  for 5, it sweeps again;
+- a photo asked for during a sweep waits for it, at most 3 s.
+Unit tests in `focus.rs` (a sweep over the measured curve lands within 4 of the peak in under 60 frames). Built
+in `out/braun` (cross, as in `tools/build-apps.sh`) and installed by hand over `/usr/bin/braun{,ctl}` (the previous
+ones kept as `.prev`). Seen: `braunctl shot imx882` focused at 459 in 1.3 s (fine scores peaking at 464), the photo
+sharp (the controller's speaker holes, small print beside it). `BRAUN_DEBUG_AF=1` logs each sweep; set for now in
+`/run/systemd/system/braun.service.d/af.conf` (gone on reboot). Not seen yet: close range, refocusing in the
+camera app, tap to focus.
+
 ### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
 
 Commits ff5428e, 0df73ac. Seen on the phone:
