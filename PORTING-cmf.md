@@ -58,7 +58,12 @@ Later the same day the user unlocked the phone with the finger, after "around 15
 then 186 px, the sensor's own size, and leaving it aborts the attempt. The touch axes match the panel (FT3519
 0–1079 × 0–2399). The profile now asks for 270 px around the same centre (540, 2109). It is live on the phone in
 `/etc/denial/fingerprint.json`, but tmpfiles recreates that file from the boot tail at every boot, so it lasts only
-from the next image (`tetris-0038`) on. Not yet measured whether 270 px helps.
+from the next image (`tetris-0038`) on. On `tetris-0038` the user unlocked reliably enough: "Better. Still a little
+slow if you look at other things but good enough".
+
+Restarting `denial.service` while fprintd had a verify open left the device claimed ("Device was already claimed")
+and every touch ended in "contact cancelled or invalid transition"; a reboot cleared it. Do not restart Denial to
+reload `fingerprint.json`; boot instead.
 
 Not yet seen: HBM brightness during capture, whether `dim_layer` is needed.
 Guess, not checked: the slowness is the worker loading the HAL (about 115k loader lines, a few seconds) on every
@@ -796,4 +801,4 @@ Seen on the phone:
 | `tetris-0035` | 2026-12-14 | cmf-mainline + `0001`–`0027` | `boot_a` | boots; `/dev/fp_illumination` answers, HBM light not measured |
 | `tetris-0036` | 2026-12-14 | as 0035; `goodix_fp` binds as `tee-fp`, node also `goodix,g3s` | `boot_a` | boots; libfprint's `uff` driver finds the sensor |
 | `tetris-0037` | 2026-12-14 | as 0036; boot tail with `fingerprint/sensor.conf` (`Worker=cmf-fp`) and `denial/fingerprint.json` | `boot_a` | boots; a finger enrolled from Denial Settings (user, "buggy and slow but works") |
-| `tetris-0038` | 2026-12-14 | as 0037; `denial/fingerprint.json` with a 270 px target | `boot_a` | boots; `/etc/denial/fingerprint.json` has 270 px; unlock not yet tried |
+| `tetris-0038` | 2026-12-14 | as 0037; `denial/fingerprint.json` with a 270 px target | `boot_a` | boots; finger unlock works with the 270 px target (user: "better, still a little slow, but good enough") |
