@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0034` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0035` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,39 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-14: panel HBM as `/dev/fp_illumination` (`tetris-0035`); HAL slots; a Denial freeze
+
+Kernel (`tetris-0035`, commit 18624ad, patch `0027`): the s6e8fc3x02 panel driver offers `/dev/fp_illumination`
+(perpetua's UAPI, mode 0600). `SET 1` sends `53 E0` and `51 05 F4` and arms a 3 s timeout; `SET 0`, the timeout, close
+and blanking restore the backlight level. A backlight change during HBM is kept and applied when HBM ends.
+
+Seen on the phone: the node opens, `GET_INFO` answers `samsung,s6e8fc3x02` 1080x2400 max 3000 ms, `SET 1`/`SET 0`
+return 0, the timeout ends HBM, and the brightness slider and sysfs writes still work. Not verified: the brightness
+change itself. The light sensor read about 10 lux at backlight 200 and at 2047.
+
+Stock HAL `fingerprint.mt6878.so`, read from the disassembly and confirmed with gdb on a crash:
+- `pre_enroll`, `post_enroll` and `get_authenticator_id` are NULL. `t2-fp enroll` jumps to `pre_enroll` and segfaults.
+- `reserved[0]` is generateChallenge. It returns 0 and sends the challenge through notify (msg type 7, u64 at +8).
+  `reserved[1]` is revokeChallenge, `reserved[2]` getAuthenticatorId, `reserved[3]` invalidateAuthenticatorId.
+- The HAL reads touch from `/dev/input` in its own thread. It tries `/sys/panel_feature/hbm_mode` and
+  `/proc/touchpanel/fod_mode`, both missing here.
+
+Freeze with the shade's saturation bar (user report "Screen froze", 09:37). Seen:
+- No kernel reset and no deniald crash; pid 849 ran on.
+- The bar next to brightness in the shade sets the desktop grade's saturation (`desktop_saturation.dart`). The grade
+  was saturation 0.44, not saved. Here it runs on the GPU every frame (`denialctl color`: `no_color_pipeline`).
+- Gaining the look logs "rebuilding output pools for a display color change". After it, deniald logged a forced DRM
+  topology rescan about 360 times a second until the restart (09:37:27 to about 09:45, still running after the grade
+  was reset). It never logged "reconfigured native output pools". Stagecraft kept rendering (100 to 10000 frames).
+- `systemctl restart denial.service` ended it. With a fresh session, setting the same grade over the control socket,
+  also in quick steps, rebuilt the pools once and did not loop.
+
+Guess, not proven: `apply_observed_output_topology` waits while `has_pending_scanout_work()`, re-arms the forced
+rescan and returns. Each rescan sets `output_control_dirty`, Flutter draws again, and a frame is always in flight on
+the next check, so the rebuild never starts. It needs frames flowing when the look appears (finger on the shade);
+not reproduced without touch. This is in upstream deniald (`denial 0.7.1-1`), not in our kernel. Possible fixes: a
+CRTC colour pipeline so no rebuild is needed, or a deniald fix upstream. Not done yet.
 
 ### 2026-12-14: Kinibi at boot, factory calibration, how fingerprint fits Denial (`tetris-0034`)
 
@@ -724,4 +757,4 @@ Seen on the phone:
 
 | Image | Date | Kernel / source | Flashed to | Result |
 |---|---|---|---|---|
-| — | | | | |
+| `tetris-0035` | 2026-12-14 | cmf-mainline + `0001`–`0027` | `boot_a` | boots; `/dev/fp_illumination` answers, HBM light not measured |
