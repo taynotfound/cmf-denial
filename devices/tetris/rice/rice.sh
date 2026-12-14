@@ -7,7 +7,7 @@ look=$1; H=/home/tay; R=$H/.local/share/tetris-rice; S=$H/.config/denial/setting
 A=$H/.local/share/applications
 case $look in cmf|off) ;; *) echo "usage: rice.sh cmf|off"; exit 1;; esac
 [ -f /root/settings.json.pre-rice ] || cp -p $S /root/settings.json.pre-rice
-as_tay() { runuser -u tay -- env XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@"; }
+as_tay() { runuser -u tay -- env HOME=$H XDG_RUNTIME_DIR=/run/user/1000 DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus "$@"; }
 
 # Denial: accent, dark scheme, lock clock. deniald reloads the file on its own.
 as_tay python3 - "$S" "$look" <<'PY'
@@ -33,30 +33,12 @@ off) echo "asset:packages/denial_flutter_sdk/assets/wallpapers/trails-h-accent-9
 esac
 mv $W.tmp $W
 
-# Icons. System apps: a copy of the desktop entry with an absolute Icon path (the
-# launcher caches icons by path). Droidloom's own entries are edited in place.
-for f in $R/cmf/*.png; do
-    n=$(basename "$f" .png)
-    for d in $(grep -l "^Icon=$n\$" /usr/share/applications/*.desktop 2>/dev/null); do
-        rm -f "$A/$(basename "$d")"
-        [ $look = off ] || sed "s|^Icon=$n\$|Icon=$f|" "$d" > "$A/$(basename "$d")"
-    done
-    [ -f "$A/$n.desktop" ] && grep -q "^X-Droidloom-Managed=true" "$A/$n.desktop" || continue
-    if [ $look = cmf ]; then sed -i "s|^Icon=.*|Icon=$f|" "$A/$n.desktop"
-    else sed -i "s|^Icon=.*|Icon=$n|" "$A/$n.desktop"; fi
-done
-# Bring-up tools stay installed but leave the app grid.
-for n in cmake-gui qv4l2 qvidcap; do
-    rm -f "$A/$n.desktop"
-    [ $look = off ] || [ ! -f /usr/share/applications/$n.desktop ] || \
-        sed '/^\[Desktop Entry\]/a NoDisplay=true' /usr/share/applications/$n.desktop > "$A/$n.desktop"
-done
-# Two apps each are called Settings and Files; name the Android ones.
-for e in droidloom-5cf79f9d6ba0121521071b65313798c2:Settings droidloom-7cd01aaee55b37856f987425976ada58:Files; do
-    f=$A/${e%%:*}.desktop; n=${e#*:}; [ -f $f ] || continue
-    if [ $look = cmf ]; then sed -i "s|^Name=.*|Name=Android $(echo $n | tr A-Z a-z)|" $f
-    else sed -i "s|^Name=.*|Name=$n|" $f; fi
-done
+# Icons, now and after every install (tetris-icons.path runs icons.py again).
+install -m 644 $R/tetris-icons.service $R/tetris-icons.path /etc/systemd/user/
+as_tay env TETRIS_ICONS_SETTLE=0 python3 -I $R/icons.py $look
+as_tay systemctl --user daemon-reload
+if [ $look = cmf ]; then as_tay systemctl --user enable --now tetris-icons.path
+else as_tay systemctl --user disable --now tetris-icons.path; fi
 chown -R tay:tay $A $H/.local/state/denial
 
 # GTK and libadwaita apps.

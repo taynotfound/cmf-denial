@@ -42,11 +42,20 @@ Orange"). All of it is user-level config on the phone, put there by `tools/insta
 - Still wallpaper `~/Pictures/Wallpapers/tetris-dots.png` (drawn by `make.py`), set through
   `~/.local/state/denial/wallpaper` (`file:PATH`, which Denial watches). It is the lock screen's wallpaper and the live
   one's fallback.
-- Icons: 16 drawn by `make.py` (dark tile, white line glyph, one orange detail), every app on the grid. The launcher
-  caches icons by path, so a file over the old icon name did not show; a copy of each desktop entry in
-  `~/.local/share/applications` with an absolute `Icon=` path did, at once. Droidloom's entries are edited in place
-  (written once at install, not since); Droidloom may rewrite them when an app updates. Android's Settings and Files
-  are renamed "Android settings" and "Android files". CMake, qv4l2 and qvidcap are hidden (`NoDisplay=true`).
+- Icons: 28 drawn by `make.py` (dark tile, white line glyph, one orange detail): system apps by Icon name, Android
+  apps by package (Morphe's renamed YouTube packages are aliases). The launcher caches icons by path, so a file over
+  the old icon name did not show; a copy of each desktop entry in `~/.local/share/applications` with an absolute
+  `Icon=` path did, at once. Droidloom rewrites all its entries on every Android install (seen: the first installs
+  put the stock icons and names back), so `icons.py` runs from a user path unit, `tetris-icons.path`, watching
+  `~/.local/share/applications` and `/usr/share/applications`; it writes only on change, so its own writes end the
+  loop. Seen: an entry set back to the stock icon had ours again within 6 s. An app with no drawn icon gets its own
+  icon turned into a light glyph on the tile (the pixels unlike its main colour, less what touches its edge; 0.05 s
+  an icon, stdlib Python): 15 of the 16 Android icons came out clean in a test, bunq's stripes did not (it has a
+  drawn one). Android's Settings and Files are renamed "Android settings" and "Android files". CMake, qv4l2 and
+  qvidcap are hidden (`NoDisplay=true`).
+- Apps added from Aurora (user's list): Telegram, Signal, WhatsApp, TikTok, Commerzbank Banking, Commerzbank
+  photoTAN, DKB, bunq, all installed; not opened by us. Morphe Manager and Morphe's YouTube installed by the user from
+  morphe.software.
 - GTK: `color-scheme prefer-dark`, `accent-color orange`. kitty: `tetris-rice.conf`, included after Denial's managed
   block. Android: dark already; `theme_customization_overlay_packages` set to an orange palette (whether Droidloom's
   SystemUI applies it is not checked).

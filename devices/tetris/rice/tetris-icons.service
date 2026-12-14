@@ -1,0 +1,6 @@
+[Unit]
+Description=Black and orange icons for the apps in the grid
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/.local/share/tetris-rice/icons.py cmf

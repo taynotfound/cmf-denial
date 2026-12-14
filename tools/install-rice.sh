@@ -14,14 +14,16 @@ rm -rf "$OUT" && mkdir -p "$OUT"
 python3 -I "$SRC/make.py" "$OUT"
 "${SSH[@]}" 'rm -rf /root/rice && mkdir -p /root/rice/icons /root/rice/tetris-dots'
 "${SCP[@]}" "$OUT"/cmf/icons/*.png "$HOST:/root/rice/icons/"
-"${SCP[@]}" "$OUT/cmf/tetris-dots.png" "$SRC/rice.sh" "$SRC/kitty-tetris.conf" "$HOST:/root/rice/"
+"${SCP[@]}" "$OUT/cmf/tetris-dots.png" "$SRC/rice.sh" "$SRC/kitty-tetris.conf" "$SRC/icons.py" \
+    "$SRC/tetris-icons.service" "$SRC/tetris-icons.path" "$HOST:/root/rice/"
 "${SCP[@]}" "$SRC"/tetris-dots/* "$HOST:/root/rice/tetris-dots/"
 "${SSH[@]}" sh -s <<'PHONE'
 set -e
 H=/home/tay; R=$H/.local/share/tetris-rice
-rm -rf $R && mkdir -p $R/cmf $H/Pictures/Wallpapers
+rm -rf $R/cmf && mkdir -p $R/cmf $H/Pictures/Wallpapers
 cp /root/rice/icons/*.png $R/cmf/
-cp /root/rice/kitty-tetris.conf /root/rice/tetris-dots/tetris-dots.service $R/
+cp /root/rice/kitty-tetris.conf /root/rice/icons.py /root/rice/tetris-icons.service /root/rice/tetris-icons.path \
+    /root/rice/tetris-dots/tetris-dots.service $R/
 cp /root/rice/tetris-dots.png $H/Pictures/Wallpapers/
 chown -R tay:tay $R $H/Pictures/Wallpapers
 sh /root/rice/tetris-dots/build.sh
