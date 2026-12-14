@@ -176,8 +176,11 @@ def main():
         for code in set(KEYS.values()):
             fcntl.ioctl(fd, UI_SET_KEYBIT, code)
 
-    touch = uinput('cmf-vnc touch', touch_setup,
-                   {ABS_X: w - 1, ABS_Y: h - 1, ABS_MT_X: w - 1, ABS_MT_Y: h - 1, ABS_MT_ID: 65535})
+    # The touchscreen exists only while a viewer is connected: a second direct
+    # touch device makes the fingerprint overlay refuse to pick one.
+    absinfo = {ABS_X: w - 1, ABS_Y: h - 1, ABS_MT_X: w - 1, ABS_MT_Y: h - 1, ABS_MT_ID: 65535}
+    touch = [None, 0]
+    lock = threading.Lock()
     keys = uinput('cmf-vnc keys', key_setup)
     srv = socket.create_server((ADDR, PORT))
     print(f'cmf-vnc: {ADDR}:{PORT}, {screen.w}x{screen.h} of {w}x{h}', flush=True)
@@ -186,12 +189,23 @@ def main():
         conn.setsockopt(socket.IPPROTO_TCP, socket.TCP_NODELAY, 1)
 
         def run(c=conn, p=peer):
+            counted = False
             try:
-                serve(c, screen, touch, keys)
+                with lock:
+                    if not touch[1]:
+                        touch[0] = uinput('cmf-vnc touch', touch_setup, absinfo)
+                    touch[1] += 1
+                    counted = True
+                serve(c, screen, touch[0], keys)
             except (ConnectionError, OSError):
                 pass
             finally:
                 c.close()
+                with lock:
+                    touch[1] -= counted
+                    if not touch[1] and touch[0] is not None:
+                        os.close(touch[0])  # destroys the uinput device
+                        touch[0] = None
         threading.Thread(target=run, daemon=True).start()
 
 

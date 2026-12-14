@@ -1,0 +1,27 @@
+# phonewave's trustonic-gatekeeper@.service, on this phone's own
+# mcDriverDaemon (cmf-mcd) instead of phonewave's trustonic-daemon, and with
+# the worker rebuilt for this kernel (fingerprint/cmf-gatekeeper).
+[Unit]
+Description=One Trustonic Gatekeeper PIN request
+Requires=cmf-mcd.service
+After=cmf-mcd.service
+
+[Service]
+Type=exec
+User=root
+ExecStart=/usr/lib/phonewave-fingerprint/cmf-gatekeeper-worker
+StandardInput=socket
+StandardOutput=inherit
+StandardError=journal
+TimeoutStartSec=35
+RuntimeMaxSec=35
+LimitCORE=0
+LimitMEMLOCK=1M
+NoNewPrivileges=yes
+ProtectHome=yes
+ProtectSystem=strict
+StateDirectory=trustonic-gatekeeper
+StateDirectoryMode=0700
+DevicePolicy=closed
+DeviceAllow=/dev/mobicore-user rw
+CapabilityBoundingSet=

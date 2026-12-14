@@ -29,6 +29,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/prctl.h>
+#include <sys/socket.h>
+#include <sys/stat.h>
+#include <sys/un.h>
 #include <unistd.h>
 #include <hardware/hardware.h>
 #include <hardware/fingerprint.h>
@@ -45,6 +48,12 @@
 #define GID		0
 #define MSG_CHALLENGE	7	/* Goodix: generateChallenge's answer */
 #define MAX_ITEMS	5	/* sensor.conf Templates */
+/* Denial's one-enrollment broker: it checks the lock PIN with Gatekeeper for
+ * our challenge and hands back the signed token. Namespace as in phonewave. */
+#define BROKER_DIR	"/run/fingerprint-enroll"
+#define BROKER		BROKER_DIR "/enroll.sock"
+#define NATIVE_GROUP	941003u
+_Static_assert(sizeof(hw_auth_token_t) == 69, "HAT is 69 bytes");
 
 static fingerprint_device_t *dev;
 static int out_fd = -1;		/* the helper's pipe; fd 1 goes to stderr */
@@ -272,6 +281,63 @@ static int do_verify(void)
 	return 0;
 }
 
+/* Exact-size transfer on a blocking socket, 25 s at most (SO_*TIMEO). */
+static int xfer(int fd, void *buf, size_t len, bool out)
+{
+	for (uint8_t *p = buf; len;) {
+		ssize_t n = out ? send(fd, p, len, MSG_NOSIGNAL) : read(fd, p, len);
+		if (n < 0 && errno == EINTR)
+			continue;
+		if (n <= 0)
+			return -1;
+		p += n;
+		len -= n;
+	}
+	return 0;
+}
+
+/* The broker's NXEA1 request and NXER1 reply, then the 69-byte token. */
+static int signed_token(uint64_t challenge, hw_auth_token_t *hat)
+{
+	uint8_t req[24] = "NXEA1", rep[16];
+	struct sockaddr_un a = { .sun_family = AF_UNIX, .sun_path = BROKER };
+	struct timeval tv = { .tv_sec = 25 };
+	struct ucred peer;
+	socklen_t n = sizeof(peer);
+	struct stat d, k;
+	int fd, ret = -1;
+
+	/* only a root-owned, root-only broker gets our challenge */
+	if (lstat(BROKER_DIR, &d) || !S_ISDIR(d.st_mode) || d.st_uid || (d.st_mode & 0777) != 0700 ||
+	    lstat(BROKER, &k) || !S_ISSOCK(k.st_mode) || k.st_uid || (k.st_mode & 0777) != 0600)
+		return die("no enrollment broker: Settings did not prove the PIN"), -1;
+	for (int i = 0; i < 8; i++)
+		req[8 + i] = challenge >> (8 * i);
+	for (int i = 0; i < 4; i++)
+		req[16 + i] = NATIVE_GROUP >> (8 * i);
+	fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+	if (fd < 0 || setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv)) ||
+	    setsockopt(fd, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv)) ||
+	    connect(fd, (struct sockaddr *)&a, sizeof(a)) ||
+	    getsockopt(fd, SOL_SOCKET, SO_PEERCRED, &peer, &n) || peer.uid)
+		goto out;
+	if (xfer(fd, req, sizeof(req), true) || xfer(fd, rep, sizeof(rep), false) ||
+	    memcmp(rep, "NXER1\0\0\0", 8))
+		goto out;
+	if (rep[8] | rep[9] | rep[10] | rep[11]) {
+		fprintf(log_fp, "cmf-fp-worker: broker refused (%d): PIN wrong or throttled\n",
+			(int)(rep[8] | rep[9] << 8 | rep[10] << 16 | (uint32_t)rep[11] << 24));
+		goto out;
+	}
+	ret = xfer(fd, hat, sizeof(*hat), false);
+out:
+	if (fd >= 0)
+		close(fd);
+	if (ret)
+		memset(hat, 0, sizeof(*hat));
+	return ret;
+}
+
 static int do_enroll(void)
 {
 	uint64_t (*generate)(fingerprint_device_t *) = dev->reserved[0];
@@ -292,12 +358,8 @@ static int do_enroll(void)
 			break;
 	}
 	memcpy(&challenge, &msg.data, sizeof(challenge));
-	/* Only the shape of a token: no Gatekeeper here, the TA decides. */
-	memset(&hat, 0, sizeof(hat));
-	hat.version = HW_AUTH_TOKEN_VERSION;
-	hat.challenge = challenge;
-	hat.authenticator_type = htonl(HW_AUTH_PASSWORD);
-	hat.timestamp = htobe64(t2_now_ms());
+	if (signed_token(challenge, &hat))
+		return die("no signed token for the enrollment");
 	if (dev->enroll(dev, &hat, GID, 600))
 		return die("enroll refused");
 	say("UFW1 prepared");

@@ -1,0 +1,18 @@
+# The lock PIN in the TEE: Kinibi's tlTeeGatekeeper (07061000...), through
+# phonewave's trustonic-gatekeeper-worker. Denial prefers this socket to the
+# software one, and the Goodix reader adds a finger only with a token it signed.
+[Unit]
+Description=Trustonic Gatekeeper PIN requests for the phone's user
+
+[Socket]
+ListenStream=/run/gatekeeper/worker.sock
+DirectoryMode=0755
+SocketUser=root
+SocketGroup=gatekeeper
+SocketMode=0660
+Accept=yes
+MaxConnections=4
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target
