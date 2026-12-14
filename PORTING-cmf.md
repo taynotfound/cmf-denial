@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0035` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0037` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -27,6 +27,35 @@ Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.
 `slot-success.service`, GLES 3.2.
 
 ## Log
+
+### 2026-12-14: first finger enrolled from Denial Settings (`tetris-0036`, `tetris-0037`)
+
+Commits ff5428e, 0df73ac. Seen on the phone:
+
+- fprintd lists one device, "Goodix G3T optical (stock HAL, experimental)". libfprint's `uff` driver needs the
+  platform driver named `tee-fp` and `goodix,g3s` among the node's compatibles (`tetris-0036`).
+- `cmf-fp-worker` (new, `devices/tetris/fingerprint/cmf-fp-worker/`) speaks phonewave's UFW1/UFF1 worker protocol
+  and drives the stock `fingerprint.mt6878.so` through titan2's t2-hal and libdl_bio. It is built on the phone against
+  titan2 sources in `/var/tmp/t2fpb`; nothing in the repo builds it yet.
+- fprintd's sandbox killed the worker twice: SIGSYS on `mincore` (the bionic loader), then SIGABRT because the
+  HAL's libbinder could not open `/dev/binder`. The drop-in `fprintd.service.d/60-cmf-fingerprint.conf` allows both.
+- First enrollment failed in the TA: `fpcore_validate_auth_token] token authenticate failed`,
+  `GF_ERROR_UNTRUSTED_ENROLL`. The TA wants a HAT signed by Gatekeeper. The user agreed to move the lock PIN into
+  the TEE. The old software PIN record is in `/root/pin-backup/` on the phone.
+- `cmf-gatekeeper.socket` serves `/run/gatekeeper/worker.sock` with phonewave's Trustonic Gatekeeper worker, which
+  talks to `tlTeeGatekeeper` (`07061000…`, TA version 100.260) through `/dev/mobicore-user`. phonewave's binary
+  failed with `user_ioctl: unsupported command`: this kernel's `struct mc_ioctl_buffer` has FF-A `tag` and `handle`, so
+  `MC_IO_MAP` has another size. Rebuilt against our kernel's `mc_user.h` (`fingerprint/cmf-gatekeeper/`, also
+  `-Dtcilen=tci_len`). Setting the PIN in Settings then worked.
+- `cmf-fp-worker` takes the signed HAT from Denial's one-enrollment broker (`/run/fingerprint-enroll/enroll.sock`).
+  With it the TA logs `enroll start` and no token error.
+- Denial's lighting overlay (`presentation`) quit with `DFP1 unavailable`: it found two direct touchscreens, the
+  FT3519 and `cmf-vnc touch`. cmf-vnc now creates its touch device only while a viewer is connected.
+- The user enrolled a finger: "buggy and slow but works".
+
+Not yet seen: unlocking with the finger (verify), HBM brightness during capture, whether `dim_layer` is needed.
+Guess, not checked: the slowness is the worker loading the HAL (about 115k loader lines, a few seconds) on every
+operation, since it is not resident.
 
 ### 2026-12-14: panel HBM as `/dev/fp_illumination` (`tetris-0035`); HAL slots; a Denial freeze
 
@@ -758,3 +787,5 @@ Seen on the phone:
 | Image | Date | Kernel / source | Flashed to | Result |
 |---|---|---|---|---|
 | `tetris-0035` | 2026-12-14 | cmf-mainline + `0001`–`0027` | `boot_a` | boots; `/dev/fp_illumination` answers, HBM light not measured |
+| `tetris-0036` | 2026-12-14 | as 0035; `goodix_fp` binds as `tee-fp`, node also `goodix,g3s` | `boot_a` | boots; libfprint's `uff` driver finds the sensor |
+| `tetris-0037` | 2026-12-14 | as 0036; boot tail with `fingerprint/sensor.conf` (`Worker=cmf-fp`) and `denial/fingerprint.json` | `boot_a` | boots; a finger enrolled from Denial Settings (user, "buggy and slow but works") |
