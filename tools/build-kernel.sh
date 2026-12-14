@@ -64,6 +64,10 @@ sed -i -e 's/^CONFIG_EROFS_FS=m$/CONFIG_EROFS_FS=y/' "$SRC/kernel/config-7.2.0-c
 # Landlock: pacman 7 sandboxes its downloads with it and refuses to sync without.
 sed -i -e 's/^# CONFIG_SECURITY_LANDLOCK is not set$/CONFIG_SECURITY_LANDLOCK=y/' "$SRC/kernel/config-7.2.0-cmf"
 grep -q '^CONFIG_SECURITY_LANDLOCK=y$' "$SRC/kernel/config-7.2.0-cmf"
+# System sleep past the display power domain: cmf-mainline keeps it refused
+# unless this is set; its noirq phase leaves DISP power to the runtime cycle.
+sed -i -e 's/^CONFIG_CMDLINE="\(.*\)"$/CONFIG_CMDLINE="\1 mtk_pm_domains.disp_system_sleep=1"/' "$SRC/kernel/config-7.2.0-cmf"
+grep -q '^CONFIG_CMDLINE=".* mtk_pm_domains.disp_system_sleep=1"$' "$SRC/kernel/config-7.2.0-cmf"
 # Camera (devices/tetris/camera/cmf_cam.c): media controller, V4L2 subdev nodes,
 # vb2-dma-contig (only selectable through a driver: vivid) and CMA for the
 # 5-6 MB frame buffers. Later lines win over the ones above them.

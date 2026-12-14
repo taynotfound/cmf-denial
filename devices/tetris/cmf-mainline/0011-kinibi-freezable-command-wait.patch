@@ -1,0 +1,16 @@
+--- a/drivers-oot/kinibi-mobicore/iwp.c
++++ b/drivers-oot/kinibi-mobicore/iwp.c
+@@ -293,7 +293,12 @@
+ 	 * though.
+ 	 */
+ 	if (killable) {
+-		ret = wait_for_completion_killable(&iwp_session->completion);
++		/*
++		 * tetris: freezable too. A TA can wait long (the fingerprint TA
++		 * waits for a finger), and system sleep must not wait for it.
++		 */
++		ret = wait_for_completion_state(&iwp_session->completion,
++						TASK_KILLABLE | TASK_FREEZABLE);
+ 		if (ret) {
+ 			iwp_request_cancellation(iwp_session->slot);
+ 			/* Make sure the SWd did not die in the meantime */

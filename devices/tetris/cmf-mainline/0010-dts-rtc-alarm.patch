@@ -1,0 +1,17 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts
++++ b/kernel/dts/mt6878-cmf-phone-1.dts
+@@ -1430,9 +1430,14 @@
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 
++				/*
++				 * tetris: the alarm, as stock's mt6685_rtc: the PMIF's RCS
++				 * interrupt for slave 9 (this PMIC). It wakes s2idle.
++				 */
+ 				rtc@580 {
+ 					compatible = "mediatek,mt6685-rtc";
+ 					reg = <0x580>;
++					interrupts-extended = <0x50f 0x09 0x00 0x00>;
+ 				};
+ 
+ 				cmf_audio_xo: clock-controller {

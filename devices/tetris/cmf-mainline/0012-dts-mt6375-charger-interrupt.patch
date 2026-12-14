@@ -1,0 +1,20 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts
++++ b/kernel/dts/mt6878-cmf-phone-1.dts
+@@ -969,6 +969,17 @@
+ 			clocks = <0x23 0x00 0x18 0x11>;
+ 			clock-names = "main", "dma";
+ 			clock-div = <0x01>;
++
++			/*
++			 * tetris: the MT6375 charger and gauge, as stock's mt6375@34. Its
++			 * interrupt is EINT 15, level low; stock marks it a wakeup source.
++			 */
++			mt6375@34 {
++				compatible = "mediatek,mt6375";
++				reg = <0x34>;
++				interrupts-extended = <0x16 0x0f 0x08>;
++				wakeup-source;
++			};
+ 		};
+ 
+ 		i2c@11e01000 {

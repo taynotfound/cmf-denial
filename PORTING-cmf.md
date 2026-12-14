@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0045` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0051` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -22,10 +22,85 @@ Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_
 and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root access is disabled by system setting"; Developer options → Rooted debugging enables it (works, uid 0).
 
 **Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14). Phase 1 is done; cellular waits until the user has a SIM.
+Phase 3 (sleep): suspend and resume work with Denial, Power and the RTC wake it; still to see Denial's own suspend on
+battery and a charger wake (user, cable out), then a lower sleep floor (about 70 mA now).
 Debug access: root on `/dev/ttyACM0` (bring-up only, `devices/tetris/boot/tail/.../tetris-debug.conf`) and SSH
-`root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: modem, sleep, GLES 3.2.
+`root@10.77.71.2` with `vault/keys/tetris_ed25519` (key installed by hand). Open: modem, the sleep floor, GLES 3.2.
 
 ## Log
+
+### 2026-12-14: system sleep (`tetris-0046` to `tetris-0051`)
+
+Before: `mem_sleep` offers only `[s2idle]`, `suspend_stats` counted 0 successes. What stood in the way, in order:
+- **logind.** phonewave's `/usr/lib/systemd/sleep.conf.d/70-phone-no-sleep.conf` turns suspend off on every phone
+  "until their kernels resume reliably"; `CanSuspend` answered `no`. `devices/tetris/rootfs/etc/systemd/sleep.conf.d/80-tetris-suspend.conf`
+  allows suspend again; hibernation stays off.
+- **The display power domain** refused system sleep (-EOPNOTSUPP) unless `mtk_pm_domains.disp_system_sleep=1`,
+  cmf-mainline's own switch. On the command line from `0046`.
+- **USB.** mtu3 refuses (-EBUSY, `ssusb_gadget_suspend`) while a USB host is connected. Tests unbind the gadget and
+  use SSH over Wi-Fi.
+- **No wake source but Power.** The MT6685 RTC driver had no alarm. Kernel patch `0032` adds alarm, interrupt and
+  wakeup; DT patch `0010` gives `rtc@580` the PMIF's RCS interrupt for slave 9. Registers from Nothing's
+  `rtc-mt6685.c`. The PMIC's RTC interrupt enable is INT_CON0 0x528 bit 0. Seen: a write to its `_SET` register
+  0x52a left 0x528 at 0; a direct write to 0x528 made the alarm interrupt fire. The driver read-modify-writes 0x528
+  (`0048`).
+- **The freezer.** The fingerprint HAL refused to freeze for 20 s, in Kinibi's `iwp_cmd`
+  (`wait_for_completion_killable`) while the Goodix TA waited for a finger. Denial locks the session before sleep,
+  and the lock screen starts a verify. cmf-mainline patch `0011` makes that wait `TASK_KILLABLE | TASK_FREEZABLE`
+  (`0049`); the HAL then freezes in place and goes on waiting after the wake.
+- **Charging.** The driver's JEITA limits follow the temperature only while it polls, and nothing wakes the system
+  to poll. Kernel patch `0033` refuses system sleep (-EBUSY) while VBUS is present; `sleep_on_charger=Y` (module
+  parameter) lifts it for tests.
+
+Denial's settings on the phone (`~tay/.config/denial/settings.json`, the previous file in
+`/root/settings.json.pre-phase3`). Denial has no system-wide defaults, so a new install sets these in Settings:
+- `suspendMode` `s2idle` (was `deep`, which this kernel lacks).
+- On battery: idle screen-off on (30 s, the existing value), idle suspend on after 60 s. Plugged in: unchanged
+  (no idle screen-off, no suspend), so the phone stays awake on the charger and the kernel refusal above is a
+  safety net only.
+
+Seen:
+- `0046`: `rtcwake -m freeze -s 20` (0x528 set by hand): success, `pm_wakeup_irq` 147 (`spmi-rcs`), Wi-Fi back.
+- `0048`: 0x528 = 01 after boot; an alarm while awake fires `rtc@580` (3 interrupts) and clears `wakealarm`;
+  `rtcwake` with the charger in fails with `cmf-battery: charger connected, no system sleep`.
+- `0049`, `systemctl suspend` with a 30 s alarm: Denial powers the display off and releases its delay lock,
+  NetworkManager sleeps, freezing takes 8 ms, irq 147 wakes it, Denial restores the display. Again with
+  `fprintd-verify` waiting for a finger: freezing 5 ms, success.
+- Power wakes it: at 13:29:45 the user's press ended an `rtcwake` sleep (logind: `Power key pressed short`, key
+  interrupts 175/176). `rtcwake` had bypassed Denial, so Denial took that press as display off; a second press lit
+  it. On Denial's own path Denial knows the display is off.
+
+Charger events (kernel patch `0034`, DT patch `0012`):
+- The battery driver found its chip from an initcall that retried for 60 s. Stock's DT has `mt6375@34` on I2C 5,
+  interrupt EINT 15 level low, `wakeup-source`. Our DT has that node now and the driver binds to it.
+- Power ready and detach are unmasked (stock's `mt6375.c`: events at 0x1d0, write 1 to clear; masks at 0x1f0).
+  Either one polls at once and wakes the system, so a charger plugged in asleep gets the limits.
+- `0050` did not probe: for a `wakeup-source` node the I2C core already makes the interrupt the wake IRQ (`wake irq
+  already initialized`, -EEXIST). That boot had no battery driver. Fixed in `0051`.
+- Seen on `0051`: bound, `mt-eint 15 Level cmf-charger`, wakeup enabled, 100 %, 28.5 C. The high-impedance switch
+  raises neither event. Not seen: a real plug or unplug.
+
+Drain, measured with the charger high-impedance (0x120 bit 3) so the phone runs from its battery with the cable in
+and the gauge's coulomb counter sees it (`/root/drain.sh` on the phone):
+
+| State | Time | Average | Notes |
+|---|---|---|---|
+| awake, screen on (brightness 1924), Denial idle | 303 s | 134 mA | |
+| `rtcwake -m freeze` | 252 s | 69 mA | ended by a Power press; about 60 mA without the seconds awake |
+| logind suspend, as Denial does it | 304 s | 79 mA | display off first; about 70 mA without the seconds awake |
+
+So sleep halves the drain and no more: about three days from full (5000 mAh). Guess: the SoC stays in its normal
+power state. cpuidle has only WFI and `cpuoff-l`, there is no SPM system suspend (stock's `mtk-lpm`), and the command
+line keeps unused clocks, power domains and regulators on (`clk_ignore_unused pd_ignore_unused
+regulator_ignore_unused`).
+
+Mistake, for the next agent: restarting `systemd-logind` to load the drop-in cost Denial its DRM master. Its next
+commit failed (`Permission denied`), the display power-off before the suspend aborted, and the panel showed the
+kernel console (user's photo). A reboot fixed it. logind settings take effect at the next boot.
+
+Not seen yet: Denial's own idle suspend on battery (needs the cable out), a charger wake, Bluetooth and modem wakes,
+a night on battery. Each resume logs `pin_config_group_set op failed for group
+78` four times: the microSD pins' `bias-pull-up = <0x65>`, also at boot; not a sleep problem.
 
 ### 2026-12-14: battery temperature, JEITA, phase 1 fixes (`tetris-0045`)
 
@@ -1006,3 +1081,9 @@ Seen on the phone:
 | `tetris-0043` | 2026-12-14 | as 0042; lens range from the EEPROM, lens parked at stream off | `boot_a` | boots; range not read (stubbed `v4l2_ctrl_find`) |
 | `tetris-0044` | 2026-12-14 | as 0043; focus control kept by pointer | `boot_a` | boots; calibration 419/758 read, lens 319..858, AF sharp |
 | `tetris-0045` | 2026-12-14 | as 0044; `0030` battery temperature and JEITA, `0031` tphy role switch work | `boot_a` | boots; 30 C, follows load; charger limits kept by the driver; no USB PHY WARNING |
+| `tetris-0046` | 2026-12-14 | as 0045; `0032` MT6685 RTC alarm, DT `0010` RTC interrupt, `mtk_pm_domains.disp_system_sleep=1` | `boot_a` | boots; s2idle woken by the RTC once 0x528 was set by hand |
+| `tetris-0047` | 2026-12-14 | as 0046; RTC interrupt enable in the driver, `0033` no sleep on a charger | none | built, not flashed: changed before the flash (0048) |
+| `tetris-0048` | 2026-12-14 | as 0047; `0033` refuses with -EBUSY | `boot_a` | boots; 0x528 set by the driver, alarm interrupt fires, sleep refused on the charger |
+| `tetris-0049` | 2026-12-14 | as 0048; cmf-mainline `0011` Kinibi command wait freezable | `boot_a` | boots; logind suspend woken by the RTC, also with a fingerprint verify waiting |
+| `tetris-0050` | 2026-12-14 | as 0049; `0034` battery driver bound to `mt6375@34`, charger events wake; DT `0012` | `boot_a` | boots; **no battery driver** (wake IRQ set twice, -EEXIST) |
+| `tetris-0051` | 2026-12-14 | as 0050; wake IRQ left to the I2C core | `boot_a` | boots; battery driver bound, charger interrupt armed for wakeup |

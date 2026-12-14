@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**57 % under Denial** (`tetris-0044`, 2026-12-14). Most of what is open: cellular (14), sleep (7), call audio (4).
+**60 % under Denial** (`tetris-0051`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (4).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -19,7 +19,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
 | Touch and buttons | 5 | 3 | works: FT3519, Power/Vol |
 | Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
-| Sleep and battery life | 7 | 0 | s2idle in progress |
+| Sleep and battery life | 7 | 3 | s2idle through logind with Denial's sleep transition, woken by Power and the RTC; asleep 60-70 mA against 134 mA awake with the screen on (about three days); Denial's own suspend on battery and a charger wake not yet seen |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
 | Speaker and vibration | 3 | 2 | speaker works; vibration driver and hapticd run (chip reports playing), not yet felt |
@@ -84,12 +84,18 @@ cmf-mainline has 5G/LTE data and VoLTE; Titan 2 (same SoC) has CCCI and a ModemM
 
 ### Phase 3: sleep and battery life (7)
 
-Seen: only `s2idle` is offered, and `suspend_stats` counts 0 successes: the phone never sleeps.
+Seen (`tetris-0051`): s2idle through logind, Denial powering the display off first; Power and the RTC wake it; the
+fingerprint HAL no longer blocks the freezer. Denial suspends 60 s after the last input on battery only; on a charger
+the phone stays awake (the kernel refuses sleep while VBUS is there, since the charger limits need the poll). Asleep
+60-70 mA, awake with the screen on 134 mA. No reset after a wake yet (the reference has a rare one after Power).
 
-1. Suspend after Denial's screen-off timeout; wake on Power, RTC alarms, the modem (call, SMS), Bluetooth. The
-   reference has a rare reset after a Power-key wake; watch for it.
-2. Measure the drain over a night with the screen off (gauge current), then per wake source.
-3. After phase 2, so that a call wakes the phone.
+1. **By hand (user):** cable out, Power off, wait 90 s, Power on: Denial's own idle suspend and a Power wake. Then
+   asleep again and plug the cable in: the charger wake (`0051`).
+2. **The sleep floor.** Guess, in order of size: no SoC low-power state (cpuidle has WFI and `cpuoff-l` only;
+   stock's DT has cluster, MCUSYS and system idle states), no SPM system suspend (stock's `mtk-lpm` and SPM firmware),
+   and `clk_ignore_unused pd_ignore_unused regulator_ignore_unused` on the command line. Check: drain asleep (the
+   high-impedance method in `PORTING-cmf.md`), a night on battery.
+3. Bluetooth and Wi-Fi wakes; the modem's (call, SMS) after phase 2.
 
 ### Phase 4: stability (3)
 
