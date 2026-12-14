@@ -30,6 +30,17 @@ root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM 
 
 ## Log
 
+### 2026-12-14: Steam (no new image)
+
+Denial's repository has it: `pacman -S denial-steam denial-fex-steam`. `denial-steam` is a launcher
+(`/usr/bin/steam`) that installs Valve's linuxarm64 Steam client into `~/.local/share/Steam` on first start
+(476 MB) and runs it on Xwayland (`:0`). `denial-fex-steam` is FEX as a compatibility tool for x86 Proton; its
+dependency `denial-fex-guestos` fetched FEX's x86 Arch root (2.2 GB, `ArchLinux-2026-08-11.ero`) in 58 s and mounts
+it (erofs) at `/usr/share/guestos/fex-mesa`. The kernel has 4 KiB pages, erofs and `ntsync` (module), as both need.
+
+Seen: the client updated itself and shows its sign-in screen, native ARM64 (9 `steamwebhelper` processes).
+Not yet: signing in (the user's), a game through FEX and Proton, Steam on the home grid.
+
 ### 2026-12-14: Vulkan for Android apps (no new image)
 
 `tools/build-android-panvk.sh` builds PanVK as an Android HAL with NDK 30: the host's Mesa commit (98a55f45, as
