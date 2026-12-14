@@ -1,0 +1,3 @@
+# tetris-pad (devices/tetris/pad) makes its gamepad with uinput, as the user at the seat;
+# Steam's own udev rules give uinput to that user the same way.
+KERNEL=="uinput", SUBSYSTEM=="misc", TAG+="uaccess", OPTIONS+="static_node=uinput"

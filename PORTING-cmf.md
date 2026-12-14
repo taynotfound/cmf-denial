@@ -30,6 +30,23 @@ root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM 
 
 ## Log
 
+### 2026-12-14: on-screen game controller, not on screen yet (no new image)
+
+The user asked for a controller overlay for Steam games. `devices/tetris/pad/tetris-pad.c` makes a uinput gamepad
+("Xbox 360 Controller (tetris-pad)", Xbox 360 USB ids) and draws its controls with cairo; its input shape is only
+the controls. `/dev/uinput` goes to the seat user through `rootfs/etc/udev/rules.d/60-tetris-pad.rules`. Seen: the
+gamepad appears in `/proc/bus/input/devices` and Droidloom picks it up as a controller.
+
+Not seen: the controls on screen. Denial's phone shell does not draw what an overlay would need. Read in refs/denial:
+- third-party layer-shell surfaces: `mobile_system_overlay_layer.dart` draws only Denial's own (`dev.denial.*`)
+  overlay, as a dimmed card;
+- X11 override-redirect windows: the phone scene does not draw popup surfaces on their own;
+- plugin surfaces: only the desktop scene draws them.
+Tried: the layer-shell version (configures, commits, buffer released, nothing visible), then the current X11
+version (deniald logs `mapped X11 window ... override_redirect=true title="tetris-pad"`, nothing visible over
+Steam). Next: run Steam inside a nested compositor window (labwc, about 1 MB with wlroots0.20), where the
+overlay is drawn; it needs the user's OK to download.
+
 ### 2026-12-14: credits; our Settings build was never started (no new image)
 
 The user asked to be credited as the main developer, with Denial's author for the groundwork. About Denial now

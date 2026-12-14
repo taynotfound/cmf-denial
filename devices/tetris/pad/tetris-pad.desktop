@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Game pad
+Comment=Show or hide the on-screen game controller
+Exec=sh -c 'systemctl --user is-active -q tetris-pad && systemctl --user stop tetris-pad || systemctl --user start tetris-pad'
+Icon=input-gaming
+Terminal=false
+Categories=Game;
