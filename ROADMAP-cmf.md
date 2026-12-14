@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**61 % under Denial** (`tetris-0054`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
+**64 % under Denial** (`tetris-0054`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -15,18 +15,18 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Boot and startup | 6 | 6 | works: LK → shim → 7.2, `boot_a`, dual boot menu |
 | CPU, memory, storage | 4 | 4 | works: UFS, microSD, root in a pinned file in `/data` |
 | Display | 8 | 7 | works: mediatek-drm + DSI, backlight |
-| GPU (Panthor, GLES + PanVK) | 6 | 3 | works: Panthor + Mesa 26.3, Phosh GLES2 |
+| GPU (Panthor, GLES + PanVK) | 6 | 5 | works: Panthor + Mesa 26.3, Phosh GLES2 |
 | Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
 | Touch and buttons | 5 | 3 | works: FT3519, Power/Vol |
 | Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
 | Sleep and battery life | 7 | 4 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time) |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 0 | works: 5G/LTE data, VoLTE; SMS untested |
-| Speaker and vibration | 3 | 2 | speaker works; vibration driver and hapticd run (chip reports playing), not yet felt |
+| Speaker and vibration | 3 | 3 | speaker works; vibration felt (Discord notifications), now off at the user's request |
 | Microphone, earpiece, headset | 4 | 0 | mics + call audio work, headset untested |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 4 | earbuds: A2DP music and HFP calls (mic through BTCVSD + cmf-btsco) seen working |
-| Camera | 5 | 4 | rear and front photos in Denial's camera app through braun (V4L2 driver, CPU path); colour from the stock tuning ("Colors are okay", user); tap to focus near and far ("Both sharp", user) in the factory focus range; no lens shading, no GPU path, no automatic refocus, dim photos 0.6 EV under |
+| Camera | 5 | 4 | rear and front photos in Denial's camera app through braun (V4L2 driver, Vulkan path); colour from the stock tuning ("Colors are okay", user); tap to focus near and far ("Both sharp", user) in the factory focus range; no lens shading, no GPU path, no automatic refocus, dim photos 0.6 EV under |
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
 | Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
 | Fingerprint | 2 | 2 | missing (Titan 2 has a route) |
@@ -105,11 +105,14 @@ blocks the freezer. Power-off stays off. Asleep 60-70 mA, awake with the screen 
    fingerprint verify leaves fprintd claimed (boot instead); Droidloom's shutdown can stall. Fixed: every shutdown waited
    90 s for the root console on `ttyGS0` (`tetris-0054` drops it; reboot now 2.5 s). Running: the 24-hour sampler.
 
-### Phase 5: GPU (3)
+### Phase 5: GPU (1)
 
-GLES 3.2 fails (3.0 works), PanVK is untested. Some Android apps need them, and braun's GPU path (it segfaults
-importing CAMSV buffers into Vulkan; `BRAUN_CPU=1` for now). Check: a GLES 3.2 and a Vulkan test program, braun
-without `BRAUN_CPU`.
+Measured 2026-12-14. The host has OpenGL ES 3.1 (panfrost) and Vulkan 1.4 (PanVK, behind
+`PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`); Denial's renderer and braun use PanVK. ES 3.2 needs geometry and
+tessellation shaders, which Mesa's panfrost does not have for this GPU: not fixable here. Android gets the same
+ES 3.1 and now declares 3.1 (`tools/install-android-gles.sh`). Open: Android has no Vulkan driver
+(`ro.hardware.vulkan=freedreno`, only `vulkan.freedreno.so` in the vendor image). Fix: PanVK built for Android with
+the NDK, in place of that file through `cell.json`. Needs the NDK, Mesa's source and meson (downloads, ask first).
 
 ### Phase 6: camera, the rest (1)
 

@@ -26,9 +26,40 @@ Phase 3 (sleep): Denial suspends the phone on battery; Power, the RTC and the ch
 Open: Android's wake alarms (each wake lights the display), the sleep floor (about 70 mA). Phase 4: the 24-hour run
 started 14:52 on `tetris-0054`.
 Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_ed25519` (key installed by hand). The
-root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor, GLES 3.2.
+root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor, Vulkan for Android apps.
 
 ## Log
+
+### 2026-12-14: vibration off, GPU levels measured, braun on Vulkan (no new image)
+
+**Vibration.** The user felt Discord's notifications vibrate (about 1 s each), so the motor path works end to end.
+Turned off at the user's request: Android `settings put system` `vibrate_on`, `haptic_feedback_enabled`,
+`vibrate_when_ringing` and every `*_vibration_intensity` to 0; Denial `vibration`, `keyboardVibration` and
+`swipeVibration` false. Seen: a test vibration afterwards is `ignored_for_settings` in `dumpsys vibrator_manager`.
+
+**GPU, measured.**
+- Host, EGL surfaceless (`glprobe.py`, scratch): ES 3.2 gives no context; ES 3.1 is the top. Missing for 3.2:
+  `GL_OES_geometry_shader`, `GL_OES_tessellation_shader`, `GL_OES_texture_cube_map_array`. Mali has no geometry or
+  tessellation hardware, and panfrost does not emulate them: a Mesa feature gap, not a setup error.
+- Host Vulkan (`vkprobe.py`): PanVK, Vulkan 1.4, Mali-G615 MC2, only with `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`
+  (otherwise no device). deniald sets it; Denial's renderer runs on it every day.
+- Android (EGL14 probe in a dex through `app_process`, which needs system_server's environment): ES 3.2 fails
+  with `0x3009` (EGL_BAD_MATCH); ES 3.1 gives "OpenGL ES 3.1 Mesa 26.3.0 | Mali-G615 MC2 (Panfrost)". Droidloom
+  still declared 3.2 (`ro.opengles.version=196610`) and the extension pack (`android.hardware.opengles.aep`).
+- Android has no Vulkan: `ro.hardware.vulkan=freedreno` and the vendor image ships `vulkan.freedreno.so` only.
+
+**Android declares 3.1.** `tools/install-android-gles.sh` puts copies of Droidloom's vendor `build.prop` (196609)
+and its feature list (without the extension pack) in `/usr/local/lib/tetris/droidloom-gles` and points
+`cell.json` at them. Seen: `ro.opengles.version` 196609, no `opengles.aep` in `pm list features`, Calendar draws.
+Guess: Play may now hide apps that require ES 3.2; they would fail on this GPU anyway.
+
+**braun on Vulkan.** The "segfault importing CAMSV buffers into Vulkan" from 2026-12-13 does not happen now. braun's
+unit lacked the PanVK switch, so it saw no GPU; with it braun logs "preview on Mali-G615 MC2 (vulkan dmabuf)".
+Seen: preview and 16-frame photos on the Vulkan path, same picture as the CPU path; 60 preview frames cost braun
+1.42 s of CPU instead of 3.23 s; the Camera app's live preview works. `braun.service.d/cpu.conf` (`BRAUN_CPU=1`)
+is replaced by `gpu.conf`. Not known: what fixed the earlier crash (Mesa or kernel updates since are a guess).
+
+Not done: Vulkan for Android apps (PanVK built with the NDK, see Phase 5 in `ROADMAP-cmf.md`).
 
 ### 2026-12-14: our own font and keyboard, Calendar and DAVx5 (no new image)
 
