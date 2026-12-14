@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0037` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0038` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active). Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -796,3 +796,4 @@ Seen on the phone:
 | `tetris-0035` | 2026-12-14 | cmf-mainline + `0001`–`0027` | `boot_a` | boots; `/dev/fp_illumination` answers, HBM light not measured |
 | `tetris-0036` | 2026-12-14 | as 0035; `goodix_fp` binds as `tee-fp`, node also `goodix,g3s` | `boot_a` | boots; libfprint's `uff` driver finds the sensor |
 | `tetris-0037` | 2026-12-14 | as 0036; boot tail with `fingerprint/sensor.conf` (`Worker=cmf-fp`) and `denial/fingerprint.json` | `boot_a` | boots; a finger enrolled from Denial Settings (user, "buggy and slow but works") |
+| `tetris-0038` | 2026-12-14 | as 0037; `denial/fingerprint.json` with a 270 px target | `boot_a` | boots; `/etc/denial/fingerprint.json` has 270 px; unlock not yet tried |
