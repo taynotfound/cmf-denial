@@ -20,6 +20,7 @@ import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock
 import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show mediaPlaybackProvider, mediaPlayerServiceProvider;
 import 'package:denial_flutter_sdk/state.dart' show desktopNotificationsProvider;
+import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/wallpaper.dart' show wallpaperDepthProvider;
 
 const tetrisLockFace = SwitchOption('tetris_lock.face', initial: true);
@@ -51,7 +52,8 @@ const tetrisTileFx = SwitchOption('tetris_style.tile_fx', initial: true);
 /// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
 const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
 const tetrisDotIconGrid = ChoiceOption('tetris_icons.grid', initial: 'bold');
-const tetrisIconTint = ChoiceOption('tetris_icons.tint', initial: 'wallpaper');
+const tetrisIconTint = ChoiceOption('tetris_icons.tint', initial: 'accent');
+const tetrisAccentMode = ChoiceOption('tetris_style.accent', initial: 'orange');
 
 /// The status bar's time and battery percentage and the shade's clock and date in the 5×7 dots.
 const tetrisDotText = SwitchOption('tetris_style.dot_text', initial: true);
@@ -64,6 +66,30 @@ const _accents = {
   'white': Color(0xFFFFFFFF),
 };
 const _white = Color(0xFFFFFFFF);
+
+/// The lock photo's colour (see [_HomePhoto.tint]); null while loading or without a photo.
+final _photoTintProvider = FutureProvider<Color?>((ref) async {
+  await _HomePhoto.load(ref.watch(wallpaperDepthProvider));
+  return _HomePhoto.tint;
+});
+
+/// The accent every Tetris part uses: Style (CMF) → Accent colour, unless the lock clock is set to white.
+Color _accentOf(WidgetRef ref) {
+  if (tetrisLockAccent.watch(ref) == 'white') return _white;
+  return _themeAccent(ref);
+}
+
+/// The accent without the lock clock's white: orange, or the photo's colour.
+Color _themeAccent(WidgetRef ref) {
+  if (tetrisAccentMode.watch(ref) != 'wallpaper') return _accents['orange']!;
+  return ref.watch(_photoTintProvider).value ?? _accents['orange']!;
+}
+
+/// What Denial's own accent should be: the photo's colour in wallpaper mode, null otherwise (leave it alone).
+final _wantedDenialAccent = Provider<Color?>((ref) {
+  if (tetrisAccentMode.read(ref.watch(shellSettingsProvider)) != 'wallpaper') return null;
+  return ref.watch(_photoTintProvider).value;
+});
 
 final class TetrisLockSettings implements ShellSettingsPage {
   const TetrisLockSettings();
@@ -132,6 +158,13 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       description: 'Room between the time, the battery and the rounded screen corners. Denial: 20',
     ),
     SettingsRow(
+      tetrisAccentMode,
+      label: 'Accent colour',
+      description: 'Orange, or a colour taken from the lock screen photo, like Material You: clocks, animations, icons '
+          'and Denial\'s own accent (shade, Settings, switches) all follow it',
+      choices: {'orange': 'Orange', 'wallpaper': 'From wallpaper'},
+    ),
+    SettingsRow(
       tetrisAnimations,
       label: 'Dot animations',
       description: 'Digits that morph each minute, a charging wave and fill, moving weather icons',
@@ -175,9 +208,8 @@ final class TetrisStyleSettings implements ShellSettingsPage {
     SettingsRow(
       tetrisIconTint,
       label: 'Icon colour',
-      description: 'The icons\' orange, or a colour taken from the home photo (Home clock (CMF) → Photo with depth); '
-          'the tiles take a dark shade of it too',
-      choices: {'wallpaper': 'From wallpaper', 'orange': 'Orange'},
+      description: 'In the accent colour (Style (CMF) → Accent colour), the tiles in a dark shade of it; or always orange',
+      choices: {'accent': 'Follow accent', 'orange': 'Orange'},
     ),
   ];
 }
@@ -259,7 +291,7 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
     stacked: tetrisHomeLayout.watch(ref) == 'stacked',
     style: tetrisHomeLayout.watch(ref),
     centered: tetrisHomeAlign.watch(ref) != 'left',
-    accent: _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!,
+    accent: _accentOf(ref),
     grid: tetrisHomeGrid.watch(ref),
     size: tetrisHomeSize.watch(ref) / 100,
     widthShare: 0.6,
@@ -270,7 +302,7 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
   final depth = tetrisHomePhoto.watch(ref) && tetrisLockDepth.watch(ref);
   final withDepth = depth ? Stack(children: [Positioned.fill(child: face), const Positioned.fill(child: _HomeSubject())]) : face;
   if (!tetrisHomeMedia.watch(ref)) return withDepth;
-  final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+  final accent = _accentOf(ref);
   return Column(
     children: [
       Expanded(child: withDepth),
@@ -468,7 +500,7 @@ Widget? tetrisLockFaceFor(WidgetRef ref, HomeClockInfo clock, Set<HomeClockPart>
     stacked: tetrisLockLayout.watch(ref) != 'line',
     style: tetrisLockLayout.watch(ref),
     centered: tetrisLockAlign.watch(ref) != 'left',
-    accent: _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!,
+    accent: _accentOf(ref),
     grid: tetrisLockGrid.watch(ref),
     size: tetrisLockSize.watch(ref) / 100,
     weather: tetrisLockWeather.watch(ref) ? _shown(clock.weather) : null,
@@ -1127,7 +1159,7 @@ class _TetrisBannerFxState extends ConsumerState<TetrisBannerFx> with SingleTick
   @override
   Widget build(BuildContext context) {
     if (!tetrisNotifyFx.watch(ref)) return widget.child;
-    final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+    final accent = _accentOf(ref);
     return Stack(
       children: [
         widget.child,
@@ -1191,7 +1223,7 @@ class TetrisUnlockSeam extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     if (slide <= 0 || slide >= 1 || !tetrisUnlockFx.watch(ref)) return const SizedBox.shrink();
-    final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+    final accent = _accentOf(ref);
     return IgnorePointer(
       child: RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _SeamPainter(slide, accent))),
     );
@@ -1294,7 +1326,7 @@ class _TetrisLaunchBurstState extends ConsumerState<TetrisLaunchBurst> with Sing
   @override
   Widget build(BuildContext context) {
     if (!tetrisLaunchFx.watch(ref)) return const SizedBox.shrink();
-    final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+    final accent = _accentOf(ref);
     return Positioned.fromRect(
       rect: Rect.fromCenter(center: widget.at.center, width: 300, height: 300),
       child: IgnorePointer(child: CustomPaint(painter: _BurstPainter(_t, accent))),
@@ -1375,7 +1407,7 @@ class _TetrisTileFxState extends ConsumerState<TetrisTileFx> with SingleTickerPr
   Widget build(BuildContext context) {
     _on = tetrisTileFx.watch(ref);
     if (!_on) return widget.child;
-    final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+    final accent = _accentOf(ref);
     return Listener(
       onPointerDown: (_) => _set(true),
       onPointerUp: (_) => _set(false),
@@ -1473,9 +1505,16 @@ class _HomePhoto {
     return HSVColor.fromAHSV(1, hue, sat, 1).toColor();
   }
 
-  static Future<void> load(int generation) async {
-    if (_loaded == generation) return;
+  static Future<void>? _pending;
+
+  /// Loads once per mask generation; every caller waits for the same load.
+  static Future<void> load(int generation) {
+    if (_loaded == generation && _pending != null) return _pending!;
     _loaded = generation;
+    return _pending = _load();
+  }
+
+  static Future<void> _load() async {
     ui.Image? p, m;
     try {
       final env = Platform.environment;
@@ -1545,12 +1584,9 @@ class _TetrisIconTintState extends ConsumerState<TetrisIconTint> {
 
   @override
   Widget build(BuildContext context) {
-    Color? to;
-    if (tetrisIconTint.watch(ref) == 'wallpaper' && tetrisHomePhoto.watch(ref)) {
-      _HomePhoto.load(ref.watch(wallpaperDepthProvider));
-      to = _HomePhoto.tint;
-    }
-    if (to == null) return widget.child;
+    final to = tetrisIconTint.watch(ref) == 'orange' ? null : _themeAccent(ref);
+    // The icons are drawn orange: nothing to do for orange.
+    if (to == null || to == _accents['orange']) return widget.child;
     // A new photo fades the icons over to its colour.
     return TweenAnimationBuilder<Color?>(
       tween: ColorTween(end: to),
@@ -1602,8 +1638,23 @@ class _TetrisHomePhotoState extends ConsumerState<TetrisHomePhoto> {
   @override
   void dispose() {
     _HomePhoto.listeners.remove(_changed);
+    _sync?.close();
     super.dispose();
   }
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    _sync ??= ref.listenManual<Color?>(_wantedDenialAccent, (before, now) {
+      final settings = ref.read(shellSettingsProvider.notifier);
+      final current = ref.read(shellSettingsProvider).appearance.customAccentColor;
+      // Wallpaper mode: Denial's accent becomes the photo's colour. Leaving it: back to our orange.
+      final target = now ?? (before != null ? _accents['orange']! : null);
+      if (target != null && target.toARGB32() != current.toARGB32()) settings.setCustomAccentColor(target);
+    }, fireImmediately: true);
+  }
+
+  ProviderSubscription<Color?>? _sync;
 
   @override
   Widget build(BuildContext context) {

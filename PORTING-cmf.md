@@ -32,6 +32,24 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: accent from the wallpaper, everywhere (no new image)
+
+Double tap to sleep: already in Denial (home background and lock screen, `blankDisplays`). Seen: a
+double tap on empty home and on the lock screen turned the panel off (DSI dpms Off). A blanked screen
+locks; the screen came back with a KEY_POWER pressed through a temporary uinput device
+(scratchpad pwrkey.py), not by a touch. Our vtouch.py reconnects per call (0.6 s), too slow for the
+360 ms double-tap window: dtap.py taps twice on one connection.
+
+New Style (CMF) → Accent colour (`tetris_style.accent`: Orange (default) / From wallpaper). From
+wallpaper: one colour from the lock photo (`_photoTintProvider`, the hue pick from the icon tint)
+drives every Tetris accent (`_accentOf`: clocks, weather city, unread dots, animations, icons;
+the lock clock's White choice still wins there) and is written into Denial's custom accent
+(`setCustomAccentColor`, so shade, Settings and switches follow); switching back to Orange writes
+0xFFFF6A13. Icons (CMF) → Icon colour is now Follow accent / Orange and no longer needs Photo with depth.
+Seen with corgi-cc0.jpg on the lock screen: city name and unread dots in pale yellow; settings.json
+customAccentColor 0xffffe962. Left on for the user. Not seen: Denial's shade and Settings in the new
+colour (phone locked, shade does not open there), the home screen in this mode.
+
 ### 2026-12-15: icons take the wallpaper's colour (no new image)
 
 New choice Icons (CMF) → Icon colour (`tetris_icons.tint`: From wallpaper (default) / Orange). With
