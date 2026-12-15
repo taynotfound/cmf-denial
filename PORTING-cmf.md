@@ -32,6 +32,17 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: storage clean-up (no new image)
+
+- `/` was 46 GB used. With the user's OK deleted: 80 old shell plugin copies in
+  `~tay/.local/state/denial/plugins/candidates` (11 GB, one per plugin build; kept the one deniald maps), the
+  pacman cache (2.9 GB), `/root/b` (an old build dir), Steam's Gravity Wars with its 918 MB shader cache. Now 31 GB.
+- Journal copied to `vault/journal-tetris-2026-12-15` on the PC (13 to 15 Dec, readable with
+  `journalctl --directory`), then trimmed from 1.7 GB to 169 MB. `journald.conf.d/50-tetris-size.conf` caps it at
+  200 MB; `tetris-journal-trim.timer` also vacuums daily to 200 MB and two weeks.
+- Each plugin build adds about 140 MB in `candidates`; Denial does not remove old ones. Clear them after a run of
+  keyboard builds.
+
 ### 2026-12-15: Transcription with speakers (no new image)
 
 - On the phone in `/opt/tetris-transcribe` (not in git, about 410 MB), downloaded with the user's OK:

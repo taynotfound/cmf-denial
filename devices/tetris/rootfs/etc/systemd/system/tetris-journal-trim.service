@@ -1,0 +1,6 @@
+[Unit]
+Description=Trim the system log to 200 MB and two weeks
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/journalctl --vacuum-size=200M --vacuum-time=2weeks
