@@ -1,7 +1,7 @@
 From d3a87adbde18d3906eaaf8a79724b3d609406337 Mon Sep 17 00:00:00 2001
 From: taynotfound <marztayron@gmail.com>
 Date: Tue, 15 Dec 2026 15:42:15 +0100
-Subject: [PATCH 4/4] deniald: let a turn wait for the one in progress
+Subject: [PATCH 4/5] deniald: let a turn wait for the one in progress
 
 The Camera app on the CMF Phone 1 is slow to draw at a new size. The
 phone turned sideways and back within three seconds: the second turn

@@ -1,7 +1,7 @@
 From 450fc98aacff64bff32596e47aaf99fe39adf38c Mon Sep 17 00:00:00 2001
 From: taynotfound <marztayron@gmail.com>
 Date: Tue, 15 Dec 2026 10:37:16 +0100
-Subject: [PATCH 2/3] deniald: let an output rebuild start while Flutter is
+Subject: [PATCH 2/5] deniald: let an output rebuild start while Flutter is
  drawing
 
 A display color change (the shade's saturation bar) rebuilds the output

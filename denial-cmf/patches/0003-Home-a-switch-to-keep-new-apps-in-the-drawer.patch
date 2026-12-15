@@ -1,7 +1,7 @@
 From 8567a124b7d5f4a5003df7f457aae2c2bd5532f8 Mon Sep 17 00:00:00 2001
 From: taynotfound <marztayron@gmail.com>
 Date: Tue, 15 Dec 2026 10:37:16 +0100
-Subject: [PATCH 3/3] Home: a switch to keep new apps in the drawer
+Subject: [PATCH 3/5] Home: a switch to keep new apps in the drawer
 
 With the app drawer on, the home editor gets "New apps on home". Off,
 apps installed later are only in the drawer; home keeps what was placed
