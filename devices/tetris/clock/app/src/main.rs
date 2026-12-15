@@ -8,11 +8,12 @@ mod tabs;
 use std::path::PathBuf;
 use std::time::{Duration, Instant};
 
-use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, content_bottom, content_top};
+use denial_look::mobile::{GROUP_HEIGHT, content_bottom, content_top};
 use denial_look::{INSET, Look};
+use denial_look_gpui::input::TextInput;
 use denial_look_gpui::{backing, control_fill, glass_group, island, say, solid};
 use gpui::{
-    App, Bounds, ClickEvent, Context, Div, FocusHandle, Focusable, Font, FontWeight, KeyBinding,
+    App, Bounds, ClickEvent, Context, Div, Entity, FocusHandle, Focusable, Font, FontWeight, KeyBinding,
     TitlebarOptions, Window, WindowBackgroundAppearance, WindowBounds, WindowOptions, actions, div,
     prelude::*, px, size,
 };
@@ -184,6 +185,8 @@ struct Clock {
     /// The alarm being edited, by index.
     editing: Option<usize>,
     own: Vec<String>,
+    /// The alarm editor's label, saved as it is typed.
+    label_field: Entity<TextInput>,
     tab: Tab,
     /// World tab: the city list is open to add or remove cities.
     picking: bool,
@@ -225,6 +228,15 @@ impl Clock {
                 }
             }
         });
+        let label_field = cx.new(|cx| TextInput::new(say("Label, shown when it rings").to_string(), &look, 1, cx));
+        cx.observe(&label_field, |this: &mut Self, field, cx| {
+            let text = field.read(cx).text().to_string();
+            let i = this.editing;
+            if i.and_then(|i| this.store.alarms.get(i)).is_some_and(|a| a.label != text) {
+                this.edit(cx, |a| a.label = text);
+            }
+        })
+        .detach();
         Self {
             look,
             font,
@@ -232,6 +244,7 @@ impl Clock {
             store: Store::load(),
             editing: None,
             own: own_sounds(),
+            label_field,
             tab: Tab::Alarms,
             picking: false,
             timer_end: tabs::read_timer(),
@@ -241,6 +254,16 @@ impl Clock {
             laps: vec![],
             _tick: tick,
         }
+    }
+
+    fn open_alarm(&mut self, i: usize, cx: &mut Context<Self>) {
+        let label = self.store.alarms.get(i).map(|a| a.label.clone()).unwrap_or_default();
+        // Set before `editing`, so the field's own change is not taken for an edit.
+        self.editing = None;
+        self.label_field.update(cx, |f, cx| f.set_text(label, cx));
+        self.editing = Some(i);
+        self.own = own_sounds();
+        cx.notify();
     }
 
     /// Back leaves the editor first, then closes the window.
@@ -350,7 +373,7 @@ impl Clock {
                         sound: "sunrise".into(),
                     })
                 });
-                this.editing = Some(this.store.alarms.len() - 1);
+                this.open_alarm(this.store.alarms.len() - 1, cx);
             }))
         };
         div().absolute().top(px(INSET)).left(px(INSET)).right(px(INSET)).h(px(GROUP_HEIGHT)).child(
@@ -392,9 +415,7 @@ impl Clock {
                         .id(("open", i))
                         .flex_1()
                         .on_click(cx.listener(move |this, _: &ClickEvent, _, cx| {
-                            this.editing = Some(i);
-                            this.own = own_sounds();
-                            cx.notify();
+                            this.open_alarm(i, cx);
                         }))
                         .child(
                             div()
@@ -488,6 +509,24 @@ impl Clock {
             .child(div().text_size(px(72.)).font_weight(FontWeight::SEMIBOLD).child(":"))
             .child(stepper("minute", a.minute, [1, 5], 60, false));
 
+        let label = island(&self.look)
+            .w_full()
+            .p(px(16.))
+            .flex()
+            .flex_col()
+            .gap(px(10.))
+            .child(self.label("Label"))
+            .child(
+                div()
+                    .h(px(48.))
+                    .px(px(16.))
+                    .flex()
+                    .items_center()
+                    .rounded(px(14.))
+                    .bg(control_fill(&self.look))
+                    .child(div().flex_1().min_w_0().child(self.label_field.clone())),
+            );
+
         let days = island(&self.look)
             .w_full()
             .p(px(16.))
@@ -568,7 +607,7 @@ impl Clock {
                     },
                 )),
             );
-        vec![time.into_any_element(), days.into_any_element(), sound.into_any_element(), actions.into_any_element()]
+        vec![time.into_any_element(), label.into_any_element(), days.into_any_element(), sound.into_any_element(), actions.into_any_element()]
     }
 }
 
@@ -610,7 +649,7 @@ impl Render for Clock {
             .text_color(solid(self.look.palette.foreground))
             .child(div().absolute().top(px(INSET)).left_0().right_0().bottom_0().child(content))
             .child(self.top_group(cx))
-            .child(self.tab_bar(cx))
+            .when(self.editing.is_none(), |d| d.child(self.tab_bar(cx)))
     }
 }
 
@@ -620,6 +659,7 @@ fn main() {
     }
     application().with_assets(denial_look_gpui::Assets).run(|cx: &mut App| {
         denial_look_gpui::zoom_app(denial_look::Surface::Window);
+        denial_look_gpui::input::bind_keys(cx);
         cx.bind_keys([KeyBinding::new("back", Back, None), KeyBinding::new("escape", Back, None)]);
         let bounds = Bounds::centered(None, size(px(540.), px(1100.)), cx);
         let open = cx

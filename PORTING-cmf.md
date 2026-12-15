@@ -32,6 +32,20 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: alarm labels, torch brightness (no new image)
+
+- Clock: the alarm editor has a Label field (Denial's text field), saved as it is typed; the list shows
+  "Once · Gym", the helper already put the label on the ringing screen. The tab bar is hidden in the editor
+  (it floated over the Sound chips above the keyboard). Seen: typed label saved to alarms.json, shown in the list,
+  back in the field after reopening. Not seen: a labelled alarm actually ringing.
+- Torch: Style (CMF) → Torch brightness (10 to 100 %, 50 % = the old fixed code 0x30); the tile sends
+  `on PERCENT`, tetris-torch maps 100 % to code 0x60 (about 135 mA a LED) and changes the level while on. Seen
+  through the tile: 80 % gave register 0x05 = 0x4d; moving the slider to 30 % while on gave 0x1d; off gave 0x80.
+  The light itself still not seen by eye.
+- Mistake: I removed every directory in `~tay/.local/state/denial/plugins/candidates` after the build, the live
+  one included (deniald mapped a deleted libapp.so). Rebuilt at once with install-keyboard.sh; the shell now maps
+  the new build. Only remove candidates deniald does not map.
+
 ### 2026-12-15: one Gallery window (no new image)
 
 - `tetris-gallery` now runs once: the first owns `dev.tetris.Gallery` on the session bus (`gallery/app/src/

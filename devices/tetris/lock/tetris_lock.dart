@@ -110,6 +110,9 @@ const tetrisQuickReply = SwitchOption('tetris_style.quick_reply', initial: true)
 const tetrisNotifySound = ChoiceOption('tetris_sound.notify', initial: 'dots');
 const tetrisChargeSound = ChoiceOption('tetris_sound.charge', initial: 'rise');
 
+/// The torch's brightness (tetris-torch maps 100 % to its brightest safe code); 50 % is what it used to be fixed at.
+const tetrisTorchLevel = SliderOption('tetris_torch.level', initial: 50, min: 10, max: 100, step: 10, unit: ' %');
+
 /// The status bar's time and battery percentage and the shade's clock and date in the 5×7 dots.
 const tetrisDotText = SwitchOption('tetris_style.dot_text', initial: true);
 
@@ -253,6 +256,11 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       label: 'Charging sound',
       description: 'Played when the charger goes in',
       choices: {'rise': 'Rise', 'sweep': 'Sweep', 'off': 'Off'},
+    ),
+    SettingsRow(
+      tetrisTorchLevel,
+      label: 'Torch brightness',
+      description: 'The Torch tile in quick settings; changes the light while it is on',
     ),
     SettingsRow(
       tetrisStatusScrim,
@@ -3881,8 +3889,13 @@ class _Torch extends Notifier<bool?> {
   @override
   bool? build() {
     unawaited(_ask('state'));
+    ref.listen(shellSettingsProvider.select(tetrisTorchLevel.read), (_, _) {
+      if (state == true) unawaited(_ask(_on()));
+    });
     return false;
   }
+
+  String _on() => 'on ${tetrisTorchLevel.read(ref.read(shellSettingsProvider)).round()}';
 
   Future<void> _ask(String word) async {
     try {
@@ -3901,7 +3914,7 @@ class _Torch extends Notifier<bool?> {
     }
   }
 
-  void toggle() => unawaited(_ask(state == true ? 'off' : 'on'));
+  void toggle() => unawaited(_ask(state == true ? 'off' : _on()));
 }
 
 final class TetrisTorchTile implements ShellQuickTile {
