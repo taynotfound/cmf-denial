@@ -5,7 +5,7 @@ Alarms live in ~tay/.config/tetris-clock/alarms.json, written by the Clock app:
   {"snooze": 10, "alarms": [{"id": "...", "hour": 7, "minute": 0, "days": [0, 1, 2, 3, 4],
                              "enabled": true, "label": ""}]}
 days: 0 is Monday; none means once (switched off when it rings).
-sound: "dots", "rise", "bells", "classic" or "gentle" (ours), or "own:FILE", a file in ~tay/Music/Alarms.
+sound: "dots", "rise", "bells", "classic", "gentle", or the tunes "sunrise", "groove", "chip" (ours), or "own:FILE", a file in ~tay/Music/Alarms.
 
 The next alarm is armed on a CLOCK_REALTIME_ALARM timer, which wakes the phone from
 suspend. While one rings: sleep is inhibited, the screen is woken, the alarm sound loops

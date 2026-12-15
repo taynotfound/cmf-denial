@@ -41,6 +41,115 @@ def seq(*parts):
     return out
 
 
+NOTES = {"C": 0, "D": 2, "E": 4, "F": 5, "G": 7, "A": 9, "B": 11}
+
+
+def hz(note):
+    """'A4' is 440 Hz; 'C#5', 'Bb3' work too."""
+    name, octave = note[:-1], int(note[-1])
+    semis = NOTES[name[0]] + name[1:].count("#") - name[1:].count("b")
+    return 440 * 2 ** ((semis - 9) / 12 + octave - 4)
+
+
+def noise(dur, vol, release, seed):
+    """A hiss for drums: white noise with a fast tail (seeded, so every build is the same)."""
+    import random
+    r = random.Random(seed)
+    return [(r.random() * 2 - 1) * vol * math.exp(-i / RATE / release * 3) for i in range(int(RATE * dur))]
+
+
+def kick(vol=0.9):
+    return tone(110, 0.2, vol, release=0.09, bend=-1.4)
+
+
+def snare(vol=0.5):
+    return mix(noise(0.16, vol, 0.07, 7), tone(190, 0.08, vol * 0.6, release=0.04))
+
+
+def hat(vol=0.18):
+    return noise(0.04, vol, 0.015, 3)
+
+
+def song(bpm, bars, parts, repeats=4):
+    """A tune on a grid of 16th notes, [bars] of 4/4, played [repeats] times. [parts] is a list of
+    (step, samples). A tail past the end wraps to the start, so the file loops without a click."""
+    step = 60 / bpm / 4
+    n = int(RATE * step * 16 * bars)
+    buf = [0.0] * n
+    for at, samples in parts:
+        start = int(RATE * step * at)
+        for i, v in enumerate(samples):
+            buf[(start + i) % n] += v
+    return buf * repeats
+
+
+def line(notes, steps, vol, shape="sine", hold=0.9, release=None, start=0, step_s=None):
+    """A melody: [notes] ('-' rests) each [steps] 16ths long (a list, or one number for all)."""
+    out, at = [], start
+    for i, note in enumerate(notes):
+        k = steps[i] if isinstance(steps, (list, tuple)) else steps
+        if note != "-":
+            for one in note.split("+"):  # 'C4+E4+G4' is a chord
+                out.append((at, tone(hz(one), step_s * k * hold, vol, shape, attack=0.006, release=release)))
+        at += k
+    return out
+
+
+def sunrise():
+    """Gentle and warm, 84 bpm: Cmaj7, Am7, Fmaj7, G; a bell melody over a slow arpeggio."""
+    bpm = 84; st = 60 / bpm / 4
+    parts = []
+    chords = [("C3", "E4 G4 B4 E5"), ("A2", "C4 E4 G4 C5"), ("F2", "A3 C4 E4 A4"), ("G2", "B3 D4 G4 B4")]
+    for bar, (root, arp) in enumerate(chords):
+        parts += line([root], 16, 0.35, step_s=st, hold=1, release=0.9, start=bar * 16)
+        parts += line(arp.split() * 2, 2, 0.12, step_s=st, hold=1.6, release=0.35, start=bar * 16)
+    lead = ["E5", "G5", "-", "B5", "A5", "-", "G5", "E5",
+            "C5", "-", "E5", "D5", "C5", "A4", "-", "-",
+            "A4", "C5", "E5", "-", "D5", "C5", "A4", "C5",
+            "B4", "-", "D5", "-", "G5", "-", "-", "-"]
+    parts += line(lead, 2, 0.32, step_s=st, hold=1.5, release=0.45)
+    return song(bpm, 4, parts)
+
+
+def groove():
+    """Upbeat, 112 bpm: Am, F, C, G with kick, snare, hats, a plucked bass and a square hook."""
+    bpm = 112; st = 60 / bpm / 4
+    parts = []
+    roots = ["A2", "F2", "C3", "G2"]
+    for bar, root in enumerate(roots):
+        o = bar * 16
+        for b in range(4):
+            parts.append((o + b * 4, kick()))
+            parts.append((o + b * 4 + 2, hat()))
+        parts += [(o + 4, snare()), (o + 12, snare())]
+        up = root[:-1] + str(int(root[-1]) + 1)
+        parts += line([root, "-", root, up, "-", root, up, root], 2, 0.4, "square", step_s=st, hold=0.6,
+                      release=0.08, start=o)
+    hook = ["A4", "-", "C5", "E5", "-", "D5", "C5", "-", "F4", "-", "A4", "C5", "-", "A4", "G4", "-",
+            "E4", "-", "G4", "C5", "-", "E5", "D5", "-", "D5", "-", "B4", "G4", "-", "A4", "B4", "-"]
+    parts += line(hook, 2, 0.22, "square", step_s=st, hold=0.8, release=0.12)
+    return song(bpm, 4, parts)
+
+
+def chip():
+    """Bright and fast, 150 bpm: C, Am, F, G as 16th-note arpeggios under a chip lead."""
+    bpm = 150; st = 60 / bpm / 4
+    parts = []
+    arps = ["C4 E4 G4 C5", "A3 C4 E4 A4", "F3 A3 C4 F4", "G3 B3 D4 G4"]
+    for rep in range(2):  # 8 bars: the arpeggios twice, a new lead line the second time
+        for bar, arp in enumerate(arps):
+            o = (rep * 4 + bar) * 16
+            parts += line(arp.split() * 4, 1, 0.1, "square", step_s=st, hold=0.7, release=0.03, start=o)
+            parts += line([arp.split()[0][:-1] + "2"] * 4, 4, 0.35, step_s=st, hold=0.5, release=0.06, start=o)
+            parts += [(o + 2, hat(0.12)), (o + 6, hat(0.12)), (o + 10, hat(0.12)), (o + 14, hat(0.12))]
+    lead = ["G5", "-", "E5", "G5", "C6", "-", "B5", "G5", "A5", "-", "E5", "-", "C5", "E5", "A5", "-",
+            "F5", "-", "A5", "C6", "A5", "-", "F5", "-", "G5", "B5", "D6", "-", "B5", "-", "G5", "-",
+            "E5", "G5", "C6", "-", "E6", "-", "D6", "C6", "C6", "-", "A5", "-", "E5", "-", "A5", "C6",
+            "A5", "-", "C6", "-", "F5", "A5", "C6", "-", "D6", "-", "B5", "-", "G5", "-", "-", "-"]
+    parts += line(lead, 2, 0.2, "square", step_s=st, hold=0.85, release=0.1)
+    return song(bpm, 8, parts, repeats=3)
+
+
 SOUNDS = {
     # Two dots, the second higher.
     "notify-dots": lambda: seq(tone(1320, 0.07, 0.45, "square"), rest(0.05), tone(1760, 0.11, 0.45, "square")),
@@ -61,6 +170,10 @@ SOUNDS = {
     "alarm-classic": lambda: seq(*(seq(tone(2600, 0.09, 0.8, "square"), rest(0.06)) for _ in range(4)), rest(0.6)),
     "alarm-gentle": lambda: seq(tone(523, 0.5, 0.7, release=0.3, bend=0.12), tone(659, 0.6, 0.7, release=0.4, bend=0.1),
                                 rest(0.3)),
+    # Music: tunes of 8-15 s, each written out three or four times (about 30 s a file).
+    "alarm-sunrise": sunrise,
+    "alarm-groove": groove,
+    "alarm-chip": chip,
     "charge-rise": lambda: seq(*(seq(tone(f, 0.06, 0.35, "square"), rest(0.03)) for f in (523, 659, 784)),
                                tone(1046, 0.3, 0.4, "square", release=0.12)),
     # A slide up, like power flowing in.
@@ -83,6 +196,7 @@ if __name__ == "__main__":
     os.makedirs(out, exist_ok=True)
     for name, make in SOUNDS.items():
         samples = make()
-        assert samples and len(samples) < RATE * 2, name
+        # Blips stay short; alarm tunes are long on purpose.
+        assert samples and (name.startswith("alarm-") or len(samples) < RATE * 2), name
         write(os.path.join(out, name + ".wav"), samples)
     print(len(SOUNDS), "sounds in", out)
