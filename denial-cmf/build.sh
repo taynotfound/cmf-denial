@@ -41,7 +41,7 @@ git -C "$WORK/src" -c user.name=cmf-denial -c user.email=cmf-denial@users.norepl
     am -q "$HERE"/patches/*.patch
 (cd "$WORK/src/compositor" && { ! command -v rustup >/dev/null || rustup toolchain install >/dev/null; } \
     && cargo build --release --locked --features flutter --bin deniald)
-deniald=$(ls "$WORK"/src/target/release/deniald "$WORK"/src/compositor/target/release/deniald 2>/dev/null | head -1)
+deniald=$(ls "$WORK"/src/target/release/deniald "$WORK"/src/compositor/target/release/deniald 2>/dev/null || true)
 install -m755 "$deniald" "$WORK/denial/usr/bin/deniald"
 
 # The patched kit sources, with their kit.json checksums.
