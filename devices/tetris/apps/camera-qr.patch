@@ -1,0 +1,248 @@
+diff --git a/apps/camera/Cargo.toml b/apps/camera/Cargo.toml
+index 3329f7a..5ced8e3 100644
+--- a/apps/camera/Cargo.toml
++++ b/apps/camera/Cargo.toml
+@@ -13,6 +13,8 @@ denial-look = { path = "../../libraries/denial-look" }
+ denial-look-gpui = { path = "../../libraries/denial-look-gpui" }
+ image = { version = "0.25", default-features = false, features = ["jpeg"] }
+ libc = "0.2"
++# QR codes in the preview (the CMF Phone 1 camera patch).
++rqrr = "0.9"
+ # The local denialwm/gpui checkout, as Messages builds against; see
+ # apps/messages/Cargo.toml for what it carries beyond upstream GPUI.
+ gpui = { path = "../../../gpui/crates/gpui" }
+diff --git a/apps/camera/src/camera.rs b/apps/camera/src/camera.rs
+index c26e217..f99e429 100644
+--- a/apps/camera/src/camera.rs
++++ b/apps/camera/src/camera.rs
+@@ -136,6 +136,9 @@ pub struct Camera {
+     /// The last photo growing into its place when it is saved.
+     arrival: Option<Tween>,
+     notice: Option<(SharedString, Instant)>,
++    /// The QR code last seen in the preview, until tapped or a while gone.
++    code: Option<SharedString>,
++    _code: Option<Task<()>>,
+ 
+     /// Newest first.
+     photos: Vec<PathBuf>,
+@@ -213,6 +216,8 @@ impl Camera {
+             turn: None,
+             arrival: None,
+             notice: None,
++            code: None,
++            _code: None,
+             photos: library::photos(),
+             thumbnails: HashMap::new(),
+             screens: HashMap::new(),
+@@ -336,6 +341,16 @@ impl Camera {
+                 self.note(error);
+             }
+             Event::Failed(error) => self.state = State::Failed(error.into()),
++            Event::Code(text) => {
++                self.code = Some(text.into());
++                self._code = Some(cx.spawn(async move |this, cx| {
++                    cx.background_executor().timer(CODE_SHOWN).await;
++                    let _ = this.update(cx, |this, cx| {
++                        this.code = None;
++                        cx.notify();
++                    });
++                }));
++            }
+         }
+         cx.notify();
+     }
+@@ -377,6 +392,52 @@ impl Camera {
+         }
+     }
+ 
++    /// A link opens; anything else (Wi-Fi, text, contacts) is copied.
++    fn use_code(&mut self, cx: &mut Context<Self>) {
++        let Some(text) = self.code.take() else { return };
++        self._code = None;
++        if is_link(&text) {
++            cx.open_url(&text);
++        } else {
++            cx.write_to_clipboard(gpui::ClipboardItem::new_string(text.to_string()));
++            self.note(tr("Copied"));
++        }
++        cx.notify();
++    }
++
++    /// The QR code chip over the bottom of the preview.
++    fn code_chip(&self, below: f32, cx: &mut Context<Self>) -> Option<impl IntoElement> {
++        let text = self.code.clone()?;
++        let hint = if is_link(&text) { tr("Tap to open") } else { tr("Tap to copy") };
++        let shown: String = text.chars().take(48).collect::<String>() + if text.chars().count() > 48 { "…" } else { "" };
++        Some(
++            div()
++                .absolute()
++                .top(px(below - INSET - CODE_CHIP))
++                .left(px(INSET))
++                .right(px(INSET))
++                .flex()
++                .justify_center()
++                .child(
++                    div()
++                        .id("code")
++                        .max_w_full()
++                        .h(px(CODE_CHIP))
++                        .px(px(20.))
++                        .rounded_full()
++                        .bg(solid(self.look.palette.raised))
++                        .flex()
++                        .flex_col()
++                        .justify_center()
++                        .cursor_pointer()
++                        .active(|chip| chip.opacity(0.7))
++                        .child(div().truncate().font_weight(FontWeight::SEMIBOLD).child(shown))
++                        .child(div().text_sm().opacity(0.7).child(hint))
++                        .on_click(cx.listener(|this, _, _, cx| this.use_code(cx))),
++                ),
++        )
++    }
++
+     fn note(&mut self, text: impl Into<SharedString>) {
+         self.notice = Some((text.into(), Instant::now()));
+     }
+@@ -919,6 +980,7 @@ impl Camera {
+             .child(self.top_bar(bar_top, cx))
+             .child(self.preview(bounds, now, cx))
+             .children(self.notice(below, now))
++            .children(self.code_chip(below, cx))
+             .child(self.controls((below, height - GESTURE_INSET), now, cx))
+     }
+ }
+@@ -934,6 +996,15 @@ fn zoom_label(zoom: f32, chosen: bool) -> String {
+     }
+ }
+ 
++/// How long a QR code's chip stays after the code was last told.
++const CODE_SHOWN: Duration = Duration::from_secs(8);
++const CODE_CHIP: f32 = 64.;
++
++fn is_link(text: &str) -> bool {
++    let lower = text.to_ascii_lowercase();
++    lower.starts_with("https://") || lower.starts_with("http://")
++}
++
+ /// A fixed instant for motion that only turns, such as the developing arc.
+ fn epoch() -> Instant {
+     static EPOCH: std::sync::OnceLock<Instant> = std::sync::OnceLock::new();
+diff --git a/apps/camera/src/engine.rs b/apps/camera/src/engine.rs
+index 5cd9f8c..0f356aa 100644
+--- a/apps/camera/src/engine.rs
++++ b/apps/camera/src/engine.rs
+@@ -87,6 +87,8 @@ pub enum Event {
+     PhotoFailed(String),
+     /// The camera failed, or braun did.
+     Failed(String),
++    /// A QR code in the preview: what it says.
++    Code(String),
+ }
+ 
+ /// Commands to the camera thread, which wake it.
+@@ -125,6 +127,45 @@ pub fn commands() -> (Commands, Inbox) {
+     )
+ }
+ 
++/// How often a preview goes to the QR scanner.
++const SCAN_EVERY: std::time::Duration = std::time::Duration::from_millis(300);
++
++/// A preview in grey for the scanner, halved while wider than 1000 pixels.
++fn grey(image: &RgbaImage) -> (u32, u32, Vec<u8>) {
++    let step = if image.width() > 1000 { 2 } else { 1 };
++    let (w, h) = (image.width() / step, image.height() / step);
++    let mut out = Vec::with_capacity((w * h) as usize);
++    for y in 0..h {
++        for x in 0..w {
++            let p = image.get_pixel(x * step, y * step).0;
++            out.push(((p[0] as u32 + 2 * p[1] as u32 + p[2] as u32) / 4) as u8);
++        }
++    }
++    (w, h, out)
++}
++
++/// The QR codes in a grey picture, as text.
++pub fn codes(width: u32, height: u32, pixels: &[u8]) -> Vec<String> {
++    let mut prepared = rqrr::PreparedImage::prepare_from_greyscale(width as usize, height as usize, |x, y| {
++        pixels[y * width as usize + x]
++    });
++    prepared.detect_grids().into_iter().filter_map(|grid| grid.decode().ok().map(|(_, text)| text)).collect()
++}
++
++/// Reads QR codes off the previews it is handed; a code is told again only after it was gone for a while.
++fn scanner(scans: async_channel::Receiver<(u32, u32, Vec<u8>)>, events: async_channel::Sender<Event>) {
++    let mut last: Option<(String, std::time::Instant)> = None;
++    while let Ok((width, height, pixels)) = scans.recv_blocking() {
++        for text in codes(width, height, &pixels) {
++            let again = last.as_ref().is_some_and(|(seen, at)| *seen == text && at.elapsed().as_secs() < 3);
++            last = Some((text.clone(), std::time::Instant::now()));
++            if !again && events.send_blocking(Event::Code(text)).is_err() {
++                return;
++            }
++        }
++    }
++}
++
+ /// A photo braun is taking.
+ struct Shot {
+     path: PathBuf,
+@@ -150,6 +191,9 @@ struct Engine {
+     stalled: bool,
+     shots: HashMap<u32, Shot>,
+     next_shot: u32,
++    /// Greyscale previews to the QR scanner thread, one at a time, and when the last went.
++    scan: async_channel::Sender<(u32, u32, Vec<u8>)>,
++    scanned: std::time::Instant,
+ }
+ 
+ /// Runs the camera until the window goes away.
+@@ -158,6 +202,9 @@ pub fn run(
+     events: async_channel::Sender<Event>,
+     recycle: async_channel::Receiver<Vec<u8>>,
+ ) {
++    let (scan, scans) = async_channel::bounded(1);
++    let found = events.clone();
++    std::thread::Builder::new().name("qr".into()).spawn(move || scanner(scans, found)).ok();
+     let mut engine = Engine {
+         events,
+         recycle,
+@@ -170,6 +217,8 @@ pub fn run(
+         stalled: false,
+         shots: HashMap::new(),
+         next_shot: 1,
++        scan,
++        scanned: std::time::Instant::now(),
+     };
+     loop {
+         engine.catch_up();
+@@ -350,6 +399,10 @@ impl Engine {
+                     let Some(image) = pixels.and_then(|pixels| RgbaImage::from_raw(width, height, pixels)) else {
+                         continue;
+                     };
++                    if self.scanned.elapsed() >= SCAN_EVERY && self.scan.is_empty() {
++                        self.scanned = std::time::Instant::now();
++                        let _ = self.scan.try_send(grey(&image));
++                    }
+                     let _ = self.events.try_send(Event::Preview(Arc::new(RenderImage::new([Frame::new(image)]))));
+                 }
+                 Reply::Captured(shot) => {
+diff --git a/apps/camera/src/main.rs b/apps/camera/src/main.rs
+index 406a035..ff7d5e9 100644
+--- a/apps/camera/src/main.rs
++++ b/apps/camera/src/main.rs
+@@ -14,6 +14,14 @@ use crate::camera::{Back, Camera};
+ const APP_ID: &str = "org.denialwm.Camera";
+ 
+ fn main() {
++    // `camera --scan PHOTO.jpg` prints the QR codes in a photo: a check of the scanner without the camera.
++    let args: Vec<String> = std::env::args().collect();
++    if args.len() == 3 && args[1] == "--scan" {
++        let picture = image::open(&args[2]).expect("a JPEG").to_luma8();
++        let codes = engine::codes(picture.width(), picture.height(), picture.as_raw());
++        codes.iter().for_each(|code| println!("{code}"));
++        std::process::exit(if codes.is_empty() { 1 } else { 0 });
++    }
+     denial_look::words::register_chinese(words::CHINESE);
+     let (commands, inbox) = engine::commands();
+     // One preview frame waits at most; the camera drops frames the window

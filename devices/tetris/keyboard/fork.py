@@ -50,7 +50,9 @@ patch(f"{osk}/shell_osk_host.dart",
       (r"    return ShellOskPanel\(.*?\n    \);\n  \}\n\}\n",
        """    return TetrisKeyboard(
       presentation: presentation,
-      onKey: (intent) => sendShellOskIntent(activeBridge, intent),
+      onKey: (intent) {
+        if (!tetrisTypeHere(intent)) sendShellOskIntent(activeBridge, intent);
+      },
       onKeyDown: vibrate ? haptics.tick : null,
       showKeyPopup: osk.keyPopup,
       textInputState: activeBridge.currentTextInputState,
@@ -446,5 +448,224 @@ class _TetrisAssistantTargetState extends ConsumerState<_TetrisAssistantTarget> 
 patch("lib/src/features/mobile/mobile_system_overlay_layer.dart",
       (re.escape("    final glass =\n        theme.backdropBlurEnabled &&"),
        "    final glass =\n        overlay?.appId != 'dev.denial.tetris-assistant' &&\n        theme.backdropBlurEnabled &&"))
+
+# The keyboard sends its keys through the compositor to the focused window; a text field of the shell itself
+# (the drawer's search, a folder's name) never got them. A focused shell field now takes them here.
+patch(f"{osk}/shell_osk_host.dart",
+      (r"import 'package:flutter/widgets.dart';\n",
+       "import 'package:flutter/services.dart';\nimport 'package:flutter/widgets.dart';\n"),
+      (r"\Z", """
+
+/// Types [intent] into the shell's own focused text field, if one has the focus; false otherwise.
+bool tetrisTypeHere(ShellOskKeyIntent intent) {
+  final context = FocusManager.instance.primaryFocus?.context;
+  final editable = context?.findAncestorStateOfType<EditableTextState>();
+  if (editable == null || !editable.mounted || editable.widget.readOnly) return false;
+  final value = editable.textEditingValue;
+  final selection = value.selection.isValid
+      ? value.selection
+      : TextSelection.collapsed(offset: value.text.length);
+  var text = value.text;
+  var start = selection.start;
+  var end = selection.end;
+  void put(String typed) {
+    text = text.replaceRange(start, end, typed);
+    start = end = start + typed.length;
+  }
+
+  switch (intent.action) {
+    case ShellOskKeyAction.text:
+      put(intent.text ?? '');
+    case ShellOskKeyAction.space:
+      put(' ');
+    case ShellOskKeyAction.backspace:
+      if (start == end && start > 0) {
+        start = text.substring(0, start).characters.skipLast(1).string.length;
+      }
+      put('');
+    case ShellOskKeyAction.replace:
+      final replaced = intent.replaced ?? '';
+      if (replaced.isNotEmpty && text.substring(0, start).endsWith(replaced)) {
+        start -= replaced.length;
+      }
+      put(intent.text ?? '');
+    case ShellOskKeyAction.enter:
+      editable.performAction(editable.widget.textInputAction ?? TextInputAction.done);
+      return true;
+    case ShellOskKeyAction.key:
+      // Arrows and shortcuts are for windows; a shell field ignores them.
+      return true;
+  }
+  editable.userUpdateTextEditingValue(
+    TextEditingValue(text: text, selection: TextSelection.collapsed(offset: start)),
+    SelectionChangedCause.keyboard,
+  );
+  return true;
+}
+"""))
+
+# App drawer: every installed app, not only those placed on home (with "New apps on home" off a new app got no
+# place and so was nowhere), and a search field over the list.
+patch("lib/src/launcher/widgets/home_app_drawer.dart",
+      (re.escape("import 'package:flutter/material.dart';\n"),
+       "import 'package:flutter/material.dart';\nimport 'package:flutter_riverpod/flutter_riverpod.dart';\n"),
+      (re.escape("class HomeAppDrawer extends StatefulWidget {"), "class HomeAppDrawer extends ConsumerStatefulWidget {"),
+      (re.escape("  State<HomeAppDrawer> createState() => _HomeAppDrawerState();"),
+       "  ConsumerState<HomeAppDrawer> createState() => _HomeAppDrawerState();"),
+      (re.escape("class _HomeAppDrawerState extends State<HomeAppDrawer> {\n"),
+       """class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
+  /// Every installed app, read each time the drawer opens.
+  List<DesktopApp> _installed = const [];
+  List<DesktopApp>? _sortedInstalled;
+  final _search = TextEditingController();
+  final _searchFocus = FocusNode();
+  String _filter = '';
+  String? _sortedFilter;
+
+  Future<void> _loadInstalled() async {
+    try {
+      final apps = await ref.read(desktopAppsRepositoryProvider).loadApplications();
+      if (mounted) setState(() => _installed = apps);
+    } on Object {
+      // The apps on home still show.
+    }
+  }
+
+  void _clearSearch() {
+    _searchFocus.unfocus();
+    if (_search.text.isEmpty && _filter.isEmpty) return;
+    _search.clear();
+    setState(() => _filter = '');
+  }
+
+  void _launchFirst(List<HomeGridItem> apps) {
+    if (apps.isEmpty) return;
+    final size = MediaQuery.sizeOf(context);
+    widget.onLaunch(apps.first, Rect.fromCenter(center: size.center(Offset.zero), width: 92, height: 92));
+    _clearSearch();
+  }
+
+  Widget _searchField(List<HomeGridItem> apps) {
+    return Material(
+      type: MaterialType.transparency,
+      child: TextField(
+        controller: _search,
+        focusNode: _searchFocus,
+        onChanged: (text) => setState(() => _filter = text.trim().toLowerCase()),
+        onSubmitted: (_) => _launchFirst(apps),
+        // The keyboard's keys are not in this field's tap group: a key would count as a tap outside and take
+        // the focus, so the letters went nowhere. The field lets go when the drawer closes or on Go.
+        onTapOutside: (_) {},
+        textInputAction: TextInputAction.go,
+        autocorrect: false,
+        enableSuggestions: false,
+        style: const TextStyle(color: Colors.white, fontSize: 17),
+        cursorColor: Colors.white,
+        decoration: InputDecoration(
+          hintText: 'Search apps',
+          hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.55)),
+          prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.7)),
+          suffixIcon: _filter.isEmpty
+              ? null
+              : IconButton(
+                  icon: Icon(Icons.close, color: Colors.white.withValues(alpha: 0.7)),
+                  onPressed: _clearSearch,
+                ),
+          filled: true,
+          fillColor: Colors.white.withValues(alpha: 0.12),
+          contentPadding: const EdgeInsets.symmetric(vertical: 14),
+          border: OutlineInputBorder(
+            borderRadius: BorderRadius.circular(28),
+            borderSide: BorderSide.none,
+          ),
+        ),
+      ),
+    );
+  }
+
+"""),
+      (re.escape("""    if (offstage != _offstage && mounted) {
+      setState(() => _offstage = offstage);
+    }"""),
+       """    if (offstage != _offstage && mounted) {
+      setState(() => _offstage = offstage);
+      if (offstage) {
+        _clearSearch();
+      } else {
+        _loadInstalled();
+      }
+    }"""),
+      (re.escape("""    if (identical(_sortedSlots, widget.slots) && _sortedLocale == locale) {
+      return _sortedApps;
+    }
+    _sortedSlots = widget.slots;
+    _sortedLocale = locale;
+    final names = {
+      for (final app in HomeGridLayout.appsIn(widget.slots))
+        app: HomeAppTile.nameOf(context, app).toLowerCase(),
+    };"""),
+       """    if (identical(_sortedSlots, widget.slots) &&
+        _sortedLocale == locale &&
+        identical(_sortedInstalled, _installed) &&
+        _sortedFilter == _filter) {
+      return _sortedApps;
+    }
+    _sortedSlots = widget.slots;
+    _sortedLocale = locale;
+    _sortedInstalled = _installed;
+    _sortedFilter = _filter;
+    final placed = HomeGridLayout.appsIn(widget.slots).toList();
+    final ids = {for (final app in placed) app.id};
+    final all = [
+      ...placed,
+      for (final app in _installed)
+        if (!ids.contains('app:${app.id}')) HomeGridItem.app(app),
+    ];
+    final names = {
+      for (final app in all) app: HomeAppTile.nameOf(context, app).toLowerCase(),
+    };
+    if (_filter.isNotEmpty) {
+      names.removeWhere((_, name) => !name.contains(_filter));
+    }"""),
+      (re.escape("    widget.openness.addListener(_syncOpenness);\n    _syncTranslation();\n  }"),
+       "    widget.openness.addListener(_syncOpenness);\n    _syncTranslation();\n    _searchFocus.addListener(() {\n      if (mounted) setState(() {});\n    });\n  }"),
+      # The glass under the drawer is not redrawn when the keyboard comes up (it broke into steps): none while typing.
+      (re.escape("                blur: theme.effectivePanelOpacity < 1.0,\n                borderRadius: BorderRadius.zero,"),
+       "                blur: theme.effectivePanelOpacity < 1.0 && !_searchFocus.hasFocus,\n                borderRadius: BorderRadius.zero,"),
+      (re.escape("                          color: ShellMediaColors.darkness.withValues(\n                            alpha: MobileUiMetrics.sheetDarkness,"),
+       "                          color: ShellMediaColors.darkness.withValues(\n                            alpha: _searchFocus.hasFocus ? 0.92 : MobileUiMetrics.sheetDarkness,"),
+      (re.escape("""    _translation.dispose();
+    _scroll.dispose();"""),
+       """    _translation.dispose();
+    _scroll.dispose();
+    _search.dispose();
+    _searchFocus.dispose();"""),
+      (re.escape("""                          slivers: [
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                padding.top + 72,
+                                20,
+                                padding.bottom + 72,
+                              ),"""),
+       """                          slivers: [
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                padding.top + 84,
+                                20,
+                                12,
+                              ),
+                              sliver: SliverToBoxAdapter(
+                                child: _searchField(apps),
+                              ),
+                            ),
+                            SliverPadding(
+                              padding: EdgeInsets.fromLTRB(
+                                20,
+                                16,
+                                20,
+                                padding.bottom + 72,
+                              ),"""))
 
 print("forked:", d)

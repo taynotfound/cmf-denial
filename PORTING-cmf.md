@@ -32,6 +32,27 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: QR codes in the Camera, App drawer with every app and a search (no new image)
+
+- Camera: `devices/tetris/apps/camera-qr.patch` on Denial's Camera (denial-apps), built and installed by
+  `tools/install-camera.sh` as `/usr/local/bin/denial-camera` (launcher entry in `/usr/local/share/applications`).
+  Every 300 ms a preview frame goes, in grey, to a thread that runs `rqrr` (crate fetched with the owner's OK); a code
+  shows as a chip over the bottom of the preview for 8 s: a link opens on a tap, any other text is copied.
+  `denial-camera --scan PHOTO.jpg` prints the codes in a photo; the install checks it on a generated code (passed).
+  Not seen: a real code in front of the camera, the chip, opening a link.
+- App drawer (upstream behaviour): it listed only apps with a place on home, so with "New apps on home" off every
+  app installed later (Calculator, Contacts, Notes, Recorder, Weather, Assistant) was nowhere. The fork now lists every
+  installed app (read when the drawer opens) plus those on home, and has a search field (name contains the text; Go
+  opens the first match).
+- Shell keyboard: it sends keys through the compositor to the focused window, so a text field of the shell itself got
+  nothing (owner: "typing doesnt work at all"). `tetrisTypeHere` in the fork's `shell_osk_host.dart` now types text,
+  space, backspace, word replacement and Enter into a focused shell field; other keys are dropped there. The field
+  also ignores taps outside it (a key tap counted as one and took the focus).
+- The drawer's glass broke into steps when the keyboard came up (owner saw it); while the search has the focus the
+  drawer is a plain dark sheet (alpha 0.92) instead.
+- Seen on the phone: all apps in the drawer; typing "cal" shows Calculator, Calendar, Calls; backspace; the field
+  under the status bar. Not seen: Go opening the first result, folder rename typing.
+
 ### 2026-12-15: Assistant as a voice sheet, left-edge bar, Android control (no new image)
 
 - Launched (launcher or the new bottom-left pill) it is a bottom sheet, not a window: an Overlay layer named
