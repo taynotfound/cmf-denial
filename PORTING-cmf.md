@@ -32,6 +32,19 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: accent back to orange; logs for a 7-day run (no new image)
+
+- Accent: Style (CMF) → Accent colour was on "From wallpaper", so Denial's accent was the photo's yellow
+  (0xFFFFE962). It is set to "Orange" now, and Denial's `customAccentColor` is 0xFFFF6A13 (seen in settings.json).
+  The user does not want a setting of ours for this: Denial's own accent setting is enough. A try at one was undone
+  and the shell rebuilt without it.
+- Journal: about 34,000 lines in the first 20 min after boot, mostly t2-gnssd and kernel Wi-Fi lines. 200 MB held only
+  about a day. `SystemMaxUse` and `tetris-journal-trim` are now 2 GB (71 GB free on root). Seen:
+  `systemd-analyze cat-config` shows 2G after a journald restart.
+- `tetris-watch` also writes its vitals line to `/var/log/tetris/vitals-YYYYMMDD.log` and keeps 14 days of them.
+  Seen: the first line written.
+- The user runs the 24 h and 7-day tests with these logs; read them afterwards.
+
 ### 2026-12-15: Denial froze opening an Android app (GPU reclaim dead-lock); tetris-lmk, tetris-watch; GPS LNA test (no new image)
 
 QR: the user scanned a code on screen with the Camera: works.

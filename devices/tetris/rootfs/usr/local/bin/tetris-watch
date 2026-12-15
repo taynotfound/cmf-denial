@@ -1,7 +1,8 @@
 #!/usr/bin/python3
 # tetris-watch: records what the phone was doing when it hangs or resets, for the stability work.
 # - Every minute one "vitals" line in the journal (persistent): temperatures, CPU clocks, memory, memory/CPU
-#   pressure, load. After a reset, `journalctl -b -1 -t tetris-watch` shows the last minutes before it.
+#   pressure, load. After a reset, `journalctl -b -1 -t tetris-watch` shows the last minutes before it. The same
+#   lines go to /var/log/tetris/vitals-YYYYMMDD.log (14 days kept), which outlast the journal's size limit.
 # - A thread stuck in uninterruptible sleep (state D) on three checks in a row (about 30 s), or Denial reporting
 #   that the display stopped, makes a snapshot in /var/log/tetris/hang-<time>/: every thread's kernel stack (also
 #   the running and sleeping ones, since the lock holder is often not in D), CPU backtraces (sysrq l, into dmesg),
@@ -17,6 +18,7 @@ import time
 
 OUT = "/var/log/tetris"
 KEEP = 20
+KEEP_DAYS = 14  # vitals-YYYYMMDD.log files
 STALL_MARK = "KMS presentation stopped making progress"
 IDLE_IN_D = {"tee_irq_bh"}  # Kinibi's interrupt thread waits in D all the time
 
@@ -101,7 +103,13 @@ def main():
     while True:
         now = time.monotonic()
         if now - last_vitals >= 60:
-            print(vitals(), flush=True)
+            line = vitals()
+            print(line, flush=True)
+            day = time.strftime("%Y%m%d")
+            with open(os.path.join(OUT, f"vitals-{day}.log"), "a") as f:
+                f.write(f"{time.strftime('%H:%M:%S')} {line}\n")
+            for old in sorted(glob.glob(os.path.join(OUT, "vitals-*.log")))[:-KEEP_DAYS]:
+                os.remove(old)
             last_vitals = now
         why = None
         if (journal.stdout.readline() or "").strip():
