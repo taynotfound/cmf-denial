@@ -15,6 +15,7 @@ import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo, HomeWe
 import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock;
 import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show mediaPlaybackProvider, mediaPlayerServiceProvider;
+import 'package:denial_flutter_sdk/state.dart' show desktopNotificationsProvider;
 
 const tetrisLockFace = SwitchOption('tetris_lock.face', initial: true);
 const tetrisLockLayout = ChoiceOption('tetris_lock.layout', initial: 'stacked');
@@ -35,6 +36,8 @@ const tetrisHomeWeather = SwitchOption('tetris_home.weather', initial: true);
 const tetrisHomeMedia = SwitchOption('tetris_home.media', initial: true);
 const tetrisLockWeather = SwitchOption('tetris_lock.weather', initial: true);
 const tetrisAnimations = SwitchOption('tetris_style.animations', initial: true);
+const tetrisNotifyFx = SwitchOption('tetris_style.notify_fx', initial: true);
+const tetrisUnreadDots = SwitchOption('tetris_style.unread_dots', initial: true);
 
 /// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
 const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
@@ -122,6 +125,16 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisAnimations,
       label: 'Dot animations',
       description: 'Digits that morph each minute, a charging wave and fill, moving weather icons',
+    ),
+    SettingsRow(
+      tetrisNotifyFx,
+      label: 'Notification pop-ups',
+      description: 'Pop-ups spring in, and a row of dots under each runs out until it goes',
+    ),
+    SettingsRow(
+      tetrisUnreadDots,
+      label: 'Notification dots on the clocks',
+      description: 'One orange dot per app with unread notifications; a new one lands with a ripple',
     ),
     SettingsRow(
       tetrisDotIcons,
@@ -214,7 +227,7 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
     widthShare: 0.6,
     top: 0.11,
     weather: tetrisHomeWeather.watch(ref) ? _shown(clock.weather) : null,
-    animate: tetrisAnimations.watch(ref),
+    animate: tetrisAnimations.watch(ref),  unread: _unread(ref),
   );
   if (!tetrisHomeMedia.watch(ref)) return face;
   final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
@@ -224,6 +237,20 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
       _TetrisNowPlaying(accent: accent),
     ],
   );
+}
+
+/// Apps with unread notifications, oldest first; empty while the dots are off.
+List<String> _unread(WidgetRef ref) {
+  if (!tetrisUnreadDots.watch(ref)) return const [];
+  return ref.watch(desktopNotificationsProvider.select((s) {
+    final apps = <String>[];
+    for (final r in s.history.reversed) {
+      final n = r.notification;
+      final app = n.desktopEntry.isNotEmpty ? n.desktopEntry : n.appName;
+      if (r.unread && !apps.contains(app)) apps.add(app);
+    }
+    return apps.join('\n');
+  })).split('\n').where((a) => a.isNotEmpty).toList();
 }
 
 HomeWeatherInfo? _shown(HomeWeatherInfo w) => w.available && w.displayTemperature != null ? w : null;
@@ -404,7 +431,7 @@ Widget? tetrisLockFaceFor(WidgetRef ref, HomeClockInfo clock, Set<HomeClockPart>
     grid: tetrisLockGrid.watch(ref),
     size: tetrisLockSize.watch(ref) / 100,
     weather: tetrisLockWeather.watch(ref) ? _shown(clock.weather) : null,
-    animate: tetrisAnimations.watch(ref),
+    animate: tetrisAnimations.watch(ref),  unread: _unread(ref),
   );
 }
 
@@ -424,7 +451,11 @@ class TetrisLockFace extends StatelessWidget {
     this.top = 0,
     this.weather,
     this.animate = true,
+    this.unread = const [],
   });
+
+  /// Apps with unread notifications: one accent dot each under the status.
+  final List<String> unread;
 
   /// Shown as an animated dot icon and the temperature under the status; null hides the row.
   final HomeWeatherInfo? weather;
@@ -501,6 +532,10 @@ class TetrisLockFace extends StatelessWidget {
             SizedBox(width: small * 2),
             if (capacity != null) dots(_text('$capacity%'), small, _white),
             if (charging) ...[SizedBox(width: small * 2), dots(_bolt, small, accent)],
+            if (unread.isNotEmpty) ...[
+              SizedBox(width: small * 4),
+              _UnreadDots(apps: unread, pitch: small * 1.4, accent: accent, animate: animate),
+            ],
           ],
         );
         return Padding(
@@ -610,6 +645,16 @@ class _MorphDotsState extends State<_MorphDots> with TickerProviderStateMixin {
   late List<String> _from = widget.glyph;
 
   @override
+  void initState() {
+    super.initState();
+    if (widget.animate) {
+      // The face arrives: every dot grows in, in the same sweep as a new minute.
+      _from = [for (final row in widget.glyph) '.' * row.length];
+      _morph.forward(from: 0);
+    }
+  }
+
+  @override
   void didUpdateWidget(_MorphDots old) {
     super.didUpdateWidget(old);
     final changed = !_DotPainter._same(old.glyph, widget.glyph);
@@ -684,6 +729,219 @@ class _MorphPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_MorphPainter old) => true;
+}
+
+/// One accent dot per app with unread notifications. A new one springs in and sends out a ripple; they
+/// all breathe slowly so the face says "something waits" without a number.
+class _UnreadDots extends StatefulWidget {
+  const _UnreadDots({required this.apps, required this.pitch, required this.accent, required this.animate});
+
+  final List<String> apps;
+  final double pitch;
+  final Color accent;
+  final bool animate;
+
+  static const max = 6;
+
+  @override
+  State<_UnreadDots> createState() => _UnreadDotsState();
+}
+
+class _UnreadDotsState extends State<_UnreadDots> with SingleTickerProviderStateMixin {
+  late final _arrive = AnimationController(vsync: this, duration: const Duration(milliseconds: 1100));
+  Timer? _breath;
+  int _tick = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) _arrive.forward(from: 0);
+    _sync();
+  }
+
+  void _sync() {
+    if (widget.animate && _breath == null) {
+      _breath = Timer.periodic(const Duration(milliseconds: 100), (_) => setState(() => _tick++));
+    } else if (!widget.animate) {
+      _breath?.cancel();
+      _breath = null;
+    }
+  }
+
+  @override
+  void didUpdateWidget(_UnreadDots old) {
+    super.didUpdateWidget(old);
+    _sync();
+    if (widget.animate && widget.apps.any((a) => !old.apps.contains(a))) _arrive.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _breath?.cancel();
+    _arrive.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final n = math.min(widget.apps.length, _UnreadDots.max);
+    return AnimatedBuilder(
+      animation: _arrive,
+      builder: (context, _) => CustomPaint(
+        size: Size(n * widget.pitch * 1.6, widget.pitch * 1.6),
+        painter: _UnreadPainter(
+          n,
+          widget.pitch,
+          widget.accent,
+          widget.animate ? _arrive.value : 1,
+          widget.animate ? 0.5 + 0.5 * math.sin(_tick / 30 * 2 * math.pi) : 1,
+        ),
+      ),
+    );
+  }
+}
+
+class _UnreadPainter extends CustomPainter {
+  _UnreadPainter(this.n, this.pitch, this.accent, this.arrive, this.breath);
+
+  final int n;
+  final double pitch;
+  final Color accent;
+  final double arrive;
+  final double breath;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final step = pitch * 1.6, r = pitch * 0.38;
+    final dot = Paint();
+    for (var i = 0; i < n; i++) {
+      final at = Offset((i + 0.5) * step, size.height / 2);
+      final newest = i == n - 1;
+      final grow = newest ? Curves.elasticOut.transform((arrive * 1.6).clamp(0.0, 1.0)) : 1.0;
+      dot.color = accent.withValues(alpha: 0.65 + 0.35 * breath);
+      canvas.drawCircle(at, r * grow, dot);
+      if (newest && arrive < 1) {
+        // Two rings, one after the other, out from the new dot.
+        for (final lag in [0.0, 0.25]) {
+          final t = ((arrive - lag) / 0.75).clamp(0.0, 1.0);
+          if (t <= 0 || t >= 1) continue;
+          canvas.drawCircle(
+            at,
+            r + pitch * 3 * Curves.easeOut.transform(t),
+            Paint()
+              ..style = PaintingStyle.stroke
+              ..strokeWidth = pitch * 0.25 * (1 - t)
+              ..color = accent.withValues(alpha: 0.8 * (1 - t)),
+          );
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_UnreadPainter old) => true;
+}
+
+/// The heads-up pop-up's entrance: on top of Denial's slide it fades in and springs from a little smaller.
+class TetrisBannerTransition extends ConsumerWidget {
+  const TetrisBannerTransition({super.key, required this.animation, required this.child});
+
+  final Animation<double> animation;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!tetrisNotifyFx.watch(ref)) return child;
+    final spring = CurvedAnimation(parent: animation, curve: Curves.easeOutBack, reverseCurve: Curves.easeIn);
+    return FadeTransition(
+      opacity: CurvedAnimation(parent: animation, curve: const Interval(0, 0.6)),
+      child: ScaleTransition(
+        scale: Tween<double>(begin: 0.88, end: 1).animate(spring),
+        alignment: Alignment.topCenter,
+        child: child,
+      ),
+    );
+  }
+}
+
+/// A pop-up card with a row of accent dots along its bottom edge: they light from the middle out as it
+/// arrives, then go out from both ends over the five seconds it stays.
+class TetrisBannerFx extends ConsumerStatefulWidget {
+  const TetrisBannerFx({super.key, required this.timed, required this.child});
+
+  /// The pop-up goes by itself after five seconds (a ringing call does not).
+  final bool timed;
+  final Widget child;
+
+  @override
+  ConsumerState<TetrisBannerFx> createState() => _TetrisBannerFxState();
+}
+
+class _TetrisBannerFxState extends ConsumerState<TetrisBannerFx> with SingleTickerProviderStateMixin {
+  // 0.4 s lighting up, 5 s running out; Denial hides the pop-up after 5 s from its own timer.
+  late final _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 5400))..forward();
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!tetrisNotifyFx.watch(ref)) return widget.child;
+    final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+    return Stack(
+      children: [
+        widget.child,
+        Positioned(
+          left: 28,
+          right: 28,
+          bottom: 7,
+          height: 5,
+          child: IgnorePointer(
+            child: RepaintBoundary(
+              child: CustomPaint(painter: _BannerDotsPainter(_t, accent, widget.timed)),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _BannerDotsPainter extends CustomPainter {
+  _BannerDotsPainter(this.t, this.accent, this.timed) : super(repaint: t);
+
+  final Animation<double> t;
+  final Color accent;
+  final bool timed;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const pitch = 9.0;
+    final n = (size.width / pitch).floor();
+    final ms = t.value * 5400;
+    final light = Curves.easeOut.transform((ms / 400).clamp(0.0, 1.0));
+    final left = timed ? 1 - ((ms - 400) / 5000).clamp(0.0, 1.0) : 1.0;
+    final dot = Paint();
+    final x0 = (size.width - (n - 1) * pitch) / 2;
+    for (var i = 0; i < n; i++) {
+      // Distance from the middle, 0..1.
+      final d = ((i - (n - 1) / 2).abs() / ((n - 1) / 2)).clamp(0.0, 1.0);
+      if (d > light || d > left) {
+        dot.color = const Color(0x1FFFFFFF);
+      } else {
+        // The ends that are about to go out glow brightest.
+        final edge = (1 - (left - d) * 6).clamp(0.0, 1.0);
+        dot.color = Color.lerp(accent.withValues(alpha: 0.75), const Color(0xFFFFFFFF), edge * 0.6)!;
+      }
+      canvas.drawCircle(Offset(x0 + i * pitch, size.height / 2), 2.0, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BannerDotsPainter old) => old.accent != accent || old.timed != timed;
 }
 
 /// The status battery; while charging its empty cells fill one by one, over and over, up to full.

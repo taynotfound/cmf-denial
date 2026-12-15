@@ -218,4 +218,18 @@ patch("lib/src/widgets/shade/status_bar.dart",
        "    final dateColor = context.shellColors.textSecondary;\n"
        "    _StatusGeometry.collapsedHorizontalInset = tetrisStatusInset.watch(ref);\n"
        "    final geometry = _StatusGeometry.of(context);\n"))
+# Notification pop-ups: a spring entrance and a running-out row of dots (Style (CMF) → Notification pop-ups).
+patch("lib/src/widgets/notification_banner.dart",
+      (re.escape("import 'dart:async';\n"),
+       "import 'dart:async';\nimport 'lock/tetris_lock.dart' show TetrisBannerFx, TetrisBannerTransition;\n"))
+patch("lib/src/widgets/mobile_notification_banner.dart",
+      (re.escape("        transitionBuilder: (child, animation) => RepaintBoundary(\n          child: SlideTransition("),
+       "        transitionBuilder: (child, animation) => RepaintBoundary(\n          child: TetrisBannerTransition(animation: animation, child: SlideTransition("),
+      (re.escape("          ),\n        ),\n        child: !_ready"),
+       "          )),\n        ),\n        child: !_ready"),
+      (re.escape("          child: MobileNotificationCard(\n"),
+       "          child: TetrisBannerFx(key: ValueKey(notification.id), timed: notification.bannerDuration != null, child: MobileNotificationCard(\n"),
+      (re.escape("                : null,\n          ),\n        ),\n      ),\n    );"),
+       "                : null,\n          )),\n        ),\n      ),\n    );"))
+
 print("forked:", d)

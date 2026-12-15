@@ -32,6 +32,18 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: notification animations (no new image)
+
+Seen on the phone: with Do Not Disturb briefly off (the user's setting, put back on right after), a
+test notification's pop-up had a row of accent dots along its bottom edge, full at 0.9 s and running
+out from both ends at 2.7 s. The home clock showed three accent "unread" dots beside the battery
+(one per app with unread notifications).
+Built, not seen: the pop-up's spring entrance (fade + scale 0.88 to 1, easeOutBack, on top of
+Denial's slide), the ripple when a new app's dot lands, the dots' slow breathing, and the face
+growing in dot by dot when it first shows. Settings → Style (CMF): "Notification pop-ups",
+"Notification dots on the clocks", "Dot animations". Pop-up patches: fork.py
+(`notification_banner.dart`, `mobile_notification_banner.dart`).
+
 ### 2026-12-15: animated dot weather, digit morph, charging animations (no new image)
 
 Seen on the phone: the weather row is now part of the clock face (home and lock, switch "Weather" on
