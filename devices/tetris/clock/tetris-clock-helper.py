@@ -241,9 +241,12 @@ def main():
                 if not isinstance(req, dict):
                     req = {}
                 out = "ok"
-                if req.get("stop") and ring:
-                    ring.stop()
-                    ring = None
+                if req.get("stop"):
+                    # Stop also drops a pending snooze.
+                    snooze_until = None
+                    if ring:
+                        ring.stop()
+                        ring = None
                 elif req.get("snooze") and ring:
                     ring.stop()
                     ring = None

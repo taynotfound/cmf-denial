@@ -19,6 +19,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:denial_clock_ui/clock_face.dart' show HomeClockPart;
 import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo, HomeWeatherInfo;
 import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock;
+import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show HapticKind, hapticsServiceProvider, mediaPlaybackProvider, mediaPlayerServiceProvider;
 import 'package:denial_flutter_sdk/state.dart' show batteryProvider, desktopNotificationsProvider;
@@ -3059,3 +3060,129 @@ class _SliderDots extends CustomPainter {
 const _bellGlyph = ['..#..', '.###.', '.###.', '.###.', '#####', '.....', '..#..'];
 const _vibrateGlyph = ['#.#.#', '#.#.#', '..#..', '#.#.#', '..#..', '#.#.#', '#.#.#'];
 const _silentGlyph = ['#.#..', '.###.', '.##..', '.#.#.', '####.', '.....', '..#.#'];
+
+/// Sends one line to tetris-clock.service (the alarm helper); true on "ok".
+Future<bool> _clockSend(Map<String, Object> request) async {
+  try {
+    final socket = await Socket.connect(InternetAddress('/run/user/1000/tetris-clock/sock', type: InternetAddressType.unix), 0)
+        .timeout(const Duration(seconds: 3));
+    socket.write('${jsonEncode(request)}\n');
+    await socket.flush();
+    final answer = await utf8.decoder.bind(socket).join().timeout(const Duration(seconds: 5));
+    socket.destroy();
+    return answer.trim() == 'ok';
+  } catch (_) {
+    return false;
+  }
+}
+
+/// A ringing alarm over everything, the lock screen too: the time, its label, Snooze and Stop.
+/// tetris-clock.service writes /run/user/1000/tetris-clock/ringing.json while one rings; the folder is
+/// watched (inotify), so nothing runs between alarms.
+class TetrisAlarmRing extends ConsumerStatefulWidget {
+  const TetrisAlarmRing({super.key});
+
+  @override
+  ConsumerState<TetrisAlarmRing> createState() => _TetrisAlarmRingState();
+}
+
+class _TetrisAlarmRingState extends ConsumerState<TetrisAlarmRing> {
+  static const _dir = '/run/user/1000/tetris-clock';
+  Map<String, dynamic>? _ringing;
+  StreamSubscription<FileSystemEvent>? _watch;
+  Timer? _retry;
+  Timer? _tick;
+
+  @override
+  void initState() {
+    super.initState();
+    _follow();
+  }
+
+  void _follow() {
+    if (!Directory(_dir).existsSync()) {
+      _retry = Timer(const Duration(seconds: 30), _follow);
+      return;
+    }
+    _watch = Directory(_dir).watch().listen((_) => _read(), onDone: () {
+      _watch = null;
+      _retry = Timer(const Duration(seconds: 5), _follow);
+    });
+    _read();
+  }
+
+  void _read() {
+    Map<String, dynamic>? now;
+    try {
+      final data = jsonDecode(File('$_dir/ringing.json').readAsStringSync());
+      if (data is Map<String, dynamic>) now = data;
+    } catch (_) {}
+    if (!mounted || (now == null) == (_ringing == null) && now?['since'] == _ringing?['since']) return;
+    setState(() => _ringing = now);
+    _tick?.cancel();
+    // The time on screen moves only while an alarm rings.
+    if (now != null) _tick = Timer.periodic(const Duration(seconds: 5), (_) => mounted ? setState(() {}) : null);
+  }
+
+  @override
+  void dispose() {
+    _watch?.cancel();
+    _retry?.cancel();
+    _tick?.cancel();
+    super.dispose();
+  }
+
+  void _answer(String what) {
+    ref.read(hapticsServiceProvider).play(HapticKind.heavyClick);
+    setState(() => _ringing = null);
+    _tick?.cancel();
+    _clockSend({what: true});
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final ringing = _ringing;
+    if (ringing == null) return const SizedBox.shrink();
+    final accent = _accentOf(ref);
+    final now = DateTime.now();
+    final time = '${now.hour.toString().padLeft(2, '0')}:${now.minute.toString().padLeft(2, '0')}';
+    final label = ((ringing['label'] as String?) ?? '').trim();
+    final title = label.isEmpty ? 'ALARM' : label;
+    Widget button(String text, Color fill, Color ink, String what) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () => _answer(what),
+          child: Container(
+            width: 140,
+            height: 140,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(color: fill, shape: BoxShape.circle, border: Border.all(color: const Color(0x33FFFFFF))),
+            child: TetrisDotText(text, height: 16, color: ink, stock: Text(text, style: TextStyle(color: ink, fontSize: 18))),
+          ),
+        );
+    return Positioned.fill(
+      child: ShellInputRegion(
+        debugLabel: 'Alarm',
+        child: Container(
+          color: const Color(0xF5000000),
+          child: Column(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: [
+              TetrisDotText(time, height: 110, color: const Color(0xFFFFFFFF),
+                  stock: Text(time, style: const TextStyle(color: Color(0xFFFFFFFF), fontSize: 96))),
+              const SizedBox(height: 28),
+              TetrisDotText(title, height: 22, color: accent, stock: Text(title, style: TextStyle(color: accent, fontSize: 24))),
+              const SizedBox(height: 140),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceEvenly,
+                children: [
+                  button('SNOOZE', const Color(0xFF1C1C1C), const Color(0xFFFFFFFF), 'snooze'),
+                  button('STOP', accent, const Color(0xFF111111), 'stop'),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

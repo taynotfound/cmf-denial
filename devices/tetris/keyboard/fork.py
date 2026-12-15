@@ -306,9 +306,9 @@ patch(f"{lockdir}/lock_screen_pane.dart",
 # Edge lights over everything (Style (CMF) → Edge light for notifications / charging).
 patch("lib/src/core/denial_shell.dart",
       (re.escape("import '../widgets/mobile_screenshot_flash.dart';\n"),
-       "import '../widgets/mobile_screenshot_flash.dart';\nimport '../widgets/lock/tetris_lock.dart' show TetrisEdgeLights;\n"),
+       "import '../widgets/mobile_screenshot_flash.dart';\nimport '../widgets/lock/tetris_lock.dart' show TetrisAlarmRing, TetrisEdgeLights;\n"),
       (re.escape("            const MobileScreenshotFlash(),\n          ],\n"),
-       "            const MobileScreenshotFlash(),\n            const TetrisEdgeLights(),\n          ],\n"))
+       "            const MobileScreenshotFlash(),\n            const TetrisEdgeLights(),\n            const TetrisAlarmRing(),\n          ],\n"))
 
 # Quick replies: the keyboard opening for a reply field in the shade leaves the shade open.
 patch("lib/src/state/reference_shell_controller.dart",
