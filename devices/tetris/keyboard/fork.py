@@ -87,9 +87,9 @@ patch("lib/src/core/denial_shell.dart",
        "import '../widgets/fingerprint_mark.dart';\n"
        "import '../widgets/osk/tetris_keyboard.dart' show TetrisKeyboardSettings;\n"
        "import '../widgets/osk/tetris_pad_settings.dart' show TetrisPadSettings;\n"
-       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings, TetrisStyleSettings, TetrisHomeClockSettings;\n"),
+       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings, TetrisStyleSettings, TetrisHomeClockSettings, TetrisTestsSettings;\n"),
       (re.escape("pages: settingsPages,"),
-       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisStyleSettings(), const TetrisLockSettings(), const TetrisHomeClockSettings(), ...settingsPages],"))
+       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisStyleSettings(), const TetrisLockSettings(), const TetrisHomeClockSettings(), const TetrisTestsSettings(), ...settingsPages],"))
 
 # The keyboard layer puts the chosen height where the metrics read it, and lays the panel out
 # again when it changes.

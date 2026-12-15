@@ -32,6 +32,21 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: GPS test in Settings → Tests (CMF) (no new image)
+
+The GNSS stack from 2026-12-13 still runs: `cmf-mnld`, `cmf-gnss`, GeoClue active; NMEA once a second on
+`/run/t2-gnss/nmea.sock`; EPO files in `/var/lib/cmf-vendor/data/vendor/gps`. Indoors: no satellites, fix quality 0;
+`PMTKAGC` now reads 0 (on 2026-12-13 it was 2707-6989; not understood yet).
+
+New: `devices/tetris/tests/` (`tools/install-tests.sh`). Settings → Tests (CMF) → "GPS test" sets
+`tetris_tests.gps`; `cmf-tests.path` (user unit, watches settings.json) runs `cmf-tests.py`, which starts or stops
+`cmf-gps-test.service`. `gps-test.py` reads the NMEA and keeps one notification up to date: satellites seen and used,
+time to first fix, accuracy, distance moved since the first fix. It stops after an hour (and turns the switch off) or
+when switched off, then leaves a summary notification. Full NMEA in `~/.local/state/cmf/gps-test.log` (has the
+position: stays on the phone). Seen: switch on → notification "0:37: 0 satellites seen, 0 used. No fix yet."
+updating in place; switch off → service stops, "Stopped after 0:15. No fix." Not seen: a fix (needs open sky; the
+user will walk with it).
+
 ### 2026-12-15: status bar side margin (no new image)
 
 The user: the rounded screen corners crowd the status bar's time and battery. Denial's

@@ -1,0 +1,6 @@
+[Unit]
+Description=Start or stop the tests Settings → Tests (CMF) switches
+
+[Service]
+Type=oneshot
+ExecStart=/usr/bin/python3 -I %h/.local/share/cmf-tests/cmf-tests.py

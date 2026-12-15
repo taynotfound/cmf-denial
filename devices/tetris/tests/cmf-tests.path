@@ -1,0 +1,8 @@
+[Unit]
+Description=Watch Settings → Tests (CMF)
+
+[Path]
+PathChanged=%h/.config/denial/settings.json
+
+[Install]
+WantedBy=default.target

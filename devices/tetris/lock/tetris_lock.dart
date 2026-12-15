@@ -120,6 +120,29 @@ final class TetrisStyleSettings implements ShellSettingsPage {
   ];
 }
 
+/// Settings → Tests (CMF): hardware tests that run in the background (devices/tetris/tests, cmf-tests.path).
+const tetrisTestGps = SwitchOption('tetris_tests.gps', initial: false);
+
+final class TetrisTestsSettings implements ShellSettingsPage {
+  const TetrisTestsSettings();
+
+  @override
+  String get id => 'tetris_tests.settings';
+
+  @override
+  String title(BuildContext context) => 'Tests (CMF)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) => const [
+    SettingsRow(
+      tetrisTestGps,
+      label: 'GPS test',
+      description: 'Take the phone outside and walk around. A notification shows satellites, the first fix and how '
+          'far you moved. Stops after an hour',
+    ),
+  ];
+}
+
 final class TetrisHomeClockSettings implements ShellSettingsPage {
   const TetrisHomeClockSettings();
 
