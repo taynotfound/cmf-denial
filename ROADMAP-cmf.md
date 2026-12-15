@@ -206,6 +206,12 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    (`~/.config/tetris-notes/pinned.json`), delete to the trash (`~/.local/share/Trash` with a .trashinfo, so a file
    manager can restore it), an emptied note is not kept. Seen: new note typed on Denial's keyboard and saved as
    typed, pin, list, search "egg", opening a note without the keyboard, delete to the trash.
+   Then (same day): Markdown formatting. A note opens to read, formatted (headings, bold, italic in the accent
+   colour as Maerz has no italic face, strikethrough, code, bullets, check items, quotes, rules); a tap on a check
+   item ticks it in the file, a tap elsewhere writes. While writing, a bar over the keyboard: H (#, ##, off), B, I,
+   S (the selection or the word at the cursor, again to take off), list and check item (every selected line).
+   Enter in a list starts the next item, Enter on an empty item ends the list; Back from writing shows the note
+   formatted. Seen: all of it, on a test note (removed).
 
 ### Phase 8: Track B and the official image (2)
 

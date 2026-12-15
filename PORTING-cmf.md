@@ -32,6 +32,14 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Notes formatting (no new image)
+
+- `devices/tetris/notes/app/src/md.rs`: format bar edits, list continuation, Markdown to blocks; self-test.
+- Observed: `TextInput`'s `replace_and_mark_text_in_range` + `unmark_text` (EntityInputHandler) set text and the
+  cursor from outside, no Denial patch. Enter is told apart by comparing the text with the last seen one.
+  The UI font (Maerz) has no italic face; GPUI draws `FontStyle::Italic` upright, so italic is also accent-coloured.
+- An `md::Styled` import shadowed gpui's `Styled` trait (42 "no method" errors); use `md::Styled` by path.
+
 ### 2026-12-15: Notes app (no new image)
 
 - `tetris-notes` (`devices/tetris/notes/app`, `tools/install-notes.sh`, same build path as Weather); self-test on the
