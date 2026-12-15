@@ -200,7 +200,7 @@ final class TetrisStyleSettings implements ShellSettingsPage {
     SettingsRow(
       tetrisShotStyle,
       label: 'Screenshot',
-      description: 'Shrink: the screen shrinks into a thumbnail in the corner (tap it to look, swipe it away). Dots: '
+      description: 'Shrink: the screen shrinks into a thumbnail in the corner (tap it to look, edit or delete it, swipe it away). Dots: '
           'a wave of accent dots runs down the screen first. Flash: Denial\'s white flash',
       choices: {'shrink': 'Shrink', 'dots': 'Dots', 'flash': 'Flash', 'off': 'Off'},
     ),
@@ -3350,6 +3350,15 @@ class _TetrisScreenshotState extends ConsumerState<TetrisScreenshot> with Ticker
     _open.reverse().then((_) => _armLeave());
   }
 
+  /// Crop and markup in the Gallery (CMF) editor; the preview gets out of the way.
+  void _edit() {
+    final file = _file;
+    if (file == null) return;
+    ref.read(denialBridgeProvider).launchApplication(['tetris-gallery', '--edit', file.path]);
+    _open.reverse();
+    _away.forward(from: 0);
+  }
+
   void _delete() {
     final file = _file;
     if (file != null) {
@@ -3458,6 +3467,8 @@ class _TetrisScreenshotState extends ConsumerState<TetrisScreenshot> with Ticker
                     debugLabel: 'Screenshot actions',
                     child: Row(children: [
                       Expanded(child: _ShotButton('Delete', const Color(0xFF2A2A2A), const Color(0xFFFFFFFF), _delete)),
+                      const SizedBox(width: 12),
+                      Expanded(child: _ShotButton('Edit', const Color(0xFF2A2A2A), const Color(0xFFFFFFFF), _edit)),
                       const SizedBox(width: 12),
                       Expanded(child: _ShotButton('Done', accent, const Color(0xFF000000), _closePreview)),
                     ]),

@@ -1838,6 +1838,14 @@ Seen on the phone:
   the thumbnail shows a pulsing dot grid until the file's size holds still. Tests trigger the chord with
   `devices/tetris/tests/shotkey.py` (uinput Power + Volume Down). Seen: thumbnail, picture, preview, Delete
   removing the file. Not seen: the Dots wave, swipe to dismiss.
+- Gallery (CMF), `tetris-gallery`, GPUI like Clock, built in the Settings workspace by `tools/install-gallery.sh`
+  (self-test on the phone: raster edit, PNG round trip, thumbnail cache). Thumbnails are cached as JPEG in
+  ~/.cache/tetris-gallery; Delete moves to ~/.local/share/Trash with a .trashinfo. The editor paints the edit live with
+  GPUI paths; `paint.rs` burns the same shapes into the file on save (antialiased strokes, one coverage per shape, so a
+  marker does not darken where it crosses itself). Touch: a canvas claims GPUI's TouchDragEvent like Settings' colour
+  pad. The shell starts it with `launchApplication(['tetris-gallery', '--edit', path])` (deniald's own environment
+  has no WAYLAND_DISPLAY, so `Process.start` would not reach the compositor). Seen on the phone: everything in
+  ROADMAP Phase 7 item 9. Not seen: the launcher icon, Camera album with real photos, very large pictures.
 
 ## Test images
 

@@ -147,6 +147,12 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    "develops" until deniald's PNG is written, about 2.4 s; tap for a preview with Delete; swipe it away), Dots (an
    accent dot wave first), Denial's Flash, Off. Seen on the phone: develop, thumbnail, preview, Delete. Not seen:
    the dot wave itself (too quick for our screenshots), swipe to dismiss.
+9. **Gallery and editor (2026-12-15):** `tetris-gallery` (devices/tetris/gallery, `tools/install-gallery.sh`):
+   albums Screenshots, Camera and All, a thumbnail grid, a viewer (swipe, Edit, Delete to the trash), and an editor:
+   crop (corners, ratios, Turn, Reset) and markup (pen, marker, arrow, box, pixelate; seven colours, three sizes),
+   Undo and Redo. Save writes `<name>-edit.png` beside the picture. The screenshot preview has an Edit button. Seen on
+   the phone: grid, crop drag, turn, pen, arrow, box, pixelate, undo/redo, a saved copy with the edit burnt in, Edit
+   from the screenshot preview. Not yet: text labels, pinch zoom, a single window when opened twice.
 
 ### Phase 8: Track B and the official image (2)
 

@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Gallery
+Comment=Your pictures and screenshots: view, crop and mark up
+Exec=tetris-gallery %f
+Icon=org.denialwm.Gallery
+StartupWMClass=dev.tetris.Gallery
+MimeType=image/png;image/jpeg;image/webp;
+Categories=Graphics;Viewer;
