@@ -27,8 +27,47 @@ Open: Android's wake alarms (each wake lights the display), the sleep floor (abo
 started 14:52 on `tetris-0054`.
 Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_ed25519` (key installed by hand). The
 root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor.
+Also open: deniald 0.7.3 stops saving settings after an outside edit to `settings.json` (log entry 2026-12-15).
 
 ## Log
+
+### 2026-12-15: our keyboard back on 0.7.3, taller, with Settings; controller settings; deniald stops saving settings (no new image)
+
+The 0.7.3 update had put the stock desktop back: Denial's plugins must be rebuilt for each new kit, and
+`denial-plugins status` said so. `tools/install-keyboard.sh` rebuilt `tetris_desktop` on 0.7.3 (fork.py's patches
+all matched). Changes, each seen on the phone:
+
+- **Height.** Stock caps the keys at 338 logical px (`edgePanelKeysMaxHeight`), a quarter of this screen, so the
+  old 37 % patch never took effect. fork.py now drops the cap and takes the share from Settings
+  (`ReferenceShellMetrics.oskShares`, default 33 % upright, 40 % on its side). Seen: 33 % and 40 % both apply.
+- **Settings pages.** Settings → Plugins lists "Keyboard (CMF Phone 1)" (height, height on its side, number row,
+  copy and paste, terminal keys) and "Game controller (Steam Play)" (size, opacity, d-pad above the left stick,
+  d-pad diagonals). Our desktop publishes them (`core/denial_shell.dart`'s `pages:`).
+- **Copy and paste.** With no word typed, the strip shows Select all, Copy and Paste (Ctrl+A/C/V). In kitty it
+  shows Copy output and Paste: Ctrl+Shift+V, and Ctrl+Shift+Y, which `kitty-tetris.conf` maps to
+  `launch --type=clipboard --stdin-source=@last_cmd_output`. Seen: text copied elsewhere pastes into kitty;
+  `echo hi`, Copy output, Paste gives `hi`. kitty takes no touch, so a finger cannot select there (tried).
+- **Terminal keys.** With kitty in front, a row of Esc, Tab, Ctrl, Alt, ~ | / - and the arrows sits above the
+  number row (the foreground app id comes from `shellControllerProvider`). Seen: Ctrl+L clears, Ctrl+U clears
+  the line, Up recalls the last command; no autocorrect in kitty. Other apps do not get the row.
+- **Hit areas.** The keys already tiled the whole keyboard, gaps included. New: a letter that continues one of
+  the predicted words takes a touch up to a third of a key into a neighbour that does not; drawing is unchanged.
+  Seen in Settings' search: after "th", a tap 19 px inside W typed "e" ("The"); a tap 50 px inside W typed "w".
+- Also fixed: PgUp/PgDn (deniald knows `PageUp`/`PageDown`, not `Prior`/`Next`); Ctrl or Alt with a manual Shift
+  sends the capital (Ctrl+Shift+letter).
+
+The controller (`tetris-pad`) reads its options when it starts: size scales every control, opacity is applied
+when the frame is copied, "d-pad above the left stick" swaps the two, diagonals off gives one direction at a time.
+Seen: the options read back on the phone from deniald (opacity 0.55 while set); the 4-way d-pad and the parser
+pass a self-check. Not seen yet: the controls drawn at another size or opacity in Steam Play.
+
+**deniald stops saving settings** (Denial 0.7.3, upstream bug, observation): after it takes in an edit made to
+`settings.json` from outside, every later save logs "skipped background settings write because the file changed
+externally" until deniald restarts. Changes still apply live but are gone after a restart. Logged 22 times this
+boot, the first on 2026-12-14 16:52. Read in refs/denial (`compositor/src/bin/deniald/settings.rs`, worker loop):
+the worker checks the file against `last_disk_bytes`, which changes only at start and after its own writes, and
+prefers it over the write's own expected bytes. So tetris-pad asks deniald (`settings.document.get` on
+`$XDG_RUNTIME_DIR/denial/control.sock`) and reads the file only when that fails. Not reported upstream yet.
 
 ### 2026-12-15: Denial 0.7.3; Steam Play full screen, Gravity Wars played with the pad (no new image)
 

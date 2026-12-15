@@ -3,13 +3,15 @@
 // Tab, Ctrl, Alt, arrows) and suggestions from Denial's dictionaries. tools/install-keyboard.sh
 // puts it into a copy of Denial's reference desktop; it types through the same ShellOskKeyIntents
 // as the stock panel. One painter draws every key, so a touch repaints one canvas and rebuilds
-// no widgets.
+// no widgets. Its options are a page of their own in Settings → Plugins.
 import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter/widgets.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_flutter_sdk/platform.dart';
+import 'package:denial_flutter_sdk/plugin_settings.dart';
 
 import '../../state/reference_shell_metrics.dart';
 import 'shell_osk_panel.dart'
@@ -24,6 +26,79 @@ const _dim = Color(0xFF8D8A85);
 const _accent = Color(0xFFFF6A1A);
 const _accentDown = Color(0xFFFF8A4A);
 const _font = 'Maerz';
+
+// ---- Settings ------------------------------------------------------------------------------
+
+/// The keys' share of the screen's height, in %, upright and on its side.
+const tetrisKeyboardHeight = SliderOption(
+  'tetris_keyboard.height',
+  initial: 33,
+  min: 24,
+  max: 45,
+  step: 1,
+  unit: ' %',
+);
+const tetrisKeyboardHeightLandscape = SliderOption(
+  'tetris_keyboard.heightLandscape',
+  initial: 40,
+  min: 30,
+  max: 55,
+  step: 1,
+  unit: ' %',
+);
+const tetrisKeyboardNumberRow = SwitchOption('tetris_keyboard.numberRow', initial: true);
+const tetrisKeyboardClipboard = SwitchOption('tetris_keyboard.clipboard', initial: true);
+const tetrisKeyboardTerminalRow = SwitchOption('tetris_keyboard.terminalRow', initial: true);
+
+final class TetrisKeyboardSettings implements ShellSettingsPage {
+  const TetrisKeyboardSettings();
+
+  @override
+  String get id => 'tetris_keyboard.settings';
+
+  @override
+  String title(BuildContext context) => 'Keyboard (CMF Phone 1)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) => const [
+    SettingsRow(
+      tetrisKeyboardHeight,
+      label: 'Height',
+      description: 'How much of the screen the keys take, phone upright',
+    ),
+    SettingsRow(
+      tetrisKeyboardHeightLandscape,
+      label: 'Height on its side',
+      description: 'How much of the screen the keys take in landscape',
+    ),
+    SettingsRow(tetrisKeyboardNumberRow, label: 'Number row', description: 'Digits above the letters'),
+    SettingsRow(
+      tetrisKeyboardClipboard,
+      label: 'Copy and paste',
+      description: 'Select all, Copy and Paste on the suggestion strip while no word is typed. '
+          'In kitty: Copy output (the last command\'s) and Paste',
+    ),
+    SettingsRow(
+      tetrisKeyboardTerminalRow,
+      label: 'Terminal keys',
+      description: 'In kitty, a row with Esc, Tab, Ctrl, Alt, ~ | / - and the arrows above the keys',
+    ),
+  ];
+}
+
+/// The chosen heights, put where the shell's metrics read them. The keyboard layer watches them,
+/// so a new height lays the panel out again.
+(double, double) tetrisKeyboardShares(WidgetRef ref) {
+  final shares = (tetrisKeyboardHeight.watch(ref) / 100, tetrisKeyboardHeightLandscape.watch(ref) / 100);
+  ReferenceShellMetrics.oskShares = shares;
+  return shares;
+}
+
+/// Terminals copy and paste with Ctrl+Shift; Ctrl+C there interrupts.
+const _terminals = {'kitty'};
+
+bool _terminal(TetrisKeyboard keyboard) =>
+    keyboard.terminalRow && _terminals.contains(keyboard.appId);
 
 enum _Kind { char, shift, backspace, space, enter, layer, key, ctrl, alt }
 
@@ -51,6 +126,19 @@ _Key _k(String label, String keysym, [double width = 11 / 8]) =>
 const _shiftKey = _Key(_Kind.shift, '', '', 2);
 const _backKey = _Key(_Kind.backspace, '', '', 2);
 const _numberRow = '1 2 3 4 5 6 7 8 9 0';
+
+/// Above the letters and symbols while a terminal is in front: 12 keys in the 11 of a row.
+final _terminalRow = [
+  _k('Esc', 'Escape', 11 / 12),
+  _k('Tab', 'Tab', 11 / 12),
+  const _Key(_Kind.ctrl, 'Ctrl', '', 11 / 12),
+  const _Key(_Kind.alt, 'Alt', '', 11 / 12),
+  for (final c in const ['~', '|', '/', '-']) _c(c, 11 / 12),
+  _k('←', 'Left', 11 / 12),
+  _k('↓', 'Down', 11 / 12),
+  _k('↑', 'Up', 11 / 12),
+  _k('→', 'Right', 11 / 12),
+];
 
 List<_Key> _bottom(String label, _Layer to) => [
   _Key(_Kind.layer, label, to.name, 1.6),
@@ -96,8 +184,8 @@ final _rows = <_Layer, List<List<_Key>>>{
       const _Key(_Kind.layer, '?123', 'symbols', 2),
       _k('Home', 'Home', 1.4),
       _k('End', 'End', 1.4),
-      _k('PgUp', 'Prior', 1.4),
-      _k('PgDn', 'Next', 1.4),
+      _k('PgUp', 'PageUp', 1.4),
+      _k('PgDn', 'PageDown', 1.4),
       _k('Del', 'Delete', 1.4),
       _backKey,
     ],
@@ -173,6 +261,10 @@ class TetrisKeyboard extends StatefulWidget {
     this.onStripDragUpdate,
     this.onStripDragEnd,
     this.onStripDragCancel,
+    this.numberRow = true,
+    this.clipboard = true,
+    this.appId,
+    this.terminalRow = true,
   });
 
   final ShellOskPresentation presentation;
@@ -191,6 +283,18 @@ class TetrisKeyboard extends StatefulWidget {
   final ValueChanged<double>? onStripDragUpdate;
   final ValueChanged<double>? onStripDragEnd;
   final VoidCallback? onStripDragCancel;
+
+  /// The digits above the letters and symbols.
+  final bool numberRow;
+
+  /// Select all, Copy and Paste on the strip while it has no suggestions.
+  final bool clipboard;
+
+  /// The app in front, which the keys go to.
+  final String? appId;
+
+  /// The terminal keys above the rest while a terminal is in front.
+  final bool terminalRow;
 
   @override
   State<TetrisKeyboard> createState() => _TetrisKeyboardState();
@@ -246,6 +350,11 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
   bool _manualCapital = false;
   int _serial = 0;
   String? _correction;
+
+  /// The letters that continue a predicted word: their keys reach a little into their
+  /// neighbours' (see [_at]). Only for [_nextFor], the word they were predicted for.
+  Set<String> _next = const {};
+  String? _nextFor;
   final _strip = ValueNotifier<List<String>>(const []);
 
   /// The last characters before the cursor, for automatic capitals.
@@ -267,6 +376,7 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
   @override
   void didUpdateWidget(TetrisKeyboard old) {
     super.didUpdateWidget(old);
+    if (old.numberRow != widget.numberRow || _terminal(old) != _terminal(widget)) _placedLayer = null;
     if (old.textInputStates != widget.textInputStates || old.predictions != widget.predictions) {
       _unsubscribe();
       _subscribe();
@@ -414,8 +524,12 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
 
   void _type(String text, Offset touch) {
     if ((_ctrl || _alt) && RegExp(r'^[A-Za-z0-9]$').hasMatch(text)) {
-      widget.onKey?.call(ShellOskKeyIntent.key(text.toLowerCase(), ctrl: _ctrl, alt: _alt));
+      // A capital adds Shift (Ctrl+Shift+V), but not one from automatic capitals.
+      final key = _shiftAuto ? text.toLowerCase() : text;
+      widget.onKey?.call(ShellOskKeyIntent.key(key, ctrl: _ctrl, alt: _alt));
       _ctrl = _alt = false;
+      if (_shift == _Shift.once) _shift = _Shift.off;
+      _shiftAuto = false;
       _endWord();
       _redraw();
       return;
@@ -526,6 +640,13 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
     prediction.suggestions.forEach(add);
     _correction = prediction.correction;
     _strip.value = words.take(3).toList();
+    final typed = _word.toLowerCase();
+    _nextFor = _word;
+    _next = {
+      for (final word in [prediction.correction, ...prediction.suggestions])
+        if (word != null && word.length > typed.length && word.toLowerCase().startsWith(typed))
+          word[typed.length].toLowerCase(),
+    };
   }
 
   void _pick(String word) {
@@ -543,9 +664,46 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
     _redraw();
   }
 
+  /// Ctrl and a letter, as the strip's Copy and Paste send them: a capital adds Shift.
+  void _chord(String letter) {
+    widget.onKeyDown?.call();
+    widget.onKey?.call(ShellOskKeyIntent.key(letter, ctrl: true));
+    _ctrl = _alt = false;
+    _endWord();
+    _redraw();
+  }
+
   // ---- Touch -----------------------------------------------------------------------------
 
-  _Placed? _at(Offset p) {
+  /// The key under [p]. With [likely], as other keyboards do, a letter that continues a
+  /// predicted word takes a touch up to a third of a key into a neighbour that does not; the
+  /// keys are drawn as always.
+  _Placed? _at(Offset p, {bool likely = false}) {
+    final under = _under(p);
+    if (!likely || under == null || under.key.kind != _Kind.char || _nextFor != _word) return under;
+    if (_next.contains(under.key.value.toLowerCase())) return under;
+    _Placed? best;
+    var bestDistance = double.infinity;
+    for (final row in _placed) {
+      for (final placed in row) {
+        if (placed.key.kind != _Kind.char || !_next.contains(placed.key.value.toLowerCase())) continue;
+        final reach = Rect.fromCenter(
+          center: placed.hit.center,
+          width: placed.hit.width + _unit * 2 / 3,
+          height: placed.hit.height + _rowHeight * 2 / 3,
+        );
+        if (!reach.contains(p)) continue;
+        final d = (placed.rect.center - p).distanceSquared;
+        if (d < bestDistance) {
+          bestDistance = d;
+          best = placed;
+        }
+      }
+    }
+    return best ?? under;
+  }
+
+  _Placed? _under(Offset p) {
     _Placed? best;
     var bestDistance = double.infinity;
     for (final row in _placed) {
@@ -568,7 +726,7 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
   }
 
   void _down(PointerDownEvent event) {
-    final placed = _at(event.localPosition);
+    final placed = _at(event.localPosition, likely: true);
     if (placed == null) return;
     widget.onKeyDown?.call();
     // Rolling over: a key still held is typed now, before this one.
@@ -707,9 +865,19 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
   // ---- Layout ----------------------------------------------------------------------------
 
   void _layout(Size size, EdgeInsets pad) {
-    final rows = _rows[_layer]!;
-    final short = _layer != _Layer.numbers;
-    final weights = [for (var i = 0; i < rows.length; i++) i == 0 && short ? 0.78 : 1.0];
+    final all = _rows[_layer]!;
+    final letters = _layer == _Layer.letters || _layer == _Layer.symbols;
+    final terminal = letters && _terminal(widget);
+    final rows = [
+      if (terminal) _terminalRow,
+      ...(letters && !widget.numberRow ? all.sublist(1) : all),
+    ];
+    // The terminal keys, the number row and the more layer's top row are lower than the rest.
+    final shortRows = {
+      if (terminal) _terminalRow,
+      if (_layer == _Layer.more || (letters && widget.numberRow)) all.first,
+    };
+    final weights = [for (final row in rows) shortRows.contains(row) ? 0.78 : 1.0];
     const gapX = 5.0;
     const gapY = 7.0;
     final width = size.width - pad.horizontal;
@@ -792,6 +960,19 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
         valueListenable: _strip,
         builder: (context, words, _) => Row(
           children: [
+            if (words.isEmpty && widget.clipboard)
+              for (final (label, letter) in _terminals.contains(widget.appId)
+                  ? const [('Copy output', 'Y'), ('Paste', 'V')]
+                  : const [('Select all', 'a'), ('Copy', 'c'), ('Paste', 'v')])
+                Expanded(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () => _chord(letter),
+                    child: Center(
+                      child: Text(label, style: const TextStyle(fontFamily: _font, fontSize: 16, color: _dim)),
+                    ),
+                  ),
+                ),
             for (final word in words)
               Expanded(
                 child: GestureDetector(

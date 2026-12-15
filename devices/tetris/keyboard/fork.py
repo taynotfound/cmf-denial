@@ -1,11 +1,12 @@
-# fork.py DIR RUNTIME KEYBOARD: turn DIR, a copy of the plugin kit's denial_desktop, into
+# fork.py DIR RUNTIME KEYBOARD PAD: turn DIR, a copy of the plugin kit's denial_desktop, into
 # tetris_desktop: Denial's reference desktop with our keyboard (KEYBOARD, tetris_keyboard.dart)
-# in place of the stock panel, an opaque keyboard sheet (no blur of the app behind it) and room
-# for the number row. Every change must match exactly once, so a Denial update that moves the
+# in place of the stock panel, an opaque keyboard sheet (no blur of the app behind it), the
+# keyboard's height from its Settings page, and the game controller's page (PAD,
+# tetris_pad_settings.dart). Every change must match exactly once, so a Denial update that moves the
 # code stops here instead of building something half-patched.
 import os, re, shutil, sys
 
-d, runtime, keyboard = sys.argv[1:4]
+d, runtime, keyboard, pad = sys.argv[1:5]
 lib = os.path.join(d, "lib")
 
 
@@ -42,6 +43,7 @@ for root, _, files in os.walk(lib):
 # The keyboard: ours, fed by the same host.
 osk = "lib/src/widgets/osk"
 shutil.copy(keyboard, os.path.join(d, osk, "tetris_keyboard.dart"))
+shutil.copy(pad, os.path.join(d, osk, "tetris_pad_settings.dart"))
 patch(f"{osk}/shell_osk_host.dart",
       (r"import 'shell_osk_panel.dart';\n",
        "import 'shell_osk_panel.dart';\nimport 'tetris_keyboard.dart';\n"),
@@ -65,10 +67,39 @@ patch(f"{osk}/shell_osk_host.dart",
       onStripDragUpdate: onStripDragUpdate,
       onStripDragEnd: onStripDragEnd,
       onStripDragCancel: onStripDragCancel,
+      numberRow: tetrisKeyboardNumberRow.watch(ref),
+      clipboard: tetrisKeyboardClipboard.watch(ref),
+      terminalRow: tetrisKeyboardTerminalRow.watch(ref),
+      appId: ref.watch(
+        shellControllerProvider.select((shell) {
+          final id = shell.foregroundObjectId;
+          return id == null ? null : shell.openAppWindowsByObjectId[id]?.appId;
+        }),
+      ),
     );
   }
 }
 """))
+
+# Our Settings pages, beside the ones plugins bring.
+patch("lib/src/core/denial_shell.dart",
+      (re.escape("import '../widgets/fingerprint_mark.dart';\n"),
+       "import '../widgets/fingerprint_mark.dart';\n"
+       "import '../widgets/osk/tetris_keyboard.dart' show TetrisKeyboardSettings;\n"
+       "import '../widgets/osk/tetris_pad_settings.dart' show TetrisPadSettings;\n"),
+      (re.escape("pages: settingsPages,"),
+       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), ...settingsPages],"))
+
+# The keyboard layer puts the chosen height where the metrics read it, and lays the panel out
+# again when it changes.
+patch("lib/src/widgets/edge_panel_layer.dart",
+      (re.escape("import 'osk/shell_osk_host.dart';\n"),
+       "import 'osk/shell_osk_host.dart';\nimport 'osk/tetris_keyboard.dart' show tetrisKeyboardShares;\n"),
+      (re.escape("  Widget build(BuildContext context, WidgetRef ref) {\n    final enabled = ref.watch("),
+       "  Widget build(BuildContext context, WidgetRef ref) {\n    final shares = tetrisKeyboardShares(ref);\n"
+       "    final enabled = ref.watch("),
+      (re.escape("child: EdgePanelLayer(hints: hints),"),
+       "child: EdgePanelLayer(key: ValueKey(shares), hints: hints),"))
 
 # The sheet: opaque black, so the app behind it is not blurred again on every frame.
 patch("lib/src/widgets/edge_panel_layer.dart",
@@ -76,7 +107,13 @@ patch("lib/src/widgets/edge_panel_layer.dart",
       (r"color: theme\.panelColor\(context\.shellColors\.panelBackground\),",
        "color: const Color(0xFF0B0B0C),"))
 
-# Room for five rows: the keys take 37 % of a portrait view instead of 30 %.
+# The keys' height: the share of the view chosen in Settings, without the stock cap of 338
+# logical px (a quarter of this phone's screen, too low for five rows).
 patch("lib/src/state/reference_shell_metrics.dart",
-      (r"final share = landscape \? 0\.40 : 0\.30;", "final share = landscape ? 0.40 : 0.37;"))
+      (re.escape("  static const double edgePanelKeysMaxHeight = 338.0;\n"),
+       "  static const double edgePanelKeysMaxHeight = 338.0;\n\n"
+       "  /// The keys' share of the view, upright and on its side (the tetris keyboard's Settings).\n"
+       "  static (double, double) oskShares = (0.33, 0.40);\n"),
+      (re.escape("final share = landscape ? 0.40 : 0.30;\n    final keys = (viewSize.height * share).clamp(0.0, edgePanelKeysMaxHeight);"),
+       "final share = landscape ? oskShares.$2 : oskShares.$1;\n    final keys = viewSize.height * share;"))
 print("forked:", d)

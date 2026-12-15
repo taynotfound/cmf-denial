@@ -8,6 +8,9 @@
  * with the Xbox 360 pad's buttons, axes and USB ids, which Steam and SDL map without setup. The
  * round button at the top hides the controls down to itself and shows them again. Landscape gets
  * the whole screen, portrait the bottom strip. Drawn with cairo, only when something changes.
+ * Size, opacity and the d-pad's place and diagonals come from Denial's Settings (Plugins → Game
+ * controller, tetris_pad_settings.dart), read at start from deniald's control socket: deniald
+ * 0.7.3 stops writing its settings file after an outside edit, so the file can be stale.
  */
 #define _GNU_SOURCE
 #include <X11/Xlib.h>
@@ -26,6 +29,9 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/ioctl.h>
+#include <sys/socket.h>
+#include <sys/time.h>
+#include <sys/un.h>
 #include <unistd.h>
 
 enum kind { BUTTON, TRIGGER, STICK, DPAD, TOGGLE };
@@ -61,6 +67,108 @@ static struct control controls[] = {
 	{ TOGGLE, "", 0, 0, CENTER,                     0.0, 0.13, 0.05,    0.0, 0.13 },
 };
 #define N_CONTROLS (sizeof(controls) / sizeof(controls[0]))
+
+/* Options: Denial keeps them in its settings document under "plugins", by id. */
+static double opt_size = 1.0, opt_opacity = 1.0;
+static int opt_dpad_on_top, opt_diagonals = 1;
+
+/* The value after id in the document, or NULL. The ids are unique, so a search finds them, in
+ * the file and in the socket's answer, which carries the document as an escaped string. */
+static const char *setting(const char *doc, const char *id)
+{
+	const char *p = strstr(doc, id);
+	if (!p)
+		return NULL;
+	p += strlen(id);
+	while (*p && strchr("\\\" \t\n:", *p))
+		p++;
+	return p;
+}
+
+/* The live settings document from deniald (settings.document.get), or NULL. */
+static char *ask_deniald(void)
+{
+	struct sockaddr_un addr = { .sun_family = AF_UNIX };
+	const char *sock = getenv("DENIAL_SOCKET"), *run = getenv("XDG_RUNTIME_DIR");
+	if (sock)
+		snprintf(addr.sun_path, sizeof(addr.sun_path), "%s", sock);
+	else if (run)
+		snprintf(addr.sun_path, sizeof(addr.sun_path), "%s/denial/control.sock", run);
+	else
+		return NULL;
+	int fd = socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+	if (fd < 0)
+		return NULL;
+	struct timeval wait = { .tv_sec = 2 };
+	setsockopt(fd, SOL_SOCKET, SO_RCVTIMEO, &wait, sizeof(wait));
+	static const char ask[] = "{\"version\":1,\"id\":1,\"method\":\"settings.document.get\"}\n";
+	char *answer = NULL;
+	size_t len = 0;
+	if (connect(fd, (struct sockaddr *)&addr, sizeof(addr)) == 0 &&
+	    write(fd, ask, sizeof(ask) - 1) == (ssize_t)(sizeof(ask) - 1)) {
+		for (;;) {
+			char *more = realloc(answer, len + 65537);
+			if (!more)
+				break;
+			answer = more;
+			ssize_t n = read(fd, answer + len, 65536);
+			if (n <= 0)
+				break;
+			len += n;
+			answer[len] = 0;
+			if (answer[len - 1] == '\n')
+				break;
+		}
+	}
+	close(fd);
+	if (answer && (!len || !strstr(answer, "\"ok\":true"))) {
+		free(answer);
+		answer = NULL;
+	}
+	return answer;
+}
+
+static double percent(const char *v, double lo, double hi, double fallback)
+{
+	char *end;
+	double x = v ? strtod(v, &end) : 0;
+	return v && end != v && x >= lo && x <= hi ? x / 100 : fallback;
+}
+
+static void read_settings(void)
+{
+	char *doc = ask_deniald();
+	if (!doc) {
+		char path[512];
+		const char *home = getenv("HOME");
+		snprintf(path, sizeof(path), "%s/.config/denial/settings.json", home ? home : "");
+		FILE *f = fopen(path, "r");
+		size_t n = 0;
+		if (f && getdelim(&doc, &n, '\0', f) <= 0) {
+			free(doc);
+			doc = NULL;
+		}
+		if (f)
+			fclose(f);
+	}
+	if (doc) {
+		const char *v;
+		opt_size = percent(setting(doc, "tetris_pad.size"), 70, 130, 1.0);
+		opt_opacity = percent(setting(doc, "tetris_pad.opacity"), 30, 100, 1.0);
+		if ((v = setting(doc, "tetris_pad.dpadOnTop")))
+			opt_dpad_on_top = strncmp(v, "true", 4) == 0;
+		if ((v = setting(doc, "tetris_pad.diagonals")))
+			opt_diagonals = strncmp(v, "false", 5) != 0;
+	}
+	free(doc);
+	if (opt_dpad_on_top) {
+		/* The d-pad and the left stick trade places; each keeps its size. */
+		struct control *stick = &controls[0], *dpad = &controls[1];
+		double t[4] = { stick->x, stick->y, stick->px, stick->py };
+		stick->x = dpad->x, stick->y = dpad->y, stick->px = dpad->px, stick->py = dpad->py;
+		dpad->x = t[0], dpad->y = t[1], dpad->px = t[2], dpad->py = t[3];
+	}
+}
 
 static Display *dpy;
 static Window win;
@@ -158,7 +266,7 @@ static void layout(void)
 			 : width / 2.0 + ux * area_h;
 		c->cx = x;
 		c->cy = top + uy * area_h;
-		c->cr = c->r * area_h;
+		c->cr = c->r * area_h * opt_size;
 	}
 }
 
@@ -178,8 +286,11 @@ static void set_stick(struct control *c, double x, double y)
 		/* Eight directions; the middle third of the pad is neutral. */
 		double a = atan2(dy, dx);
 		int on = len > 0.33;
-		dx = on && fabs(cos(a)) > 0.38 ? (cos(a) > 0 ? 1 : -1) : 0;
-		dy = on && fabs(sin(a)) > 0.38 ? (sin(a) > 0 ? 1 : -1) : 0;
+		/* Without diagonals, the axis the finger is further along. */
+		int across = opt_diagonals ? fabs(cos(a)) > 0.38 : fabs(cos(a)) >= fabs(sin(a));
+		int along = opt_diagonals ? fabs(sin(a)) > 0.38 : !across;
+		dx = on && across ? (cos(a) > 0 ? 1 : -1) : 0;
+		dy = on && along ? (sin(a) > 0 ? 1 : -1) : 0;
 	}
 	if (dx != c->vx || dy != c->vy) {
 		c->vx = dx;
@@ -343,7 +454,7 @@ static void redraw(void)
 	cr = cairo_create(target);
 	cairo_set_operator(cr, CAIRO_OPERATOR_SOURCE);
 	cairo_set_source_surface(cr, img, 0, 0);
-	cairo_paint(cr);
+	cairo_paint_with_alpha(cr, opt_opacity);
 	cairo_destroy(cr);
 	cairo_surface_destroy(img);
 	cairo_surface_flush(target);
@@ -479,6 +590,7 @@ int main(void)
 {
 	for (size_t i = 0; i < N_CONTROLS; i++)
 		controls[i].touch = -1;
+	read_settings();
 	open_gamepad();
 	open_window();
 	int xi_opcode, ev, err;
