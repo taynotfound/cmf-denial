@@ -41,6 +41,7 @@ const tetrisHomeSize = SliderOption('tetris_home.size', initial: 100, min: 50, m
 const tetrisHomeWeather = SwitchOption('tetris_home.weather', initial: true);
 const tetrisHomeMedia = SwitchOption('tetris_home.media', initial: true);
 const tetrisHomePhoto = SwitchOption('tetris_home.photo', initial: false);
+const tetrisHomeWidget = ChoiceOption('tetris_home.widget', initial: 'month');
 const tetrisLockWeather = SwitchOption('tetris_lock.weather', initial: true);
 const tetrisAnimations = SwitchOption('tetris_style.animations', initial: true);
 const tetrisNotifyFx = SwitchOption('tetris_style.notify_fx', initial: true);
@@ -306,6 +307,13 @@ final class TetrisHomeClockSettings implements ShellSettingsPage {
       description: 'The lock screen photo behind home too, its subject in front of the clock (Depth effect on)',
     ),
     SettingsRow(
+      tetrisHomeWidget,
+      label: 'Widget',
+      description: 'A dot widget under the clock: this month, today in quarter hours, the year in days, the battery, '
+          'or a visualiser while music plays',
+      choices: {'month': 'Month', 'day': 'Day', 'year': 'Year', 'battery': 'Battery', 'music': 'Music', 'none': 'None'},
+    ),
+    SettingsRow(
       tetrisHomeMedia,
       label: 'Now playing',
       description: 'The playing song under the clock. Tap: play or pause. Hold: next song',
@@ -333,14 +341,174 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
   );
   final depth = tetrisHomePhoto.watch(ref) && tetrisLockDepth.watch(ref);
   final withDepth = depth ? Stack(children: [Positioned.fill(child: face), const Positioned.fill(child: _HomeSubject())]) : face;
-  if (!tetrisHomeMedia.watch(ref)) return withDepth;
   final accent = _accentOf(ref);
+  final widget = tetrisHomeWidget.watch(ref);
+  final media = tetrisHomeMedia.watch(ref);
+  if (widget == 'none' && !media) return withDepth;
   return Column(
     children: [
       Expanded(child: withDepth),
-      _TetrisNowPlaying(accent: accent),
+      if (widget != 'none') _TetrisHomeWidget(kind: widget, accent: accent, animate: tetrisAnimations.watch(ref)),
+      if (media) _TetrisNowPlaying(accent: accent),
     ],
   );
+}
+
+/// The dot widget under the home clock (Home clock (CMF) → Widget). Each cell of [_WidgetDots] is
+/// 0 none, 1 faint, 2 dim, 3 white, 4 accent.
+class _TetrisHomeWidget extends ConsumerStatefulWidget {
+  const _TetrisHomeWidget({required this.kind, required this.accent, required this.animate});
+
+  final String kind;
+  final Color accent;
+  final bool animate;
+
+  @override
+  ConsumerState<_TetrisHomeWidget> createState() => _TetrisHomeWidgetState();
+}
+
+class _TetrisHomeWidgetState extends ConsumerState<_TetrisHomeWidget> {
+  Timer? _timer;
+  int _tick = 0;
+
+  void _schedule() {
+    _timer?.cancel();
+    // Fast for the moving ones, once a minute for the calendars.
+    final fast = widget.animate && (widget.kind == 'music' || widget.kind == 'battery' || widget.kind == 'month');
+    _timer = Timer.periodic(fast ? const Duration(milliseconds: 120) : const Duration(minutes: 1), (_) {
+      if (mounted) setState(() => _tick++);
+    });
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _schedule();
+  }
+
+  @override
+  void didUpdateWidget(_TetrisHomeWidget old) {
+    super.didUpdateWidget(old);
+    if (old.kind != widget.kind || old.animate != widget.animate) _schedule();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final now = DateTime.now();
+    final t = _tick * 0.12;
+    late final String label;
+    late final List<List<int>> cells;
+    switch (widget.kind) {
+      case 'month':
+        const months = ['JANUARY', 'FEBRUARY', 'MARCH', 'APRIL', 'MAY', 'JUNE', 'JULY', 'AUGUST', 'SEPTEMBER', 'OCTOBER', 'NOVEMBER', 'DECEMBER'];
+        label = '${months[now.month - 1]} ${now.year}';
+        final first = DateTime(now.year, now.month).weekday - 1; // Monday first
+        final days = DateTime(now.year, now.month + 1, 0).day;
+        final rows = ((first + days) / 7).ceil();
+        cells = List.generate(rows, (r) => List.generate(7, (c) {
+              final d = r * 7 + c - first + 1;
+              if (d < 1 || d > days) return 0;
+              if (d == now.day) return (widget.animate && (t * 2).floor().isOdd) ? 3 : 4;
+              return d < now.day ? 2 : 1;
+            }));
+      case 'day':
+        final q = now.hour * 4 + now.minute ~/ 15;
+        label = 'TODAY ${(q * 100 / 96).round()}%';
+        cells = List.generate(4, (r) => List.generate(24, (h) {
+              final i = h * 4 + r;
+              return i < q ? 3 : i == q ? 4 : 1;
+            }));
+      case 'year':
+        final day = now.difference(DateTime(now.year)).inDays; // 0-based
+        final total = DateTime(now.year + 1).difference(DateTime(now.year)).inDays;
+        label = '${now.year} ${(day * 100 / total).round()}%';
+        cells = List.generate(7, (r) => List.generate(53, (w) {
+              final i = w * 7 + r;
+              return i >= total ? 0 : i < day ? 2 : i == day ? 4 : 1;
+            }));
+      case 'battery':
+        final b = ref.watch(batteryProvider);
+        final level = b.capacity ?? 0;
+        label = 'BATTERY $level%${b.charging ? ' CHARGING' : ''}';
+        final filled = (level / 4).round();
+        final wave = b.charging && widget.animate ? (_tick % (filled + 6)) - 3 : -99;
+        cells = List.generate(4, (r) => List.generate(25, (c) {
+              if (c >= filled) return 1;
+              if ((c - wave).abs() <= 1) return 4;
+              return level <= 15 ? 4 : 3;
+            }));
+      default: // music
+        final state = ref.watch(mediaPlaybackProvider).value;
+        if (state == null || !state.available || state.title.isEmpty) return const SizedBox.shrink();
+        label = state.title;
+        const cols = 24, height = 6;
+        cells = List.generate(height, (r) => List.generate(cols, (c) {
+              final level = state.playing && widget.animate
+                  ? (height * (0.35 + 0.3 * math.sin(t * 3.1 + c * 0.9) + 0.25 * math.sin(t * 5.3 + c * 2.3)).abs()).round()
+                  : 1;
+              final fromBottom = height - r;
+              return fromBottom > level ? 1 : fromBottom == level ? 4 : 3;
+            }));
+    }
+    // A dark card under the dots, so faint ones still read over a photo.
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(24, 0, 24, 8),
+      child: DecoratedBox(
+        decoration: BoxDecoration(color: const Color(0x8C000000), borderRadius: BorderRadius.circular(22)),
+        child: Padding(
+        padding: const EdgeInsets.fromLTRB(14, 4, 14, 14),
+        child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          TetrisDotLine(label, color: const Color(0xCCFFFFFF)),
+          const SizedBox(height: 8),
+          LayoutBuilder(
+            builder: (context, box) {
+              final cols = cells.first.length;
+              final pitch = math.min(box.maxWidth * (cols <= 7 ? 0.6 : 0.9) / cols, cols <= 7 ? 34.0 : 22.0);
+              return CustomPaint(
+                size: Size(cols * pitch, cells.length * pitch),
+                painter: _WidgetDots(cells, pitch, widget.accent),
+              );
+            },
+          ),
+        ],
+      ),
+      ),
+      ),
+    );
+  }
+}
+
+class _WidgetDots extends CustomPainter {
+  _WidgetDots(this.cells, this.pitch, this.accent);
+
+  final List<List<int>> cells;
+  final double pitch;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final paint = Paint();
+    const colors = [Color(0x00000000), Color(0x33FFFFFF), Color(0x8CFFFFFF), Color(0xFFFFFFFF)];
+    for (var r = 0; r < cells.length; r++) {
+      for (var c = 0; c < cells[r].length; c++) {
+        final v = cells[r][c];
+        if (v == 0) continue;
+        paint.color = v == 4 ? accent : colors[v];
+        canvas.drawCircle(Offset((c + 0.5) * pitch, (r + 0.5) * pitch), pitch * (v >= 3 ? 0.36 : 0.3), paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WidgetDots old) => true;
 }
 
 /// Apps with unread notifications, oldest first; empty while the dots are off.
@@ -1806,11 +1974,12 @@ class TetrisStatusScrim extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final on = show && tetrisStatusScrim.watch(ref);
     final height = MediaQuery.paddingOf(context).top + 88;
+    // Denial's burn-in shift moves the bar a few pixels; reach past the edges so no bright row shows.
     return Positioned(
-      top: 0,
-      left: 0,
-      right: 0,
-      height: height,
+      top: -8,
+      left: -8,
+      right: -8,
+      height: height + 8,
       child: IgnorePointer(
         child: AnimatedOpacity(
           opacity: on ? 1 : 0,

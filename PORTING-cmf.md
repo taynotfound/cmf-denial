@@ -32,6 +32,25 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: dot home widgets, top edge fix, vibration back on (no new image)
+
+**Widgets.** Home clock (CMF) → Widget puts a dot card under the home clock: Month (days gone dim,
+today in the accent, blinking), Day (96 quarter hours), Year (days as 53 weeks × 7), Battery (25
+dots, an accent wave runs along while charging), Music (a 24-column visualiser while something plays;
+the bars are made up, there is no audio tap), or None. The card is 55 % black so faint dots read over a
+photo. Seen at 15:00-15:03: month (December 2026, 15th in yellow), day "TODAY 63%", year "2026 95%",
+battery "100% CHARGING" with the wave. Not seen: Music (nothing playing).
+
+**Top edge.** The user's photo showed a bright line along the top edge. Seen in screenshots: rows 0-1
+were bare wallpaper (176,165,97) under the status band (62,59,35 from row 2). Cause: Denial's
+`BurnInShift` moves the status bar, our band with it. The band now reaches 8 px past every side; after
+it rows 0-2 read 72,68,40.
+
+**Vibration back on** (the user asked; it was turned off on 2026-12-14): Android `vibrate_on`,
+`haptic_feedback_enabled`, `vibrate_when_ringing` 1 and every `*_vibration_intensity` 2 (inside
+Droidloom, `nsenter` into system_server); Denial `sound/vibration`, `sound/keyboardVibration`,
+`sound/swipeVibration` true. Not felt yet.
+
 ### 2026-12-15: our own sounds (no new image)
 
 devices/tetris/rice/sounds.py (stdlib only) writes six short dot sounds: notify-dots, -chime,
