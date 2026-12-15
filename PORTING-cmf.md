@@ -32,6 +32,22 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: dot styles looked at as a user, fixed (no new image)
+
+User report: some text not dotted, clock too big, dots read as solid, clock squished to the top. Seen and fixed:
+- Dots touched at arm's length (radius 0.42 of the pitch, about 1 px gaps): now 0.32.
+- Status bar time and battery percentage, shade clock and date were Denial's font: now `TetrisDotText` (5x7
+  dots, upper case; falls back to Denial's text for letters the font lacks), Settings → Style → "Dot-matrix
+  status text". Seen on the phone.
+- Home clock took 92 % of the width: now 60 %, centred in its tile's height. Seen.
+- App icon dots blurred together on the 8 px grid: "Bold" grid (11 px cells, radius 3.6) is the default, "Fine"
+  keeps the old one (Settings → Style → App icon dots). Thin strokes now count from a fifth of a cell (Steam, Gravity
+  Wars lost most dots before). Seen in the drawer and home.
+- The launcher caches icon images by path: a remade icon at the same path stayed the old (deleted) one and showed
+  as a white square. Dot icons are now named `name@grid-mtime.png`, older ones removed.
+- `home.py`: the clock tile spans rows 0-3 (was 0-1, with 2-3 kept empty). Not applied yet: Denial reads the
+  layout only at start, so it needs `denial.service` stopped (closes open apps).
+
 ### 2026-12-15: dot-matrix home clock, app icons and status glyphs, each with settings (no new image)
 
 Custom styles on top of Denial, each with a switch back to Denial's own look (`tetris_lock.dart`, `fork.py`,

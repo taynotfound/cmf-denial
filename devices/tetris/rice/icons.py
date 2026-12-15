@@ -140,13 +140,13 @@ def themed(src, out):
 
 def dotify(src, out):
     # src (a 256 px icon on the look's tile) again as dots: the tile, and on it a dot for every
-    # 8 px cell that the glyph covers by a third or more, in the glyph's colour there.
+    # grid cell (Settings → Style: bold or fine) that the glyph covers by a fifth or more, in the glyph's colour there.
     img = read_png(src)
     if not img or img[0] != 256 or img[1] != 256:
         return False
     w, _, px = img
     tile = px[128 * w + 20]  # inside the tile's rim, left of any glyph
-    cell, first, n = 8, 36, 23
+    cell, first, n, radius = GRIDS[GRID]
     dots = []
     for cy in range(n):
         for cx in range(n):
@@ -156,9 +156,9 @@ def dotify(src, out):
                     r, g, b, a = px[y * w + x]
                     if a >= 128 and ((r - tile[0]) ** 2 + (g - tile[1]) ** 2 + (b - tile[2]) ** 2) ** 0.5 > 60:
                         ink.append((r, g, b))
-            if len(ink) * 3 >= cell * cell:
+            if len(ink) * 5 >= cell * cell:  # a fifth: thin strokes stay
                 c = [sum(p[i] for p in ink) // len(ink) for i in range(3)]
-                dots.append(f'<circle cx="{first + (cx + 0.5) * cell}" cy="{first + (cy + 0.5) * cell}" r="3.4" '
+                dots.append(f'<circle cx="{first + (cx + 0.5) * cell}" cy="{first + (cy + 0.5) * cell}" r="{radius}" '
                             f'fill="#{c[0]:02x}{c[1]:02x}{c[2]:02x}"/>')
     if not dots:
         return False
@@ -170,13 +170,18 @@ def dotify(src, out):
     return True
 
 
+# Settings → Style (CMF) → App icon dots: cell size, first pixel, cells across, dot radius.
+GRIDS = {"bold": (11, 34, 17, 3.6), "fine": (8, 36, 23, 2.6)}
+
+
 def dot_icons():
     # Settings → Icons (CMF) → Dot-matrix icons; on unless switched off there.
     try:
         plugins = json.load(open(os.path.join(H, ".config/denial/settings.json"))).get("plugins", {})
     except (OSError, ValueError):
         return True
-    return plugins.get("tetris_icons.dots") is not False
+    grid = plugins.get("tetris_icons.grid")
+    return plugins.get("tetris_icons.dots") is not False, grid if grid in GRIDS else "bold"
 
 
 def theme_icon(name, src):
@@ -185,9 +190,12 @@ def theme_icon(name, src):
     base = plain_icon(name, src)
     if not base or not DOTS:
         return base
-    out = os.path.join(DOTTED, name + ".png")
-    if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(base):
+    # The launcher caches images by path, so a remade icon gets a new name: grid and source time in it.
+    out = os.path.join(DOTTED, f"{name}@{GRID}-{int(os.path.getmtime(base))}.png")
+    if not os.path.exists(out):
         os.makedirs(DOTTED, exist_ok=True)
+        for old in glob.glob(os.path.join(DOTTED, glob.escape(name) + "@*.png")):
+            os.remove(old)
         if not dotify(base, out):
             return base
     return out
@@ -309,7 +317,8 @@ look = sys.argv[1] if len(sys.argv) > 1 else "cmf"
 assert look in ("cmf", "off"), "usage: icons.py cmf|off"
 # Installers write several entries in a row: wait for quiet, then go again while they change.
 time.sleep(float(os.environ.get("TETRIS_ICONS_SETTLE", "2")))
-DOTS = look == "cmf" and dot_icons()
+DOTS, GRID = dot_icons()
+DOTS = DOTS and look == "cmf"
 while True:
     start = time.time()
     run(look)

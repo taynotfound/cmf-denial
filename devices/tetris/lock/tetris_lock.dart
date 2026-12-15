@@ -28,6 +28,10 @@ const tetrisHomeSize = SliderOption('tetris_home.size', initial: 100, min: 50, m
 
 /// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
 const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
+const tetrisDotIconGrid = ChoiceOption('tetris_icons.grid', initial: 'bold');
+
+/// The status bar's time and battery percentage and the shade's clock and date in the 5×7 dots.
+const tetrisDotText = SwitchOption('tetris_style.dot_text', initial: true);
 
 const _accents = {
   'orange': Color(0xFFFF6A13),
@@ -82,9 +86,20 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       choices: {'orange': 'Orange', 'white': 'White'},
     ),
     SettingsRow(
+      tetrisDotText,
+      label: 'Dot-matrix status text',
+      description: 'The status bar\'s time and battery, the shade\'s clock and date',
+    ),
+    SettingsRow(
       tetrisDotIcons,
       label: 'Dot-matrix icons',
       description: 'App icons and the status bar\'s Wi-Fi, signal and battery, drawn in dots',
+    ),
+    SettingsRow(
+      tetrisDotIconGrid,
+      label: 'App icon dots',
+      description: 'Bold: fewer, larger dots. Fine: more detail',
+      choices: {'bold': 'Bold', 'fine': 'Fine'},
     ),
   ];
 }
@@ -130,8 +145,31 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
     accent: _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!,
     grid: tetrisHomeGrid.watch(ref),
     size: tetrisHomeSize.watch(ref) / 100,
-    widthShare: 0.92,
+    widthShare: 0.6,
+    middle: true,
   );
+}
+
+/// [text] in the 5×7 dots, [height] tall; [stock] while dot text is off or for letters the font lacks.
+class TetrisDotText extends ConsumerWidget {
+  const TetrisDotText(this.text, {super.key, required this.height, required this.color, required this.stock});
+
+  final String text;
+  final double height;
+  final Color color;
+  final Widget stock;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final upper = text.toUpperCase();
+    if (!tetrisDotText.watch(ref) || upper.split('').any((c) => !_font.containsKey(c))) return stock;
+    final glyph = _text(upper);
+    final pitch = height / 7;
+    return CustomPaint(
+      size: Size(glyph.first.length * pitch, height),
+      painter: _DotPainter(glyph, pitch: pitch, lit: color),
+    );
+  }
 }
 
 /// Wi-Fi (levels 1-3), mobile signal (bars 1-4) and battery (filled in sevenths) in dots, or
@@ -221,7 +259,11 @@ class TetrisLockFace extends StatelessWidget {
     required this.grid,
     required this.size,
     this.widthShare = 0.62,
+    this.middle = false,
   });
+
+  /// Centred in the block's height too (the home tile), not hung from its top (the lock screen).
+  final bool middle;
 
   /// The most of the block's width the time may take.
   final double widthShare;
@@ -257,7 +299,9 @@ class TetrisLockFace extends StatelessWidget {
     // up whatever it holds.
     final cross = centered ? CrossAxisAlignment.center : CrossAxisAlignment.start;
     return Align(
-      alignment: centered ? Alignment.topCenter : Alignment.topLeft,
+      alignment: middle
+          ? (centered ? Alignment.center : Alignment.centerLeft)
+          : (centered ? Alignment.topCenter : Alignment.topLeft),
       child: LayoutBuilder(
       builder: (context, box) {
         // The time takes the block's width, or its height less the details, whichever is tighter.
@@ -345,7 +389,8 @@ class _DotPainter extends CustomPainter {
     final off = unlit == null ? null : (Paint()..color = unlit!);
     final hi = Paint()..color = accent ?? lit;
     final faint = dim == null ? null : (Paint()..color = dim!);
-    final r = pitch * 0.42;
+    // A clear gap between dots, so they read as dots at arm's length.
+    final r = pitch * 0.32;
     for (var y = 0; y < glyph.length; y++) {
       final row = glyph[y];
       for (var x = 0; x < row.length; x++) {

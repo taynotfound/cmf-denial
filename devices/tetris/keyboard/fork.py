@@ -170,4 +170,23 @@ patch("lib/src/launcher/widgets/home_tiles.dart",
       (re.escape("      HomeGridItemType.clock => HomeClockWidget(\n        clock: ref.watch(homeClockProvider),\n      ),"),
        "      HomeGridItemType.clock =>\n        tetrisHomeClockFor(ref, ref.watch(homeClockProvider)) ??\n"
        "            HomeClockWidget(clock: ref.watch(homeClockProvider)),"))
+# The status bar's time and percentage and the shade's clock and date in dots (Settings → Style).
+patch(glyphs,
+      (re.escape("show TetrisStatusGlyph;"), "show TetrisStatusGlyph, TetrisDotText;"),
+      (re.escape("    return StatusCapCentred(\n      extent: metrics.iconHeight,\n      fontSize: metrics.labelSize,\n      child: Text(\n        text,"),
+       "    return StatusCapCentred(\n      extent: metrics.iconHeight,\n      fontSize: metrics.labelSize,\n"
+       "      child: TetrisDotText(text, height: metrics.labelSize * 0.72, color: color, stock: Text(\n        text,"),
+      (re.escape("          fontFeatures: const [FontFeature.tabularFigures()],\n        ),\n      ),\n    );"),
+       "          fontFeatures: const [FontFeature.tabularFigures()],\n        ),\n      )),\n    );"))
+patch("lib/src/widgets/shade/status_bar.dart",
+      (re.escape("import 'status_glyphs.dart';\n"), "import 'status_glyphs.dart';\nimport '../lock/tetris_lock.dart' show TetrisDotText;\n"),
+      (re.escape("    return StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n      child: Text.rich("),
+       "    return StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n"
+       "      child: TetrisDotText(_cachedTime!, height: ShadeHeaderClock.fontSize * 0.72, color: widget.color, stock: Text.rich("),
+      (re.escape("        style: _baseStyle.copyWith(color: widget.color),\n      ),\n    );"),
+       "        style: _baseStyle.copyWith(color: widget.color),\n      )),\n    );"),
+      (re.escape("    return Text(\n      _cachedDate!,"),
+       "    return TetrisDotText(_cachedDate!, height: ShadeHeaderClock.dateFontSize * 0.72, color: widget.color, stock: Text(\n      _cachedDate!,"),
+      (re.escape("        fontWeight: FontWeight.w500,\n      ),\n    );\n  }\n}\n\nclass _StatusCluster"),
+       "        fontWeight: FontWeight.w500,\n      ),\n    ));\n  }\n}\n\nclass _StatusCluster"))
 print("forked:", d)

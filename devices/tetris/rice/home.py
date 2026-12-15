@@ -23,7 +23,8 @@ def folder(key, name, names):
     return {"id": "folder:" + key, "name": name, "apps": apps} if len(apps) > 1 else (apps or [None])[0]
 
 
-slots = [{"id": "widget:clock", "colSpan": 4, "rowSpan": 2}] + [None] * 15  # 4 columns; rows 2-3 stay free
+# 4 columns; the clock takes rows 0-3 and its dot face centres in them, not hung under the status bar.
+slots = [{"id": "widget:clock", "colSpan": 4, "rowSpan": 4}] + [None] * 15
 slots += [
     folder("chats", "Chats", ["com.whatsapp", "org.telegram.messenger", "org.thoughtcrime.securesms",
                               "org.denialwm.Messages.desktop", "org.denialwm.Calls.desktop"]),
