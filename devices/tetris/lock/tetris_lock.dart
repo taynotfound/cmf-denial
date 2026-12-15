@@ -10,7 +10,9 @@ import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/animation.dart';
+import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/rendering.dart';
+import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -22,6 +24,9 @@ import 'package:denial_flutter_sdk/system_services.dart' show mediaPlaybackProvi
 import 'package:denial_flutter_sdk/state.dart' show batteryProvider, desktopNotificationsProvider;
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/wallpaper.dart' show wallpaperDepthProvider;
+import 'package:denial_flutter_sdk/models.dart' show DesktopNotification;
+
+import '../../state/reference_shell_controller.dart' show referenceShellProvider;
 
 const tetrisLockFace = SwitchOption('tetris_lock.face', initial: true);
 const tetrisLockLayout = ChoiceOption('tetris_lock.layout', initial: 'stacked');
@@ -58,6 +63,7 @@ const tetrisAccentMode = ChoiceOption('tetris_style.accent', initial: 'orange');
 const tetrisStatusScrim = SwitchOption('tetris_style.status_scrim', initial: true);
 const tetrisEdgeNotify = SwitchOption('tetris_style.edge_notify', initial: true);
 const tetrisEdgeCharge = SwitchOption('tetris_style.edge_charge', initial: true);
+const tetrisQuickReply = SwitchOption('tetris_style.quick_reply', initial: true);
 const tetrisNotifySound = ChoiceOption('tetris_sound.notify', initial: 'dots');
 const tetrisChargeSound = ChoiceOption('tetris_sound.charge', initial: 'rise');
 
@@ -179,6 +185,12 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisEdgeCharge,
       label: 'Edge light for charging',
       description: 'When the charger goes in, light runs up both sides from the bottom and meets at the top',
+    ),
+    SettingsRow(
+      tetrisQuickReply,
+      label: 'Quick replies',
+      description: 'A Reply field under Android chat notifications (not on the lock screen). Needs the Quick '
+          'replies (CMF) app and tetris-reply.service (tools/install-reply.sh)',
     ),
     SettingsRow(
       tetrisNotifySound,
@@ -2624,3 +2636,158 @@ const Map<String, List<String>> _font = {
   'Y': ['#...#', '#...#', '.#.#.', '..#..', '..#..', '..#..', '..#..'],
   'Z': ['#####', '....#', '...#.', '..#..', '.#...', '#....', '#####'],
 };
+
+
+/// Android notifications that take a reply, as the quick-reply app lists them (tetris-reply.service copies
+/// the list here). Read once a second: cheap, and it draws no frames.
+final _replyableProvider = StreamProvider<List<Map<String, dynamic>>>((ref) async* {
+  final file = File('/run/user/1000/tetris-reply/replyable.json');
+  var last = '';
+  var list = const <Map<String, dynamic>>[];
+  while (true) {
+    try {
+      final text = file.existsSync() ? file.readAsStringSync() : '[]';
+      if (text != last) {
+        last = text;
+        list = (jsonDecode(text) as List).cast<Map<String, dynamic>>();
+        yield list;
+      }
+    } catch (_) {
+      // A half-written file: try again next second.
+    }
+    await Future<void>.delayed(const Duration(seconds: 1));
+  }
+});
+
+/// The reply key for [n]: same app label and title (or conversation title); else the app's only one.
+String? _replyKeyFor(List<Map<String, dynamic>> list, DesktopNotification n) {
+  final mine = list.where((e) => e['app'] == n.appName).toList();
+  for (final e in mine) {
+    if (e['title'] == n.summary || e['conversation'] == n.summary) return e['key'] as String?;
+  }
+  return mine.length == 1 ? mine.first['key'] as String? : null;
+}
+
+/// True while a quick reply is being typed in the shade: opening the keyboard then leaves the shade open
+/// (fork.py patches ReferenceShellController.openEdgePanel), else the field would close with it.
+bool tetrisShadeTyping = false;
+
+/// Sends one reply through tetris-reply.service; true when the app took it.
+Future<bool> _sendReply(String key, String text) async {
+  try {
+    final socket = await Socket.connect(InternetAddress('/run/user/1000/tetris-reply/sock', type: InternetAddressType.unix), 0)
+        .timeout(const Duration(seconds: 3));
+    socket.write('${jsonEncode({'key': key, 'text': text})}\n');
+    await socket.flush();
+    final answer = await utf8.decoder.bind(socket).join().timeout(const Duration(seconds: 20));
+    socket.destroy();
+    return answer.trim() == 'ok';
+  } catch (_) {
+    return false;
+  }
+}
+
+/// [child] (a notification card) with a Reply field under it, when Android lets that notification be answered.
+class TetrisQuickReply extends ConsumerStatefulWidget {
+  const TetrisQuickReply({super.key, required this.notification, required this.enabled, required this.child});
+
+  final DesktopNotification notification;
+  final bool enabled;
+  final Widget child;
+
+  @override
+  ConsumerState<TetrisQuickReply> createState() => _TetrisQuickReplyState();
+}
+
+class _TetrisQuickReplyState extends ConsumerState<TetrisQuickReply> {
+  final _text = TextEditingController();
+  final _focus = FocusNode();
+  String? _status; // 'sending', 'sent', 'failed'
+
+  @override
+  void initState() {
+    super.initState();
+    // Set before the keyboard opens (the tap focuses first), so the shade stays.
+    _focus.addListener(() => tetrisShadeTyping = _focus.hasFocus);
+  }
+
+  @override
+  void dispose() {
+    if (_focus.hasFocus) tetrisShadeTyping = false;
+    _text.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send(String key) async {
+    final text = _text.text.trim();
+    if (text.isEmpty || _status == 'sending') return;
+    setState(() => _status = 'sending');
+    final ok = await _sendReply(key, text);
+    if (!mounted) return;
+    setState(() {
+      _status = ok ? 'sent' : 'failed';
+      if (ok) _text.clear();
+    });
+    if (ok) _focus.unfocus();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.enabled || !tetrisQuickReply.watch(ref)) return widget.child;
+    if (ref.watch(referenceShellProvider.select((s) => s.locked))) return widget.child;
+    final key = _replyKeyFor(ref.watch(_replyableProvider).value ?? const [], widget.notification);
+    if (key == null) return widget.child;
+    final accent = _accentOf(ref);
+    const label = TextStyle(color: Color(0xFFFFFFFF), fontSize: 15);
+    final hint = switch (_status) {
+      'sent' => 'Sent. Reply again',
+      'failed' => 'Could not send. Try again',
+      _ => 'Reply',
+    };
+    final row = Container(
+      padding: const EdgeInsets.only(left: 14, right: 4),
+      decoration: BoxDecoration(color: const Color(0x33FFFFFF), borderRadius: BorderRadius.circular(22)),
+      child: Row(
+        children: [
+          Expanded(
+            child: Material(
+              type: MaterialType.transparency,
+              child: TextField(
+                controller: _text,
+                focusNode: _focus,
+                style: label,
+                cursorColor: accent,
+                maxLines: 1,
+                textInputAction: TextInputAction.send,
+                decoration: InputDecoration.collapsed(
+                  hintText: hint,
+                  hintStyle: TextStyle(color: _status == 'failed' ? accent : const Color(0x80FFFFFF), fontSize: 15),
+                ),
+                onSubmitted: (_) => _send(key),
+              ),
+            ),
+          ),
+          GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => _send(key),
+            child: Padding(
+              padding: const EdgeInsets.all(10),
+              child: _status == 'sending'
+                  ? TetrisDotText('...', height: 12, color: accent, stock: const Text('...'))
+                  : TetrisDotText('>', height: 14, color: accent, stock: Text('Send', style: label.copyWith(color: accent))),
+            ),
+          ),
+        ],
+      ),
+    );
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        widget.child,
+        Padding(padding: const EdgeInsets.fromLTRB(16, 0, 16, 12), child: row),
+      ],
+    );
+  }
+}

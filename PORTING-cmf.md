@@ -32,6 +32,29 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: quick replies for Android notifications (no new image)
+
+Droidloom's notification bridge (its SystemUI.apk, `NotificationBridge`) forwards actions but skips
+any whose `getRemoteInputs()` is non-null, so Denial never sees a Reply action. Our own pieces:
+- `devices/tetris/reply/android`: app `dev.tetris.reply` (Java, built by `build.sh` with the SDK's javac/d8/aapt2,
+  signed with `vault/keys/tetris-android.jks`). Its NotificationListenerService writes every shown
+  notification with a free-text reply field to `files/replyable.json` (key, package, app label, title,
+  conversation). Its receiver (not exported) fills the RemoteInput and fires the action; `--ez test true`
+  posts a test notification that answers itself ("You replied: ...").
+- `tetris-reply.service` (root, `tetris-reply-helper.py`): copies that list to
+  `/run/user/1000/tetris-reply/replyable.json` and takes `{"key","text"}` lines on
+  `/run/user/1000/tetris-reply/sock` (tay, 0600), passed to `am broadcast` without a shell.
+- Shell: `TetrisQuickReply` puts a Reply field under each matching card (same app label and title or
+  conversation title), heads-up and history, not on the lock screen. Denial's `openEdgePanel` closes
+  the shade when the keyboard opens; fork.py keeps the shade while the reply field has focus
+  (`tetrisShadeTyping`). Switch: Style (CMF) → Quick replies.
+- Installed with `tools/install-reply.sh`. Notification access for the app was granted with the user's
+  OK: `cmd notification allow_listener dev.tetris.reply/dev.tetris.reply.ReplyListener`.
+
+Seen at 15:27 (DND off for the test, back on after): one tap on the field opened the keyboard over the
+shade, "hi" + Send, the helper logged `reply request: ok`, the card changed to "You replied: hi".
+Not tested with a real chat app (WhatsApp etc.): those match by app label and title.
+
 ### 2026-12-15: lag fix, idle loops stop after 12 s (no new image)
 
 The user: "getting real laggy here and there". Measured deniald CPU on an idle home screen (utime+stime

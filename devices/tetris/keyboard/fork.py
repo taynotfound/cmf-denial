@@ -221,7 +221,11 @@ patch("lib/src/widgets/shade/status_bar.dart",
 # Notification pop-ups: a spring entrance and a running-out row of dots (Style (CMF) → Notification pop-ups).
 patch("lib/src/widgets/notification_banner.dart",
       (re.escape("import 'dart:async';\n"),
-       "import 'dart:async';\nimport 'lock/tetris_lock.dart' show TetrisBannerFx, TetrisBannerTransition;\n"))
+       "import 'dart:async';\nimport 'lock/tetris_lock.dart' show TetrisBannerFx, TetrisBannerTransition, TetrisQuickReply;\n"))
+# Quick replies: a Reply field under Android chat notifications (heads-up and history).
+patch("lib/src/widgets/mobile_notification_card.dart",
+      (re.escape("        child: widget.surfaceBuilder?.call(context, card) ?? card,\n"),
+       "        child: () {\n          final replyable = TetrisQuickReply(notification: widget.notification, enabled: widget.interactive && widget.previewMode == NotificationPreviewMode.full, child: card);\n          return widget.surfaceBuilder?.call(context, replyable) ?? replyable;\n        }(),\n"))
 patch("lib/src/widgets/mobile_notification_banner.dart",
       (re.escape("        transitionBuilder: (child, animation) => RepaintBoundary(\n          child: SlideTransition("),
        "        transitionBuilder: (child, animation) => RepaintBoundary(\n          child: TetrisBannerTransition(animation: animation, child: SlideTransition("),
@@ -305,5 +309,12 @@ patch("lib/src/core/denial_shell.dart",
        "import '../widgets/mobile_screenshot_flash.dart';\nimport '../widgets/lock/tetris_lock.dart' show TetrisEdgeLights;\n"),
       (re.escape("            const MobileScreenshotFlash(),\n          ],\n"),
        "            const MobileScreenshotFlash(),\n            const TetrisEdgeLights(),\n          ],\n"))
+
+# Quick replies: the keyboard opening for a reply field in the shade leaves the shade open.
+patch("lib/src/state/reference_shell_controller.dart",
+      (re.escape("import 'dart:async';\n"),
+       "import 'dart:async';\nimport '../widgets/lock/tetris_lock.dart' show tetrisShadeTyping;\n"),
+      (re.escape("      gesture: GestureDragPhase.idle,\n      quickSettingsVisible: false,\n      quickSettingsDragged: false,\n      quickSettingsDragActive: false,\n    );\n  }\n\n  /// Dismisses the software keyboard"),
+       "      gesture: GestureDragPhase.idle,\n      quickSettingsVisible: tetrisShadeTyping && state.quickSettingsVisible,\n      quickSettingsDragged: false,\n      quickSettingsDragActive: false,\n    );\n  }\n\n  /// Dismisses the software keyboard"))
 
 print("forked:", d)

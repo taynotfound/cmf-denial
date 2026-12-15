@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android" package="dev.tetris.reply">
+    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+    <application android:label="Quick replies (CMF)" android:allowBackup="false">
+        <!-- Reads notifications to find reply fields; granted with cmd notification allow_listener. -->
+        <service android:name=".ReplyListener" android:exported="true"
+            android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE">
+            <intent-filter>
+                <action android:name="android.service.notification.NotificationListenerService" />
+            </intent-filter>
+        </service>
+        <!-- Not exported: only root (the shell's helper, via am broadcast) and this app can reach it. -->
+        <receiver android:name=".ReplyReceiver" android:exported="false" />
+    </application>
+</manifest>
