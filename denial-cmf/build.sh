@@ -98,6 +98,8 @@ repack denial
 repack denial-plugin-manager
 
 # wallpaper-depth: phonewave's, rebuilt with phonewave/*.patch (PanVK's adapter), same models.
+# Off (CMF_DEPTH=1 builds it): on the phone its models held the GPU and froze the screen for minutes.
+if [ "${CMF_DEPTH:-0}" = 1 ]; then
 depth=$(fetch wallpaper-depth)
 git clone -q --depth 1 https://github.com/denialwm/phonewave.git "$WORK/phonewave"
 git -C "$WORK/phonewave" -c user.name=cmf-denial -c user.email=cmf-denial@users.noreply.github.com \
@@ -109,4 +111,5 @@ echo "phonewave $(git -C "$WORK/phonewave" rev-parse --short HEAD~1), upstream w
 install -m755 "$WORK/phonewave/services/wallpaper/wallpaper-depth/target/release/wallpaper-depth" \
     "$WORK/wallpaper-depth/usr/bin/wallpaper-depth"
 repack wallpaper-depth "$depth"
+fi
 ls "$OUT"

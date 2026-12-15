@@ -63,14 +63,15 @@ jobs:
         if: steps.key.outputs.skip != '1'
         run: |
           cd out
-          repo-add -q cmf-denial.db.tar.gz denial-*.pkg.tar.* wallpaper-depth-*.pkg.tar.*
+          pkgs=$(ls denial-*.pkg.tar.* wallpaper-depth-*.pkg.tar.* 2>/dev/null)  # wallpaper-depth only with CMF_DEPTH=1
+          repo-add -q cmf-denial.db.tar.gz $pkgs
           rm -f cmf-denial.db cmf-denial.db.tar.gz.old; cp cmf-denial.db.tar.gz cmf-denial.db  # repo-add made it a link
           printf '%s' "${{ steps.key.outputs.key }}" > cmf-denial.key
           gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$RELEASE" \
             -R "$GITHUB_REPOSITORY" --title "Denial (CMF) pacman repository" --latest=false \
             --notes "Server = https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE (see denial-cmf/README.md)"
           # Packages first, then the database that names them; old packages last.
-          gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber denial-*.pkg.tar.* wallpaper-depth-*.pkg.tar.*
+          gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber $pkgs
           gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber cmf-denial.db cmf-denial.db.tar.gz cmf-denial.key
           for old in $(gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -E '^(denial|wallpaper-depth)-'); do
             [ -e "$old" ] || gh release delete-asset "$RELEASE" "$old" -y -R "$GITHUB_REPOSITORY"

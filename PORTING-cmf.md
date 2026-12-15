@@ -32,6 +32,25 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: depth effect: wallpaper-depth finds PanVK, then freezes the screen (no new image)
+
+Patch `denial-cmf/phonewave/0001-...patch`: `InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER` in `gpu.rs`
+(PanVK reports conformance 0.0.0.0). `denial-cmf/build.sh` rebuilt it on CI (run 49529687126, success) as
+`wallpaper-depth 2026.12.09.r3-1.7` in `[cmf-denial]`.
+
+Seen on the phone:
+- Without `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`: still "Error: no Vulkan GPU" (PanVK refuses arch v11 then).
+- With it, `wallpaper-depth mask` on a camera photo ran on the GPU, and the user reported "Screen froze". Load
+  went to 17; the kernel, network and ssh stayed up; `pkill -9 wallpaper-depth` ended it. The screen drew again
+  (clock moved on), no panthor faults in the kernel log. No mask was written.
+- `deniald`'s environment has `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`, so Denial picking a photo wallpaper would run
+  our build the same way. Upstream's package is back on the phone (fails fast), and `build.sh` builds
+  wallpaper-depth only with `CMF_DEPTH=1`, so `[cmf-denial]` drops it on the next run.
+
+Guess, not checked: the models' long compute dispatches hold the GPU (one Panthor queue, no preemption between
+our compositor and a compute job), so deniald cannot present. Options: run the mask on the CPU (slow, but once per
+wallpaper), split the dispatches smaller, or a lower Panthor group priority for the job.
+
 ### 2026-12-15: dot styles looked at as a user, fixed (no new image)
 
 User report: some text not dotted, clock too big, dots read as solid, clock squished to the top. Seen and fixed:
