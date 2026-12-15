@@ -23,8 +23,8 @@ def patch(rel, *pairs):
 # A package of its own, with the kit's packages found by absolute path.
 patch("pubspec.yaml",
       (r"^name: denial_desktop\n", "name: tetris_desktop\n"),
-      (r"^description: [^\n]*\n", "description: Denial's reference desktop with the tetris keyboard.\n"),
-      (r"\n  name: Reference Desktop\n", "\n  name: Tetris Desktop\n"),
+      (r"^description: [^\n]*\n", "description: Custom styles for Denial on the CMF Phone 1 (keyboard, game controller, dot-matrix clocks, icons, status bar).\n"),
+      (r"\n  name: Reference Desktop\n", "\n  name: CMF Styles\n"),
       (r"path: \.\./denial_clock/ui\n", f"path: {runtime}/plugins/denial_clock/ui\n"),
       (r"path: \.\./\.\./packages/denial_flutter_sdk\n", f"path: {runtime}/packages/denial_flutter_sdk\n"),
       (r"path: \.\./\.\./packages/denial_sdk\n", f"path: {runtime}/packages/denial_sdk\n"))
@@ -175,18 +175,18 @@ patch(glyphs,
       (re.escape("show TetrisStatusGlyph;"), "show TetrisStatusGlyph, TetrisDotText;"),
       (re.escape("    return StatusCapCentred(\n      extent: metrics.iconHeight,\n      fontSize: metrics.labelSize,\n      child: Text(\n        text,"),
        "    return StatusCapCentred(\n      extent: metrics.iconHeight,\n      fontSize: metrics.labelSize,\n"
-       "      child: TetrisDotText(text, height: metrics.labelSize * 0.72, color: color, stock: Text(\n        text,"),
+       "      child: TetrisDotText(text, height: metrics.labelSize * 0.9, color: color, stock: Text(\n        text,"),
       (re.escape("          fontFeatures: const [FontFeature.tabularFigures()],\n        ),\n      ),\n    );"),
        "          fontFeatures: const [FontFeature.tabularFigures()],\n        ),\n      )),\n    );"))
 patch("lib/src/widgets/shade/status_bar.dart",
       (re.escape("import 'status_glyphs.dart';\n"), "import 'status_glyphs.dart';\nimport '../lock/tetris_lock.dart' show TetrisDotText;\n"),
       (re.escape("    return StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n      child: Text.rich("),
        "    return StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n"
-       "      child: TetrisDotText(_cachedTime!, height: ShadeHeaderClock.fontSize * 0.72, color: widget.color, stock: Text.rich("),
+       "      child: TetrisDotText(_cachedTime!, height: ShadeHeaderClock.fontSize * 0.9, color: widget.color, stock: Text.rich("),
       (re.escape("        style: _baseStyle.copyWith(color: widget.color),\n      ),\n    );"),
        "        style: _baseStyle.copyWith(color: widget.color),\n      )),\n    );"),
       (re.escape("    return Text(\n      _cachedDate!,"),
-       "    return TetrisDotText(_cachedDate!, height: ShadeHeaderClock.dateFontSize * 0.72, color: widget.color, stock: Text(\n      _cachedDate!,"),
+       "    return TetrisDotText(_cachedDate!, height: ShadeHeaderClock.dateFontSize * 0.8, color: widget.color, stock: Text(\n      _cachedDate!,"),
       (re.escape("        fontWeight: FontWeight.w500,\n      ),\n    );\n  }\n}\n\nclass _StatusCluster"),
        "        fontWeight: FontWeight.w500,\n      ),\n    ));\n  }\n}\n\nclass _StatusCluster"))
 print("forked:", d)

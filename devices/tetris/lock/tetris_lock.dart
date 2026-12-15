@@ -293,7 +293,7 @@ class TetrisLockFace extends StatelessWidget {
     final capacity = power.capacity;
     final charging = power.state == 'charging' || power.fastCharge;
     final low = !charging && capacity != null && capacity <= 15;
-    final unlit = grid ? const Color(0x16FFFFFF) : null;
+    final unlit = grid ? const Color(0x0DFFFFFF) : null; // faint: the digits must stay apart
 
     // Rows line up on their own (centre or left edge), so every layer (time, date, status) lines
     // up whatever it holds.
