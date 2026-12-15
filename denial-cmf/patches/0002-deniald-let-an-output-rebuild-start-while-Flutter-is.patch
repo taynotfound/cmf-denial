@@ -1,0 +1,70 @@
+From 450fc98aacff64bff32596e47aaf99fe39adf38c Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Tue, 15 Dec 2026 10:37:16 +0100
+Subject: [PATCH 2/3] deniald: let an output rebuild start while Flutter is
+ drawing
+
+A display color change (the shade's saturation bar) rebuilds the output
+pools, which waits until no frame is in flight. Every rescan while it
+waited marked the outputs dirty, so Flutter drew another frame, which was
+in flight at the next check: deniald rescanned about 360 times a second
+and the screen froze until the session restarted. While a rebuild waits,
+a rescan that finds nothing changed no longer asks for a frame.
+---
+ .../deniald/flutter_event_loop/reconfiguration.rs    | 12 +++++++++---
+ compositor/src/bin/deniald/runtime_state.rs          |  2 ++
+ 2 files changed, 11 insertions(+), 3 deletions(-)
+
+diff --git a/compositor/src/bin/deniald/flutter_event_loop/reconfiguration.rs b/compositor/src/bin/deniald/flutter_event_loop/reconfiguration.rs
+index 2b08f35..04f108b 100644
+--- a/compositor/src/bin/deniald/flutter_event_loop/reconfiguration.rs
++++ b/compositor/src/bin/deniald/flutter_event_loop/reconfiguration.rs
+@@ -152,11 +152,15 @@ impl Session<'_, '_> {
+                 "a display can be lit again; rebuilding presentation state"
+             );
+         }
+-        if !topology_deferred {
+-            events.output_control_dirty = true;
+-        }
+         let changed = !topology_deferred
+             && (outputs.len() != scanouts.len() || output_properties_changed(&outputs, scanouts));
++        // While a reconfiguration waits for frames in flight, the repeated
++        // rescans must not ask Flutter for another frame: that frame would be
++        // in flight on the next check, and the rebuild would never start
++        // (seen with the shade's saturation bar, ~360 rescans a second).
++        if !topology_deferred && (changed || !events.topology_draining) {
++            events.output_control_dirty = true;
++        }
+         if !topology_deferred {
+             info!(
+                 connected_outputs = outputs.len(),
+@@ -210,11 +214,13 @@ impl Session<'_, '_> {
+             // Finish any ready old-topology batch before creating the common
+             // rollback point used by the hotplug transaction.
+             self.events.topology_dirty = true;
++            self.events.topology_draining = true;
+             self.events.kms_reconfigure_requested = kms_reconfigure_requested;
+             self.events.resident_geometry_reconfigure_requested =
+                 resident_geometry_reconfigure_requested;
+             return self.drain_frames_before_reconfiguration();
+         }
++        self.events.topology_draining = false;
+         if !scanout_rebased {
+             self.scheduler
+                 .prepare_reconfiguration(self.scanouts, &mut self.events)?;
+diff --git a/compositor/src/bin/deniald/runtime_state.rs b/compositor/src/bin/deniald/runtime_state.rs
+index f16afc1..6517a20 100644
+--- a/compositor/src/bin/deniald/runtime_state.rs
++++ b/compositor/src/bin/deniald/runtime_state.rs
+@@ -110,6 +110,8 @@ pub(super) struct RuntimeState {
+     pub(super) session_end: session_end::SessionEnd,
+     pub(super) native_escape_shortcut: NativeEscapeShortcut,
+     pub(super) topology_dirty: bool,
++    /// A reconfiguration waits for the frames in flight to finish.
++    pub(super) topology_draining: bool,
+     pub(super) output_power_requests: BTreeMap<OutputId, bool>,
+     pub(super) kms_reconfigure_requested: bool,
+     pub(super) kms_presentation_recovery_requested: bool,
+-- 
+2.56.1
+

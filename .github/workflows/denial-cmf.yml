@@ -1,0 +1,74 @@
+# Denial for the CMF Phone 1: upstream's Denial package with denial-cmf/patches,
+# published as the pacman repository [cmf-denial] in the release "denial-repo".
+# Runs daily, so a new Denial release reaches the phone without anyone acting;
+# a key of upstream version + patches + build script skips unchanged builds.
+name: Denial (CMF)
+
+on:
+  schedule:
+    - cron: "17 5 * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["denial-cmf/**", ".github/workflows/denial-cmf.yml"]
+
+permissions:
+  contents: write
+
+concurrency:
+  group: denial-cmf
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
+    container: menci/archlinuxarm:base-devel
+    env:
+      GH_TOKEN: ${{ github.token }}
+      RELEASE: denial-repo
+    steps:
+      - name: Tools
+        run: |
+          pacman -Syu --noconfirm --needed git github-cli rustup clang pkgconf python \
+            libinput libxkbcommon seatd systemd mesa libdrm lua libwacom wayland libei expat \
+            vulkan-headers vulkan-icd-loader fontconfig
+          useradd -m builder
+          echo 'builder ALL=(ALL) NOPASSWD: /usr/bin/pacman' > /etc/sudoers.d/builder
+
+      - uses: actions/checkout@v4
+
+      - name: Decide
+        id: key
+        run: |
+          git config --global --add safe.directory "$PWD"
+          up=$(curl -fsSL https://packages.denialwm.org/arch/aarch64/denial.db | bsdtar -xOf - '*/desc' \
+            | awk '/^%NAME%/{getline; n=$0} /^%VERSION%/{getline; if (n=="denial") print}')
+          key="$up $(cat denial-cmf/build.sh denial-cmf/patches/*.patch | sha256sum | cut -c1-16)"
+          old=$(gh release download "$RELEASE" -p cmf-denial.key -O - -R "$GITHUB_REPOSITORY" 2>/dev/null || true)
+          echo "upstream $up; key '$key', published '$old'"
+          echo "key=$key" >> "$GITHUB_OUTPUT"
+          if [ "$key" = "$old" ] && [ "${{ github.event_name }}" = schedule ]; then echo skip=1 >> "$GITHUB_OUTPUT"; fi
+
+      - name: Build
+        if: steps.key.outputs.skip != '1'
+        run: |
+          chown -R builder: "$PWD"
+          su - builder -c "cd '$PWD' && CMF_BUILD=${{ github.run_number }} denial-cmf/build.sh out"
+
+      - name: Publish
+        if: steps.key.outputs.skip != '1'
+        run: |
+          cd out
+          repo-add -q cmf-denial.db.tar.gz denial-*.pkg.tar.*
+          cp -L cmf-denial.db.tar.gz cmf-denial.db; rm -f cmf-denial.db.tar.gz.old
+          printf '%s' "${{ steps.key.outputs.key }}" > cmf-denial.key
+          gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$RELEASE" \
+            -R "$GITHUB_REPOSITORY" --title "Denial (CMF) pacman repository" --latest=false \
+            --notes "Server = https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE (see denial-cmf/README.md)"
+          # Packages first, then the database that names them; old packages last.
+          gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber denial-*.pkg.tar.*
+          gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber cmf-denial.db cmf-denial.db.tar.gz cmf-denial.key
+          for old in $(gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep '^denial-'); do
+            [ -e "$old" ] || gh release delete-asset "$RELEASE" "$old" -y -R "$GITHUB_REPOSITORY"
+          done

@@ -1,0 +1,265 @@
+From 8567a124b7d5f4a5003df7f457aae2c2bd5532f8 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Tue, 15 Dec 2026 10:37:16 +0100
+Subject: [PATCH 3/3] Home: a switch to keep new apps in the drawer
+
+With the app drawer on, the home editor gets "New apps on home". Off,
+apps installed later are only in the drawer; home keeps what was placed
+there. Turned back on, the apps only in the drawer come back to home.
+Saved as newAppsToHome in the home layout file (default on, as before).
+---
+ .../controllers/home_grid_controller.dart     | 28 +++++++++++++++++++
+ .../controllers/home_grid_layout.dart         |  8 ++++--
+ .../repositories/home_layout_repository.dart  |  7 +++++
+ .../lib/src/launcher/home_surface.dart        |  2 ++
+ .../launcher/widgets/home_page_editor.dart    | 19 +++++++++++++
+ 5 files changed, 62 insertions(+), 2 deletions(-)
+
+diff --git a/packages/denial_flutter_sdk/lib/src/launcher/controllers/home_grid_controller.dart b/packages/denial_flutter_sdk/lib/src/launcher/controllers/home_grid_controller.dart
+index 56448c9..432d2f2 100644
+--- a/packages/denial_flutter_sdk/lib/src/launcher/controllers/home_grid_controller.dart
++++ b/packages/denial_flutter_sdk/lib/src/launcher/controllers/home_grid_controller.dart
+@@ -66,6 +66,7 @@ class HomeGridState {
+     this.page = 0,
+     this.pages = 0,
+     this.drawer = false,
++    this.newAppsToHome = true,
+     this.sharedBottomRow = false,
+   }) : slots = List.unmodifiable(slots);
+ 
+@@ -74,6 +75,7 @@ class HomeGridState {
+     required this.page,
+     required this.pages,
+     required this.drawer,
++    required this.newAppsToHome,
+     required this.sharedBottomRow,
+   });
+ 
+@@ -87,6 +89,9 @@ class HomeGridState {
+   /// A swipe up on home opens every app in a drawer.
+   final bool drawer;
+ 
++  /// With the drawer on, new apps also get a place on home.
++  final bool newAppsToHome;
++
+   /// The first page's bottom row shows on every page.
+   final bool sharedBottomRow;
+ 
+@@ -98,6 +103,7 @@ class HomeGridState {
+     int? page,
+     int? pages,
+     bool? drawer,
++    bool? newAppsToHome,
+     bool? sharedBottomRow,
+   }) {
+     return HomeGridState._(
+@@ -105,6 +111,7 @@ class HomeGridState {
+       page: page ?? this.page,
+       pages: pages ?? this.pages,
+       drawer: drawer ?? this.drawer,
++      newAppsToHome: newAppsToHome ?? this.newAppsToHome,
+       sharedBottomRow: sharedBottomRow ?? this.sharedBottomRow,
+     );
+   }
+@@ -180,6 +187,7 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
+       final savedLayout = orientation == null
+           ? saved.unassigned
+           : saved.layouts[orientation];
++      HomeGridLayout.placeNewApps = !saved.drawer || saved.newAppsToHome;
+       final slots = HomeGridLayout.initialSlotsForApps(
+         apps,
+         localApps,
+@@ -189,6 +197,7 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
+         slots: slots,
+         pages: orientation == null ? 0 : saved.pages[orientation] ?? 0,
+         drawer: saved.drawer,
++        newAppsToHome: saved.newAppsToHome,
+         sharedBottomRow: saved.sharedBottomRow,
+       );
+       if (!_isBuildActive(generation)) {
+@@ -451,6 +460,24 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
+     if (current == null || current.drawer == drawer) return;
+     state = AsyncData(current.copyWith(drawer: drawer));
+     _save(current.slots);
++    _placeNewApps(state.asData!.value);
++  }
++
++  /// With the drawer on, whether new apps also get a place on home. Turned
++  /// back on, the apps only in the drawer come back to home.
++  void setNewAppsToHome(bool newAppsToHome) {
++    final current = state.asData?.value;
++    if (current == null || current.newAppsToHome == newAppsToHome) return;
++    state = AsyncData(current.copyWith(newAppsToHome: newAppsToHome));
++    _save(current.slots);
++    _placeNewApps(state.asData!.value);
++  }
++
++  void _placeNewApps(HomeGridState grid) {
++    final place = !grid.drawer || grid.newAppsToHome;
++    if (HomeGridLayout.placeNewApps == place) return;
++    HomeGridLayout.placeNewApps = place;
++    if (place) unawaited(refreshDesktopApps());
+   }
+ 
+   /// Shares the first page's bottom row; items in the other pages' bottom
+@@ -626,6 +653,7 @@ class HomeGridController extends AsyncNotifier<HomeGridState> {
+                   if (value > 0) key: value,
+               },
+               drawer: shown?.drawer ?? false,
++              newAppsToHome: shown?.newAppsToHome ?? true,
+               sharedBottomRow: shown?.sharedBottomRow ?? false,
+             ),
+           ),
+diff --git a/packages/denial_flutter_sdk/lib/src/launcher/controllers/home_grid_layout.dart b/packages/denial_flutter_sdk/lib/src/launcher/controllers/home_grid_layout.dart
+index d5139fc..c4534b0 100644
+--- a/packages/denial_flutter_sdk/lib/src/launcher/controllers/home_grid_layout.dart
++++ b/packages/denial_flutter_sdk/lib/src/launcher/controllers/home_grid_layout.dart
+@@ -27,6 +27,10 @@ class HomeGridLayout {
+   /// keep theirs free.
+   static bool sharedBottomRow = false;
+ 
++  /// False when home keeps only the apps placed there: the drawer is on and
++  /// new apps go only to it (`HomeSavedLayouts.newAppsToHome`).
++  static bool placeNewApps = true;
++
+   static const double gridGap = 22;
+   static const int minPages = 1;
+ 
+@@ -135,7 +139,7 @@ class HomeGridLayout {
+       slots = placeItemInFirstFreeSlot(slots, clock);
+     }
+     for (final item in appsById.values) {
+-      if (used.contains(item.id)) {
++      if (used.contains(item.id) || (savedLayout != null && !placeNewApps)) {
+         continue;
+       }
+       slots = placeItemAfter(slots, savedLayout?.length ?? 0, item);
+@@ -184,7 +188,7 @@ class HomeGridLayout {
+     }
+ 
+     for (final item in appsById.values) {
+-      if (placedIds.contains(item.id)) {
++      if (placedIds.contains(item.id) || !placeNewApps) {
+         continue;
+       }
+       next = placeItemAfter(next, currentSlots.length, item);
+diff --git a/packages/denial_flutter_sdk/lib/src/launcher/repositories/home_layout_repository.dart b/packages/denial_flutter_sdk/lib/src/launcher/repositories/home_layout_repository.dart
+index 611011a..e184db1 100644
+--- a/packages/denial_flutter_sdk/lib/src/launcher/repositories/home_layout_repository.dart
++++ b/packages/denial_flutter_sdk/lib/src/launcher/repositories/home_layout_repository.dart
+@@ -10,6 +10,7 @@ class HomeSavedLayouts {
+     this.unassigned,
+     this.pages = const {},
+     this.drawer = false,
++    this.newAppsToHome = true,
+     this.sharedBottomRow = false,
+   });
+ 
+@@ -22,6 +23,10 @@ class HomeSavedLayouts {
+   /// A swipe up on home opens every app in a drawer.
+   final bool drawer;
+ 
++  /// With the drawer on, newly installed apps also get a place on home;
++  /// off, they are only in the drawer.
++  final bool newAppsToHome;
++
+   /// The bottom row of the first page shows on every page; the other pages
+   /// leave their bottom row free.
+   final bool sharedBottomRow;
+@@ -67,6 +72,7 @@ class HomeLayoutRepository {
+                 orientation: count,
+         },
+         drawer: decoded['drawer'] == true,
++        newAppsToHome: decoded['newAppsToHome'] != false,
+         sharedBottomRow: decoded['sharedBottomRow'] == true,
+       );
+     } on Object {
+@@ -90,6 +96,7 @@ class HomeLayoutRepository {
+               key.name: value,
+           },
+         'drawer': saved.drawer,
++        'newAppsToHome': saved.newAppsToHome,
+         'sharedBottomRow': saved.sharedBottomRow,
+       });
+       await file.writeAsString('$payload\n', flush: true);
+diff --git a/plugins/denial_desktop/lib/src/launcher/home_surface.dart b/plugins/denial_desktop/lib/src/launcher/home_surface.dart
+index ea07394..0fa3cf8 100644
+--- a/plugins/denial_desktop/lib/src/launcher/home_surface.dart
++++ b/plugins/denial_desktop/lib/src/launcher/home_surface.dart
+@@ -584,6 +584,8 @@ class _HomeSurfaceState extends ConsumerState<HomeSurface>
+       page: grid.page,
+       drawer: grid.drawer,
+       sharedBottomRow: grid.sharedBottomRow,
++      newAppsToHome: grid.newAppsToHome,
++      onNewAppsToHome: gridController.setNewAppsToHome,
+       onOpenPage: _openPage,
+       onAddPage: () => gridController.addPage(geometry.pageSize),
+       onRemovePage: _removePage,
+diff --git a/plugins/denial_desktop/lib/src/launcher/widgets/home_page_editor.dart b/plugins/denial_desktop/lib/src/launcher/widgets/home_page_editor.dart
+index 988e9fd..b44cb50 100644
+--- a/plugins/denial_desktop/lib/src/launcher/widgets/home_page_editor.dart
++++ b/plugins/denial_desktop/lib/src/launcher/widgets/home_page_editor.dart
+@@ -24,6 +24,8 @@ class HomePageEditor extends StatelessWidget {
+     required this.page,
+     required this.drawer,
+     required this.sharedBottomRow,
++    this.newAppsToHome = true,
++    this.onNewAppsToHome,
+     required this.onOpenPage,
+     required this.onAddPage,
+     required this.onRemovePage,
+@@ -38,6 +40,8 @@ class HomePageEditor extends StatelessWidget {
+   final int page;
+   final bool drawer;
+   final bool sharedBottomRow;
++  final bool newAppsToHome;
++  final ValueChanged<bool>? onNewAppsToHome;
+   final ValueChanged<int> onOpenPage;
+   final VoidCallback onAddPage;
+   final ValueChanged<int> onRemovePage;
+@@ -120,6 +124,8 @@ class HomePageEditor extends StatelessWidget {
+               _HomeEditorSettings(
+                 drawer: drawer,
+                 sharedBottomRow: sharedBottomRow,
++                newAppsToHome: newAppsToHome,
++                onNewAppsToHome: onNewAppsToHome,
+                 onDrawer: onDrawer,
+                 onSharedBottomRow: onSharedBottomRow,
+                 onDone: onDone,
+@@ -254,6 +260,8 @@ class _HomeEditorSettings extends StatelessWidget {
+   const _HomeEditorSettings({
+     required this.drawer,
+     required this.sharedBottomRow,
++    required this.newAppsToHome,
++    required this.onNewAppsToHome,
+     required this.onDrawer,
+     required this.onSharedBottomRow,
+     required this.onDone,
+@@ -261,6 +269,8 @@ class _HomeEditorSettings extends StatelessWidget {
+ 
+   final bool drawer;
+   final bool sharedBottomRow;
++  final bool newAppsToHome;
++  final ValueChanged<bool>? onNewAppsToHome;
+   final ValueChanged<bool> onDrawer;
+   final ValueChanged<bool> onSharedBottomRow;
+   final VoidCallback onDone;
+@@ -300,6 +310,15 @@ class _HomeEditorSettings extends StatelessWidget {
+                       value: drawer,
+                       onChanged: onDrawer,
+                     ),
++                    if (drawer && onNewAppsToHome != null)
++                      _HomeEditorSwitch(
++                        icon: Icons.add_to_home_screen_rounded,
++                        // shortcut: English only; move to the SDK's ARB files when upstreamed.
++                        label: 'New apps on home',
++                        detail: 'Off: new apps go only to the drawer',
++                        value: newAppsToHome,
++                        onChanged: onNewAppsToHome!,
++                      ),
+                     _HomeEditorSwitch(
+                       icon: Icons.dock_rounded,
+                       label: l10n.homeEditorSharedRow,
+-- 
+2.56.1
+
