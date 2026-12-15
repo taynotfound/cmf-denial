@@ -32,6 +32,17 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: analog and word clock faces (no new image)
+
+The "Clock face" choice (Lock (CMF) and Home clock (CMF), was "Time") gained Analog and Words.
+Seen on the home screen: Analog at 14:13 (a dim disc of dots 23 across, hour marks with 12 in the
+accent, hands as dot lines, an accent second dot gliding round with a short tail; the disc was then
+dimmed from 0x24 to 0x12 white so the hands stand out) and Words ("IT IS TEN PAST TWO", then
+"IT IS A QUARTER PAST TWO"; letters padded to 5 dots after the first try clipped the right edge).
+Under the words one accent dot per minute past the five (not seen: minute 15 has none). Both faces
+morph like the digits when the time changes. The home clock was set back to One line afterwards.
+Not seen: either face on the lock screen.
+
 ### 2026-12-15: quick settings tile animations (no new image)
 
 Built and installed; the shade opens and tiles toggle as before (rotation off and on again). Not seen

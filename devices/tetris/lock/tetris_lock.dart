@@ -72,9 +72,9 @@ final class TetrisLockSettings implements ShellSettingsPage {
     SettingsRow(tetrisLockFace, label: 'Dot-matrix lock screen', description: 'Off: Denial\'s own clock styles'),
     SettingsRow(
       tetrisLockLayout,
-      label: 'Time',
-      description: 'Hours over minutes, or on one line',
-      choices: {'stacked': 'Stacked', 'line': 'One line'},
+      label: 'Clock face',
+      description: 'Digits stacked or on one line, an analog clock in dots, or the time in words',
+      choices: {'stacked': 'Stacked', 'line': 'One line', 'analog': 'Analog', 'words': 'Words'},
     ),
     SettingsRow(
       tetrisLockAlign,
@@ -205,9 +205,9 @@ final class TetrisHomeClockSettings implements ShellSettingsPage {
     SettingsRow(tetrisHomeFace, label: 'Dot-matrix clock', description: 'Off: Denial\'s own home clock'),
     SettingsRow(
       tetrisHomeLayout,
-      label: 'Time',
-      description: 'On one line, or hours over minutes',
-      choices: {'line': 'One line', 'stacked': 'Stacked'},
+      label: 'Clock face',
+      description: 'Digits on one line or stacked, an analog clock in dots, or the time in words',
+      choices: {'line': 'One line', 'stacked': 'Stacked', 'analog': 'Analog', 'words': 'Words'},
     ),
     SettingsRow(
       tetrisHomeAlign,
@@ -238,6 +238,7 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
     parts: const {HomeClockPart.time, HomeClockPart.date, HomeClockPart.status},
     showStatus: true,
     stacked: tetrisHomeLayout.watch(ref) == 'stacked',
+    style: tetrisHomeLayout.watch(ref),
     centered: tetrisHomeAlign.watch(ref) != 'left',
     accent: _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!,
     grid: tetrisHomeGrid.watch(ref),
@@ -444,6 +445,7 @@ Widget? tetrisLockFaceFor(WidgetRef ref, HomeClockInfo clock, Set<HomeClockPart>
     parts: parts,
     showStatus: showStatus,
     stacked: tetrisLockLayout.watch(ref) != 'line',
+    style: tetrisLockLayout.watch(ref),
     centered: tetrisLockAlign.watch(ref) != 'left',
     accent: _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!,
     grid: tetrisLockGrid.watch(ref),
@@ -470,7 +472,11 @@ class TetrisLockFace extends StatelessWidget {
     this.weather,
     this.animate = true,
     this.unread = const [],
+    this.style = 'line',
   });
+
+  /// 'analog' or 'words' for those faces; anything else is digits ([stacked] or not).
+  final String style;
 
   /// Apps with unread notifications: one accent dot each under the status.
   final List<String> unread;
@@ -508,7 +514,11 @@ class TetrisLockFace extends StatelessWidget {
     final hours = isTwentyFourHourClock(context)
         ? now.hour.toString().padLeft(2, '0')
         : (now.hour % 12 == 0 ? 12 : now.hour % 12).toString().padLeft(2, '0');
-    final time = stacked ? [_text(hours), _text(minutes)] : [_text('$hours:$minutes')];
+    final time = switch (style) {
+      'analog' => [_analog(now)],
+      'words' => [_words(now)],
+      _ => stacked ? [_text(hours), _text(minutes)] : [_text('$hours:$minutes')],
+    };
     final date = _text('${_weekdays[now.weekday - 1]} ${now.day} ${_months[now.month - 1]}');
 
     final power = clock.power;
@@ -528,12 +538,14 @@ class TetrisLockFace extends StatelessWidget {
       builder: (context, box) {
         // The time takes the block's width, or its height less the details, whichever is tighter.
         final cols = time.map((line) => line.first.length).reduce(math.max);
-        final rows = time.length * 7 + (time.length - 1);
+        final rows = time.fold(0, (n, line) => n + line.length) + (time.length - 1);
+        // The words need the room; a 65-dot-wide block at the digits' share would be too small to read.
+        final share = style == 'words' ? math.max(widthShare, 0.86) : widthShare;
         final small = (box.maxWidth / 90).clamp(2.5, 4.0);
         final icon = small * 1.25;
         final details = small * 7 * 2 + small * 6 + (weather == null ? 0 : small * 7 + icon * 11);
         final room = box.maxHeight.isFinite ? box.maxHeight * (1 - top) : box.maxHeight;
-        final pitch = math.min(box.maxWidth * widthShare / cols, (room - details) / rows) * size;
+        final pitch = math.min(box.maxWidth * share / cols, (room - details) / rows) * size;
 
         Widget dots(List<String> glyph, double p, Color lit, {Color? off}) => CustomPaint(
           size: Size(glyph.first.length * p, glyph.length * p),
@@ -570,15 +582,21 @@ class TetrisLockFace extends StatelessWidget {
                   children: [
                     for (final (i, line) in time.indexed) ...[
                       if (i > 0) SizedBox(height: pitch),
-                      _MorphDots(
-                        line,
-                        pitch: pitch,
-                        color: _white,
-                        unlit: unlit,
-                        accent: accent,
-                        animate: animate,
-                        charging: charging,
-                        delay: i * 0.15,
+                      Stack(
+                        children: [
+                          _MorphDots(
+                            line,
+                            pitch: pitch,
+                            color: _white,
+                            unlit: unlit,
+                            accent: accent,
+                            animate: animate,
+                            charging: charging,
+                            delay: i * 0.15,
+                          ),
+                          if (style == 'analog')
+                            Positioned.fill(child: _SecondOrbit(pitch: pitch, accent: accent, animate: animate)),
+                        ],
                       ),
                     ],
                   ],
@@ -701,6 +719,179 @@ class _MorphDotsState extends State<_MorphDots> with TickerProviderStateMixin {
   }
 }
 
+bool _lit(String c) => c == '#' || c == 'a' || c == 'm';
+
+/// An analog clock 23 dots across: a faint disc of dots, the twelve hour marks (12 in the accent),
+/// the hands as lines of dots and an accent centre. '#' white, 'a' accent, 'm' dim, 'u' faint.
+List<String> _analog(DateTime now) {
+  const n = 23, c = 11.0;
+  final g = List.generate(n, (y) => List.generate(n, (x) => (x - c) * (x - c) + (y - c) * (y - c) <= 11.4 * 11.4 ? 'u' : '.'));
+  void put(double x, double y, String v) {
+    final xi = x.round(), yi = y.round();
+    if (xi >= 0 && xi < n && yi >= 0 && yi < n) g[yi][xi] = v;
+  }
+
+  for (var h = 0; h < 12; h++) {
+    final a = h * math.pi / 6 - math.pi / 2;
+    put(c + 10.4 * math.cos(a), c + 10.4 * math.sin(a), h == 0 ? 'a' : 'm');
+  }
+  void hand(double turns, double length) {
+    final a = turns * 2 * math.pi - math.pi / 2;
+    for (var d = 0.0; d <= length; d += 0.3) {
+      put(c + d * math.cos(a), c + d * math.sin(a), '#');
+    }
+  }
+
+  hand(now.minute / 60, 8.6);
+  hand(((now.hour % 12) + now.minute / 60) / 12, 5.6);
+  put(c, c, 'a');
+  return [for (final row in g) row.join()];
+}
+
+/// The second on the analog face: one accent dot running round inside the hour marks.
+class _SecondOrbit extends StatefulWidget {
+  const _SecondOrbit({required this.pitch, required this.accent, required this.animate});
+
+  final double pitch;
+  final Color accent;
+  final bool animate;
+
+  @override
+  State<_SecondOrbit> createState() => _SecondOrbitState();
+}
+
+class _SecondOrbitState extends State<_SecondOrbit> {
+  Timer? _timer;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.animate) {
+      // Four steps a second: it glides instead of ticking.
+      _timer = Timer.periodic(const Duration(milliseconds: 250), (_) => setState(() {}));
+    }
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!widget.animate) return const SizedBox.shrink();
+    final now = DateTime.now();
+    final turns = (now.second + now.millisecond / 1000) / 60;
+    return IgnorePointer(child: CustomPaint(painter: _OrbitPainter(turns, widget.pitch, widget.accent)));
+  }
+}
+
+class _OrbitPainter extends CustomPainter {
+  _OrbitPainter(this.turns, this.pitch, this.accent);
+
+  final double turns;
+  final double pitch;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final c = size.center(Offset.zero);
+    final dot = Paint();
+    // A short fading tail behind the second.
+    for (var k = 0; k < 5; k++) {
+      final a = (turns - k * 0.004) * 2 * math.pi - math.pi / 2;
+      dot.color = accent.withValues(alpha: 1 - k * 0.2);
+      canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * pitch * 9.4, pitch * (0.3 - k * 0.04), dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_OrbitPainter old) => old.turns != turns || old.pitch != pitch;
+}
+
+const _wordRows = [
+  'ITLISASAMPM',
+  'ACQUARTERDC',
+  'TWENTYFIVEX',
+  'HALFSTENFTO',
+  'PASTERUNINE',
+  'ONESIXTHREE',
+  'FOURFIVETWO',
+  'EIGHTELEVEN',
+  'SEVENTWELVE',
+  'TENSEOCLOCK',
+];
+
+/// (row, first letter, length) of each word the word clock lights.
+const _wordAt = {
+  'IT': (0, 0, 2), 'IS': (0, 3, 2), 'A': (1, 0, 1), 'QUARTER': (1, 2, 7), 'TWENTY': (2, 0, 6),
+  'FIVE_M': (2, 6, 4), 'HALF': (3, 0, 4), 'TEN_M': (3, 5, 3), 'TO': (3, 9, 2), 'PAST': (4, 0, 4),
+  'NINE': (4, 7, 4), 'ONE': (5, 0, 3), 'SIX': (5, 3, 3), 'THREE': (5, 6, 5), 'FOUR': (6, 0, 4),
+  'FIVE': (6, 4, 4), 'TWO': (6, 8, 3), 'EIGHT': (7, 0, 5), 'ELEVEN': (7, 5, 6), 'SEVEN': (8, 0, 5),
+  'TWELVE': (8, 5, 6), 'TEN': (9, 0, 3), 'OCLOCK': (9, 5, 6),
+};
+
+const _hourWords = ['TWELVE', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN'];
+
+/// The words lit for [now], to the five minutes below it.
+List<String> _wordsFor(DateTime now) {
+  final m5 = now.minute ~/ 5;
+  final hour = _hourWords[(now.hour + (m5 >= 7 ? 1 : 0)) % 12];
+  return [
+    'IT', 'IS',
+    ...switch (m5) {
+      0 => ['OCLOCK'],
+      1 => ['FIVE_M', 'PAST'],
+      2 => ['TEN_M', 'PAST'],
+      3 => ['A', 'QUARTER', 'PAST'],
+      4 => ['TWENTY', 'PAST'],
+      5 => ['TWENTY', 'FIVE_M', 'PAST'],
+      6 => ['HALF', 'PAST'],
+      7 => ['TWENTY', 'FIVE_M', 'TO'],
+      8 => ['TWENTY', 'TO'],
+      9 => ['A', 'QUARTER', 'TO'],
+      10 => ['TEN_M', 'TO'],
+      _ => ['FIVE_M', 'TO'],
+    },
+    hour,
+  ];
+}
+
+/// The word clock: an 11×10 letter grid in the dot font, the time's words lit and the rest faint, and
+/// under it one accent dot for each minute past the five.
+List<String> _words(DateTime now) {
+  final on = List.generate(10, (_) => List.filled(11, false));
+  for (final w in _wordsFor(now)) {
+    final (row, x, len) = _wordAt[w]!;
+    for (var i = 0; i < len; i++) {
+      on[row][x + i] = true;
+    }
+  }
+  final out = <String>[];
+  for (var row = 0; row < 10; row++) {
+    if (row > 0) out.add('.' * 65);
+    final lines = List.filled(7, '');
+    for (var col = 0; col < 11; col++) {
+      final g = _font[_wordRows[row][col]]!;
+      for (var y = 0; y < 7; y++) {
+        // Every letter 5 dots wide (I and the like are narrower), so the columns line up.
+        final cell = g[y].padLeft((5 + g[y].length) ~/ 2, '.').padRight(5, '.');
+        lines[y] += (col == 0 ? '' : '.') + cell.replaceAll('#', on[row][col] ? '#' : 'u');
+      }
+    }
+    out.addAll(lines);
+  }
+  final extra = now.minute % 5;
+  final marks = List.generate(4, (i) => i < extra ? 'a' : 'u').join('.....');
+  final pad = (65 - marks.length) ~/ 2;
+  out
+    ..add('.' * 65)
+    ..add('.' * 65)
+    ..add(('.' * pad + marks).padRight(65, '.'));
+  return out;
+}
+
 class _MorphPainter extends CustomPainter {
   _MorphPainter(this.s, Listenable repaint) : super(repaint: repaint);
 
@@ -718,16 +909,22 @@ class _MorphPainter extends CustomPainter {
       ..maskFilter = MaskFilter.blur(BlurStyle.normal, pitch * 0.45);
     final off = w.unlit == null ? null : (Paint()..color = w.unlit!);
     final dot = Paint();
+    final faint = Paint()..color = const Color(0x12FFFFFF);
     for (final shade in [true, false]) {
       for (var y = 0; y < to.length; y++) {
         for (var x = 0; x < cols; x++) {
-          final a = from[y][x] == '#', b = to[y][x] == '#';
+          final ca = from[y][x], cb = to[y][x];
+          final a = _lit(ca), b = _lit(cb);
           final at = Offset((x + 0.5) * pitch, (y + 0.5) * pitch);
           // Each column starts a little after the one on its left.
           final local = ((t - w.delay - x / cols * 0.45) / 0.4).clamp(0.0, 1.0);
           final k = a && b ? 1.0 : a ? 1 - Curves.easeIn.transform(local) : b ? Curves.easeOutBack.transform(local) : 0.0;
           if (k <= 0.01) {
-            if (!shade && off != null) canvas.drawCircle(at, r, off);
+            if (!shade && cb == 'u') {
+              canvas.drawCircle(at, r, faint);
+            } else if (!shade && off != null) {
+              canvas.drawCircle(at, r, off);
+            }
             continue;
           }
           if (shade) {
@@ -738,7 +935,8 @@ class _MorphPainter extends CustomPainter {
           final band = wave >= 1 ? 0.0 : (1 - ((x / cols) - (wave * 1.5 - 0.25)).abs() * 5).clamp(0.0, 1.0);
           // A dot just appearing flashes in the accent before it settles.
           final fresh = !a && b && local < 1 ? (1 - local) * 0.8 : 0.0;
-          dot.color = Color.lerp(w.color, w.accent, math.max(band, fresh))!;
+          final base = switch (b ? cb : ca) { 'a' => w.accent, 'm' => w.color.withValues(alpha: 0.55), _ => w.color };
+          dot.color = Color.lerp(base, w.accent, math.max(band, fresh))!;
           canvas.drawCircle(at, r * k * (1 + band * 0.25), dot);
         }
       }
