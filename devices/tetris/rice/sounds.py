@@ -52,8 +52,15 @@ SOUNDS = {
     "notify-pulse": lambda: tone(440, 0.28, 0.6, release=0.12, bend=0.3),
     # Four dots climbing, the last one held.
     # The alarm: four quick dots and a high one, about 1.4 s; the helper loops it.
-    "alarm-dots": lambda: seq(*(seq(tone(1568, 0.08, 0.6, "square"), rest(0.07)) for _ in range(4)),
-                              rest(0.1), tone(2093, 0.22, 0.6, "square"), rest(0.35)),
+    "alarm-dots": lambda: seq(*(seq(tone(1568, 0.08, 0.85, "square"), rest(0.07)) for _ in range(4)),
+                              rest(0.1), tone(2093, 0.22, 0.85, "square"), rest(0.35)),
+    "alarm-rise": lambda: seq(*(seq(tone(f, 0.11, 0.8, "square"), rest(0.03)) for f in (784, 988, 1175, 1568)),
+                              rest(0.45)),
+    "alarm-bells": lambda: seq(mix(tone(1318, 0.6, 0.6, release=0.4), tone(1976, 0.5, 0.3, release=0.3)),
+                               mix(tone(1046, 0.7, 0.6, release=0.5), tone(1568, 0.6, 0.3, release=0.4))),
+    "alarm-classic": lambda: seq(*(seq(tone(2600, 0.09, 0.8, "square"), rest(0.06)) for _ in range(4)), rest(0.6)),
+    "alarm-gentle": lambda: seq(tone(523, 0.5, 0.7, release=0.3, bend=0.12), tone(659, 0.6, 0.7, release=0.4, bend=0.1),
+                                rest(0.3)),
     "charge-rise": lambda: seq(*(seq(tone(f, 0.06, 0.35, "square"), rest(0.03)) for f in (523, 659, 784)),
                                tone(1046, 0.3, 0.4, "square", release=0.12)),
     # A slide up, like power flowing in.

@@ -5,10 +5,12 @@ Alarms live in ~tay/.config/tetris-clock/alarms.json, written by the Clock app:
   {"snooze": 10, "alarms": [{"id": "...", "hour": 7, "minute": 0, "days": [0, 1, 2, 3, 4],
                              "enabled": true, "label": ""}]}
 days: 0 is Monday; none means once (switched off when it rings).
+sound: "dots", "rise", "bells", "classic" or "gentle" (ours), or "own:FILE", a file in ~tay/Music/Alarms.
 
 The next alarm is armed on a CLOCK_REALTIME_ALARM timer, which wakes the phone from
 suspend. While one rings: sleep is inhibited, the screen is woken, the alarm sound loops
-at the Alarm volume (Denial setting tetris_vol.alarm), the vibrator pulses, and
+at the Alarm volume (Denial setting tetris_vol.alarm; the speaker itself is turned up to it and
+back afterwards, so an alarm is loud even with the media volume low), the vibrator pulses, and
 /run/user/1000/tetris-clock/ringing.json tells the shell to show Stop and Snooze.
 Socket /run/user/1000/tetris-clock/sock (tay only), one JSON line, answers "ok":
   {"stop": true} | {"snooze": true} | {"reload": true} | {"test": SECONDS}
@@ -20,7 +22,9 @@ PW = pwd.getpwnam(USER)
 RUN = f"/run/user/{PW.pw_uid}/tetris-clock"
 ALARMS = f"{PW.pw_dir}/.config/tetris-clock/alarms.json"
 SETTINGS = f"{PW.pw_dir}/.config/denial/settings.json"
-SOUND = f"{PW.pw_dir}/.local/share/tetris-rice/sounds/alarm-dots.wav"
+SOUNDS = f"{PW.pw_dir}/.local/share/tetris-rice/sounds"
+OWN_SOUNDS = f"{PW.pw_dir}/Music/Alarms"
+TAY_ENV = {"XDG_RUNTIME_DIR": f"/run/user/{PW.pw_uid}", "PATH": "/usr/bin"}
 VIBRATOR = "/sys/class/leds/vibrator"
 CLOCK_REALTIME_ALARM = 8
 RING_LIMIT = 10 * 60
@@ -69,6 +73,24 @@ def alarm_volume():
         return 0.9
 
 
+def sound_file(choice):
+    """The file for an alarm's sound choice; ours when the choice is unknown or the file is gone."""
+    if isinstance(choice, str) and choice.startswith("own:"):
+        name = os.path.basename(choice[4:])  # a name only, never a path
+        path = os.path.join(OWN_SOUNDS, name)
+        if name and os.path.isfile(path):
+            return path
+    elif isinstance(choice, str) and choice.isalpha() and os.path.isfile(f"{SOUNDS}/alarm-{choice}.wav"):
+        return f"{SOUNDS}/alarm-{choice}.wav"
+    return f"{SOUNDS}/alarm-dots.wav"
+
+
+def wpctl(*args):
+    r = subprocess.run(["runuser", "-u", USER, "--", "wpctl", *args], env=TAY_ENV,
+                       capture_output=True, text=True, timeout=5)
+    return r.stdout if r.returncode == 0 else None
+
+
 def press_power():
     """Wakes a blanked screen with one KEY_POWER press through a temporary uinput device."""
     ui_set_evbit, ui_set_keybit, ui_dev_create, ui_dev_destroy = 0x40045564, 0x40045565, 0x5501, 0x5502
@@ -105,6 +127,10 @@ class Ring:
     def __init__(self, alarm):
         self.stopped = threading.Event()
         self.started = time.monotonic()
+        self.sound = sound_file(alarm.get("sound"))
+        # "Volume: 0.10 [MUTED]": put back when it stops.
+        before = (wpctl("get-volume", "@DEFAULT_AUDIO_SINK@") or "").split()
+        self.speaker = (before[1], "[MUTED]" in before) if len(before) >= 2 else None
         self.inhibit = subprocess.Popen(["systemd-inhibit", "--what=sleep:idle", "--who=Clock", "--why=Alarm",
                                          "--mode=block", "sleep", str(RING_LIMIT + 60)])
         info = {"id": alarm.get("id", ""), "label": alarm.get("label", ""),
@@ -120,11 +146,12 @@ class Ring:
         threading.Thread(target=self._vibrate, daemon=True).start()
 
     def _sound(self):
-        env = {"XDG_RUNTIME_DIR": f"/run/user/{PW.pw_uid}", "PATH": "/usr/bin"}
         while not self.stopped.is_set():
-            # Read each round, so the Alarm slider works while it rings.
-            p = subprocess.Popen(["runuser", "-u", USER, "--", "pw-play", "--media-role", "Alarm",
-                                  "--volume", f"{alarm_volume():.2f}", SOUND], env=env)
+            # Set each round, so the Alarm slider works while it rings.
+            wpctl("set-mute", "@DEFAULT_AUDIO_SINK@", "0")
+            wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", f"{alarm_volume():.2f}")
+            p = subprocess.Popen(["runuser", "-u", USER, "--", "pw-play", "--media-role", "Alarm", self.sound],
+                                 env=TAY_ENV)
             while p.poll() is None:
                 if self.stopped.wait(0.2):
                     p.terminate()
@@ -144,6 +171,10 @@ class Ring:
     def stop(self):
         self.stopped.set()
         self.inhibit.terminate()
+        if self.speaker:
+            time.sleep(0.3)  # after the last pw-play ends
+            wpctl("set-volume", "@DEFAULT_AUDIO_SINK@", self.speaker[0])
+            wpctl("set-mute", "@DEFAULT_AUDIO_SINK@", "1" if self.speaker[1] else "0")
         try:
             os.unlink(f"{RUN}/ringing.json")
         except FileNotFoundError:
@@ -168,6 +199,7 @@ def main():
     ring = None
     snooze_until = None
     test_at = None
+    test_sound = None
     last_fired = None  # (alarm id, minute) already rung, so a minute rings once
     seen_mtime = -1  # plans on the first round
     target = None  # (when, alarm)
@@ -184,7 +216,7 @@ def main():
             if at and (best is None or at < best[0]):
                 best = (at, alarm)
         for extra, alarm in ((snooze_until, {"id": "snooze", "label": "Snoozed"}),
-                             (test_at, {"id": "test", "label": "Test alarm"})):
+                             (test_at, {"id": "test", "label": "Test alarm", "sound": test_sound})):
             if extra and (best is None or extra < best[0]):
                 best = (extra, alarm)
         target = best
@@ -255,6 +287,7 @@ def main():
                     snooze_until = datetime.datetime.now().astimezone() + datetime.timedelta(minutes=minutes)
                 elif isinstance(req.get("test"), int) and 1 <= req["test"] <= 3600:
                     test_at = datetime.datetime.now().astimezone() + datetime.timedelta(seconds=req["test"])
+                    test_sound = req.get("sound")
                 elif not req.get("reload"):
                     out = "fail"
                 print("request:", ",".join(sorted(req)), out, flush=True)
