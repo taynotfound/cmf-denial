@@ -157,6 +157,8 @@ def dotify(src, out):
                     if a >= 128 and ((r - tile[0]) ** 2 + (g - tile[1]) ** 2 + (b - tile[2]) ** 2) ** 0.5 > 60:
                         ink.append((r, g, b))
             if len(ink) * 5 >= cell * cell:  # a fifth: thin strokes stay
+                # The brighter half of the ink: anti-aliased edges would dull the colour.
+                ink = sorted(ink, key=sum)[len(ink) // 2:]
                 c = [sum(p[i] for p in ink) // len(ink) for i in range(3)]
                 dots.append(f'<circle cx="{first + (cx + 0.5) * cell}" cy="{first + (cy + 0.5) * cell}" r="{radius}" '
                             f'fill="#{c[0]:02x}{c[1]:02x}{c[2]:02x}"/>')
