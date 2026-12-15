@@ -63,7 +63,7 @@ jobs:
         run: |
           cd out
           repo-add -q cmf-denial.db.tar.gz denial-*.pkg.tar.*
-          cp -L cmf-denial.db.tar.gz cmf-denial.db; rm -f cmf-denial.db.tar.gz.old
+          rm -f cmf-denial.db cmf-denial.db.tar.gz.old; cp cmf-denial.db.tar.gz cmf-denial.db  # repo-add made it a link
           printf '%s' "${{ steps.key.outputs.key }}" > cmf-denial.key
           gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$RELEASE" \
             -R "$GITHUB_REPOSITORY" --title "Denial (CMF) pacman repository" --latest=false \
