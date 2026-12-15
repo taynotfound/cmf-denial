@@ -187,8 +187,9 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    (9×9 dot glyph, temperature, feels like, high and low), the next 24 hours, the week, humidity, wind, sunrise and
    sunset, from Open-Meteo for Settings › Weather's city (weatherd's cached coordinates, else geocoded) in Settings'
    unit; opens with the last forecast (`~/.cache/tetris-weather/forecast.json`), fetches when older than 15 min, ↻
-   fetches now. Seen: Göttingen live, 10° cloudy, 24 hours and 7 days filled, page scrolls. Not seen yet: the hour
-   row scrolling sideways (fixed after the first try, untested because the phone locked), Fahrenheit, no city set.
+   fetches now; top bar (location icon, city, Denial's Retry icon) like the Clock's, a high/low range bar per day.
+   Seen: Göttingen live, 24 hours scroll sideways, 7 days, page scrolls; in a test home Berlin (geocoded, not in
+   weatherd's cache) in °F and mph, and "Set a city in Settings › Weather" with no city.
 
 ### Phase 8: Track B and the official image (2)
 

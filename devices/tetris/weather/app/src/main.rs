@@ -4,13 +4,13 @@
 
 mod forecast;
 
-use denial_look::mobile::{GESTURE_INSET, content_top};
+use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, content_top};
 use denial_look::{INSET, Look};
-use denial_look_gpui::{backing, color, control_fill, island, say, solid};
+use denial_look_gpui::{Icon, backing, color, control_fill, glass_group, icon, island, say, solid};
 use forecast::{Config, Forecast, age, day_name, degrees, describe, dots};
 use gpui::{
     App, Bounds, Context, Div, FocusHandle, Focusable, Font, FontWeight, KeyBinding, TitlebarOptions, Window,
-    WindowBackgroundAppearance, WindowBounds, WindowOptions, actions, div, prelude::*, px, size,
+    WindowBackgroundAppearance, WindowBounds, WindowOptions, actions, div, prelude::*, px, relative, size,
 };
 use gpui_platform::application;
 
@@ -105,65 +105,80 @@ impl Weather {
         solid(self.look.palette.secondary)
     }
 
-    fn now_part(&self, f: &Forecast, cx: &mut Context<Self>) -> Div {
+    /// The big part at the top, its text lined up with the islands' (20 px in).
+    fn now_part(&self, f: &Forecast) -> Div {
         let unit = self.config.fahrenheit;
-        let today = f.days.first();
         let mut line = vec![format!("Feels like {}", degrees(f.feels, unit))];
-        if let Some(d) = today {
+        if let Some(d) = f.days.first() {
             line.push(format!("H {}  L {}", degrees(d.high, unit), degrees(d.low, unit)));
         }
         div()
             .w_full()
+            .px(px(20.))
+            .pt(px(28.))
+            .pb(px(20.))
             .flex()
-            .flex_col()
-            .gap(px(10.))
-            .pt(px(24.))
-            .pb(px(8.))
+            .items_center()
+            .justify_between()
             .child(
                 div()
                     .flex()
-                    .items_center()
-                    .justify_between()
-                    .child(div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).child(f.place.clone()))
-                    .child(self.refresh_button(cx)),
-            )
-            .child(
-                div()
-                    .flex()
-                    .items_center()
-                    .justify_between()
+                    .flex_col()
+                    .gap(px(4.))
                     .child(
                         div()
                             .text_size(px(104.))
-                            .line_height(px(112.))
+                            .line_height(px(108.))
                             .font_weight(FontWeight::LIGHT)
                             .child(degrees(f.temp, unit)),
                     )
-                    .child(self.glyph(f.code, f.is_day, 11.)),
+                    .child(div().text_size(px(22.)).font_weight(FontWeight::MEDIUM).child(say(describe(f.code).0)))
+                    .child(div().text_size(px(16.)).text_color(self.secondary()).child(line.join("  ·  "))),
             )
-            .child(div().text_size(px(22.)).font_weight(FontWeight::MEDIUM).child(say(describe(f.code).0)))
-            .child(div().text_size(px(16.)).text_color(self.secondary()).child(line.join("  ·  ")))
+            .child(self.glyph(f.code, f.is_day, 11.))
+    }
+
+    /// The bar at the top, as in our other apps: where, and fetch again.
+    fn top_group(&self, cx: &mut Context<Self>) -> Div {
+        let place = self.forecast.as_ref().map_or_else(|| say("Weather").to_string(), |f| f.place.clone());
+        div().absolute().top(px(INSET)).left(px(INSET)).right(px(INSET)).h(px(GROUP_HEIGHT)).child(
+            glass_group(&self.look)
+                .size_full()
+                .flex()
+                .items_center()
+                .justify_between()
+                .pl(px(17.))
+                .pr(px(8.))
+                .child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap(px(10.))
+                        .child(icon(Icon::Location, px(20.), solid(self.look.accent_text)))
+                        .child(div().text_size(px(20.)).font_weight(FontWeight::SEMIBOLD).child(place)),
+                )
+                .child(self.refresh_button(cx)),
+        )
     }
 
     fn refresh_button(&self, cx: &mut Context<Self>) -> impl IntoElement {
         div()
             .id("refresh")
-            .size(px(44.))
+            .size(px(40.))
             .flex()
             .items_center()
             .justify_center()
             .rounded_full()
             .bg(control_fill(&self.look))
-            .text_size(px(22.))
-            .text_color(solid(self.look.accent_text))
             .when(self.loading, |d| d.opacity(0.4))
             .active(|d| d.opacity(0.6))
             .on_click(cx.listener(|this, _, _, cx| this.refresh(cx)))
-            .child("↻")
+            .child(icon(Icon::Retry, px(20.), solid(self.look.palette.foreground)))
     }
 
     fn hours_part(&self, f: &Forecast) -> Div {
         let unit = self.config.fahrenheit;
+        let any_rain = f.hours.iter().any(|h| h.4 >= 20);
         island(&self.look).w_full().py(px(16.)).flex().flex_col().gap(px(12.)).child(self.label("Next 24 hours").px(px(20.))).child(
             // The hours are the scroller's own children: it measures its scroll range from them.
             div().id("hours").w_full().flex().px(px(12.)).overflow_x_scroll().children(
@@ -182,13 +197,15 @@ impl Weather {
                         }))
                         .child(self.glyph(*code, *day, 3.))
                         .child(div().text_size(px(16.)).font_weight(FontWeight::MEDIUM).child(degrees(*temp, unit)))
-                        .child(
-                            div()
-                                .h(px(14.))
-                                .text_size(px(12.))
-                                .text_color(solid(self.look.accent_text))
-                                .child(if *rain >= 20 { format!("{rain}%") } else { String::new() }),
-                        )
+                        .when(any_rain, |d| {
+                            d.child(
+                                div()
+                                    .h(px(14.))
+                                    .text_size(px(12.))
+                                    .text_color(solid(self.look.accent_text))
+                                    .child(if *rain >= 20 { format!("{rain}%") } else { String::new() }),
+                            )
+                        })
                 }),
             ),
         )
@@ -197,6 +214,9 @@ impl Weather {
     fn days_part(&self, f: &Forecast) -> Div {
         let unit = self.config.fahrenheit;
         let today = f.days.first().map(|d| d.date.clone()).unwrap_or_default();
+        // The week's lowest and highest: each day's bar is its part of that range.
+        let low = f.days.iter().map(|d| d.low).fold(f64::INFINITY, f64::min);
+        let span = (f.days.iter().map(|d| d.high).fold(f64::NEG_INFINITY, f64::max) - low).max(1.);
         island(&self.look).w_full().py(px(16.)).px(px(20.)).flex().flex_col().gap(px(10.)).child(self.label("This week")).children(
             f.days.iter().map(|d| {
                 div()
@@ -205,18 +225,29 @@ impl Weather {
                     .flex()
                     .items_center()
                     .gap(px(14.))
-                    .child(div().w(px(64.)).text_size(px(17.)).font_weight(FontWeight::MEDIUM).child(say(day_name(&d.date, &today))))
+                    .child(div().w(px(58.)).text_size(px(17.)).font_weight(FontWeight::MEDIUM).child(say(day_name(&d.date, &today))))
                     .child(self.glyph(d.code, true, 3.))
                     .child(
                         div()
-                            .w(px(44.))
+                            .w(px(36.))
                             .text_size(px(13.))
                             .text_color(solid(self.look.accent_text))
                             .child(if d.rain >= 20 { format!("{}%", d.rain) } else { String::new() }),
                     )
-                    .child(div().flex_1())
-                    .child(div().w(px(48.)).text_right().text_size(px(17.)).text_color(self.secondary()).child(degrees(d.low, unit)))
-                    .child(div().w(px(48.)).text_right().text_size(px(17.)).font_weight(FontWeight::MEDIUM).child(degrees(d.high, unit)))
+                    .child(div().w(px(36.)).text_right().text_size(px(17.)).text_color(self.secondary()).child(degrees(d.low, unit)))
+                    .child(
+                        div().flex_1().h(px(6.)).rounded_full().bg(control_fill(&self.look)).relative().child(
+                            div()
+                                .absolute()
+                                .top_0()
+                                .bottom_0()
+                                .left(relative(((d.low - low) / span) as f32))
+                                .w(relative(((d.high - d.low) / span).max(0.04) as f32))
+                                .rounded_full()
+                                .bg(solid(self.look.accent)),
+                        ),
+                    )
+                    .child(div().w(px(36.)).text_right().text_size(px(17.)).font_weight(FontWeight::MEDIUM).child(degrees(d.high, unit)))
             }),
         )
     }
@@ -259,7 +290,7 @@ impl Render for Weather {
         let mut parts: Vec<gpui::AnyElement> = vec![];
         match self.forecast.clone() {
             Some(f) => {
-                parts.push(self.now_part(&f, cx).into_any_element());
+                parts.push(self.now_part(&f).into_any_element());
                 if let Some(p) = &self.problem {
                     parts.push(self.note(format!("{p}. Showing the last forecast.")).into_any_element());
                 }
@@ -277,17 +308,6 @@ impl Render for Weather {
                 );
             }
             None => {
-                parts.push(
-                    div()
-                        .w_full()
-                        .pt(px(24.))
-                        .flex()
-                        .justify_between()
-                        .items_center()
-                        .child(div().text_size(px(22.)).font_weight(FontWeight::SEMIBOLD).child(say("Weather")))
-                        .child(self.refresh_button(cx))
-                        .into_any_element(),
-                );
                 let text = match (&self.problem, self.loading) {
                     (_, true) => say("Getting the forecast…").to_string(),
                     (Some(p), _) => p.clone(),
@@ -296,8 +316,10 @@ impl Render for Weather {
                 parts.push(self.note(text).into_any_element());
             }
         }
+        let top = self.top_group(cx);
         div()
             .size_full()
+            .relative()
             .key_context("Weather")
             .track_focus(&self.focus_handle)
             .on_action(cx.listener(Self::back))
@@ -310,7 +332,7 @@ impl Render for Weather {
                     .size_full()
                     .overflow_y_scroll()
                     .px(px(INSET))
-                    .pt(px(content_top()))
+                    .pt(px(content_top() + INSET))
                     .pb(px(GESTURE_INSET + INSET))
                     .flex()
                     .flex_col()
@@ -318,6 +340,7 @@ impl Render for Weather {
                     .gap(px(INSET))
                     .children(parts.into_iter().map(|p| div().w_full().max_w(px(560.)).child(p))),
             )
+            .child(top)
     }
 }
 

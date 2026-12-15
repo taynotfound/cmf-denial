@@ -37,8 +37,10 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 - `tetris-weather` (`devices/tetris/weather/app`, `tools/install-weather.sh`), same build path as the Calculator,
   self-test on the phone passes. Uses ureq (already in the Settings workspace) for Open-Meteo; place from weatherd's
   `~/.cache/weatherd/cache.json` `places["DE:göttingen"]`, else Open-Meteo geocoding.
-- Seen: live forecast for Göttingen, dot glyphs, week list, details, page scroll. Unverified: sideways scroll of
-  the hour row after moving the hours into the scroller (GPUI measures scroll range from direct children).
+- Seen: live forecast for Göttingen, dot glyphs, week list with range bars, details, page scroll, the hour row
+  scrolling sideways (GPUI measures scroll range from direct children), °F/mph and geocoding (Berlin) and the
+  no-city message in a throwaway HOME. Note: `pkill -f /usr/local/bin/x` inside an ssh command kills that ssh
+  shell too; use `pkill -x`.
 
 ### 2026-12-15: Calculator; drawer icons build on their own dots (no new image)
 
