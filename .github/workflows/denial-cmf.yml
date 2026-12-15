@@ -30,6 +30,8 @@ jobs:
     steps:
       - name: Tools
         run: |
+          # pacman's Landlock sandbox cannot start inside the runner's container.
+          sed -i '/^\[options\]/a DisableSandbox' /etc/pacman.conf
           pacman -Syu --noconfirm --needed git github-cli rustup clang pkgconf python \
             libinput libxkbcommon seatd systemd mesa libdrm lua libwacom wayland libei expat \
             vulkan-headers vulkan-icd-loader fontconfig
