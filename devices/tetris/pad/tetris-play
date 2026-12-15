@@ -12,4 +12,6 @@ if pgrep -u "$(id -u)" -x steam >/dev/null; then
     for _ in $(seq 30); do pgrep -u "$(id -u)" -x steam >/dev/null || break; sleep 1; done
 fi
 export TETRIS_PLAY_ARGS="$*" TETRIS_PLAY_DISPLAY_FILE="$D"
-exec labwc -C /usr/local/share/tetris-play
+# Full screen: see play-fullscreen.c.
+exec /usr/lib/ld-linux-aarch64.so.1 --preload /usr/local/lib/tetris-play/play-fullscreen.so \
+    /usr/bin/labwc -C /usr/local/share/tetris-play

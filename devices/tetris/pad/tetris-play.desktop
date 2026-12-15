@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Steam Play
+GenericName=Steam with an on-screen controller
+Comment=Steam full screen, with a touch gamepad over its games
+Exec=tetris-play %U
+Icon=steam
+Terminal=false
+Categories=Game;
+StartupWMClass=labwc

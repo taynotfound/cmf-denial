@@ -4,6 +4,7 @@ Description=Theme the icons of newly installed apps
 [Path]
 PathChanged=%h/.local/share/applications
 PathChanged=/usr/share/applications
+PathChanged=/usr/local/share/applications
 
 [Install]
 WantedBy=default.target

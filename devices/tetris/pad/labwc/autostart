@@ -2,4 +2,5 @@
 echo "$DISPLAY" > "$TETRIS_PLAY_DISPLAY_FILE"
 /usr/local/bin/tetris-pad &
 # shortcut: arguments split on spaces, enough for steam:// links and -flags.
-/usr/bin/steam $TETRIS_PLAY_ARGS &
+# labwc ends with Steam: closing the window shuts Steam down (play-fullscreen.c).
+(/usr/bin/steam $TETRIS_PLAY_ARGS; labwc --exit) &

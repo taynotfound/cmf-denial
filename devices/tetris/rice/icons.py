@@ -201,7 +201,8 @@ OWN_BUILD = {"org.denialwm.Settings": "/usr/local/bin/denial-settings"}
 def run(look):
     # System apps: a marked copy in ~/.local/share/applications with an absolute Icon path
     # (the launcher caches icons by name). The copy follows the system entry when it changes.
-    for d in sorted(glob.glob("/usr/share/applications/*.desktop")):
+    # /usr/local comes second, so its entry wins over one of the same name, as in XDG_DATA_DIRS.
+    for d in sorted(glob.glob("/usr/share/applications/*.desktop")) + sorted(glob.glob("/usr/local/share/applications/*.desktop")):
         base = os.path.basename(d); mine = os.path.join(A, base)
         name = base[:-8]
         if os.path.exists(mine) and not ours(open(mine).read(), name):
@@ -236,6 +237,18 @@ def run(look):
             if pkg in NAMES:
                 new = set_key(new, "Name", NAMES[pkg].split()[1].capitalize())
         put(f, new)
+    # Steam games: Steam writes a shortcut per installed game. It opens in Steam Play (tetris-play),
+    # full screen with the on-screen pad, in place of a bare Steam.
+    # shortcut: runs only where this script runs (the cmf look's path unit), move it to tetris-play's own unit if needed.
+    for f in sorted(glob.glob(os.path.join(A, "*.desktop"))):
+        text = open(f).read(); k = keys(text)
+        game = re.fullmatch(r"(?:steam|tetris-play) (steam://rungameid/\d+)", k.get("Exec", ""))
+        if not game:
+            continue
+        new = set_key(text, "Exec", f"tetris-play {game.group(1)}")
+        own = "steam_icon_" + game.group(1).rsplit("/", 1)[1]  # Steam names the icon after the game
+        icon = theme_icon(own, find_icon(own)) if look == "cmf" else None
+        put(f, set_key(new, "Icon", icon or own))
 
 
 look = sys.argv[1] if len(sys.argv) > 1 else "cmf"

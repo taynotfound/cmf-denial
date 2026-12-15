@@ -37,26 +37,28 @@ struct control {
 	int code, code2;     /* key, or the two axes of a stick or d-pad */
 	enum anchor anchor;
 	double x, y, r;      /* in units of the control area's height, x from the anchor */
+	double px, py;       /* the same in portrait, where the area is narrower: the d-pad and right stick go below, clear of the home gesture */
 	double cx, cy, cr;   /* laid out, in surface coordinates */
 	int touch;           /* the touch holding it, or -1 */
 	double vx, vy;       /* stick: -1..1; d-pad: -1, 0 or 1 */
 };
 
 static struct control controls[] = {
-	{ STICK, "", ABS_X, ABS_Y, LEFT, 0.30, 0.55, 0.19 },
-	{ DPAD, "", ABS_HAT0X, ABS_HAT0Y, LEFT, 0.72, 0.82, 0.14 },
-	{ STICK, "", ABS_RX, ABS_RY, RIGHT, 0.72, 0.82, 0.14 },
-	{ BUTTON, "A", BTN_A, 0, RIGHT, 0.30, 0.70, 0.075 },
-	{ BUTTON, "B", BTN_B, 0, RIGHT, 0.15, 0.55, 0.075 },
-	{ BUTTON, "X", BTN_X, 0, RIGHT, 0.45, 0.55, 0.075 },
-	{ BUTTON, "Y", BTN_Y, 0, RIGHT, 0.30, 0.40, 0.075 },
-	{ TRIGGER, "LT", ABS_Z, 0, LEFT, 0.12, 0.13, 0.08 },
-	{ BUTTON, "LB", BTN_TL, 0, LEFT, 0.33, 0.13, 0.08 },
-	{ BUTTON, "RB", BTN_TR, 0, RIGHT, 0.33, 0.13, 0.08 },
-	{ TRIGGER, "RT", ABS_RZ, 0, RIGHT, 0.12, 0.13, 0.08 },
-	{ BUTTON, "Back", BTN_SELECT, 0, CENTER, -0.17, 0.13, 0.06 },
-	{ BUTTON, "Start", BTN_START, 0, CENTER, 0.17, 0.13, 0.06 },
-	{ TOGGLE, "", 0, 0, CENTER, 0.0, 0.13, 0.05 },
+	/*                                              landscape           portrait  */
+	{ STICK, "", ABS_X, ABS_Y, LEFT,                0.30, 0.55, 0.19,   0.30, 0.45 },
+	{ DPAD, "", ABS_HAT0X, ABS_HAT0Y, LEFT,         0.72, 0.82, 0.14,   0.30, 0.80 },
+	{ STICK, "", ABS_RX, ABS_RY, RIGHT,             0.72, 0.82, 0.14,   0.30, 0.80 },
+	{ BUTTON, "A", BTN_A, 0, RIGHT,                 0.30, 0.70, 0.075,  0.30, 0.60 },
+	{ BUTTON, "B", BTN_B, 0, RIGHT,                 0.15, 0.55, 0.075,  0.15, 0.45 },
+	{ BUTTON, "X", BTN_X, 0, RIGHT,                 0.45, 0.55, 0.075,  0.45, 0.45 },
+	{ BUTTON, "Y", BTN_Y, 0, RIGHT,                 0.30, 0.40, 0.075,  0.30, 0.30 },
+	{ TRIGGER, "LT", ABS_Z, 0, LEFT,                0.12, 0.13, 0.08,   0.12, 0.13 },
+	{ BUTTON, "LB", BTN_TL, 0, LEFT,                0.33, 0.13, 0.08,   0.33, 0.13 },
+	{ BUTTON, "RB", BTN_TR, 0, RIGHT,               0.33, 0.13, 0.08,   0.33, 0.13 },
+	{ TRIGGER, "RT", ABS_RZ, 0, RIGHT,              0.12, 0.13, 0.08,   0.12, 0.13 },
+	{ BUTTON, "Back", BTN_SELECT, 0, CENTER,        -0.17, 0.13, 0.06,  -0.17, 0.13 },
+	{ BUTTON, "Start", BTN_START, 0, CENTER,        0.17, 0.13, 0.06,   0.17, 0.13 },
+	{ TOGGLE, "", 0, 0, CENTER,                     0.0, 0.13, 0.05,    0.0, 0.13 },
 };
 #define N_CONTROLS (sizeof(controls) / sizeof(controls[0]))
 
@@ -150,11 +152,12 @@ static void layout(void)
 	double top = height - area_h;
 	for (size_t i = 0; i < N_CONTROLS; i++) {
 		struct control *c = &controls[i];
-		double x = c->anchor == LEFT ? c->x * area_h
-			 : c->anchor == RIGHT ? width - c->x * area_h
-			 : width / 2.0 + c->x * area_h;
+		double ux = width > height ? c->x : c->px, uy = width > height ? c->y : c->py;
+		double x = c->anchor == LEFT ? ux * area_h
+			 : c->anchor == RIGHT ? width - ux * area_h
+			 : width / 2.0 + ux * area_h;
 		c->cx = x;
-		c->cy = top + c->y * area_h;
+		c->cy = top + uy * area_h;
 		c->cr = c->r * area_h;
 	}
 }

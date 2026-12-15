@@ -15,7 +15,7 @@
 ## Current state
 
 `tetris-0054` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
-session runs (`denial.service` active). Matrixx is gone.
+session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
 `preloader_raw_a/b`, and there are Nothing partitions `nt_kmsg`, `nt_log`, `nt_reserve1/2`, `nt_uefi`. Treat `modem_*`
@@ -29,6 +29,43 @@ Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_
 root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor.
 
 ## Log
+
+### 2026-12-15: Denial 0.7.3; Steam Play full screen, Gravity Wars played with the pad (no new image)
+
+Denial went from 0.7.1 to 0.7.3 (the user's package update). `tools/build-apps.sh` now builds Settings from
+denial-apps `4a9576d` (0.7.3's); `settings-tetris.patch` applies unchanged. Seen: our Settings build starts from
+the launcher and shows the credits. The USB network was down once this session: writing `""` and then
+`11201000.usb0` to `/sys/kernel/config/usb_gadget/g1/UDC`, then `nmcli con up "Wired connection 1"` on the
+computer, brought it back.
+
+The 84 px touch offset in labwc is fixed. Read in refs/denial (v0.7.3): deniald places a phone window 48 logical px
+down (`MOBILE_STATUS_INSET`, `insets.rs`) and draws it under a status-bar strip, and the shell maps touches through
+that strip. labwc's window (wlroots' Wayland backend) was drawn from the top of the screen without it. Full-screen
+windows get neither inset nor strip. wlroots' backend has no call for full screen, so
+`devices/tetris/pad/play-fullscreen.c` (a preload) sends `xdg_toplevel.set_fullscreen` when wlroots adds the
+toplevel's listener. labwc has `cap_sys_nice`, so glibc ignores `LD_PRELOAD` for it: `tetris-play` starts it
+through `ld-linux-aarch64.so.1 --preload`. Seen: labwc's output became 494x1097 (the whole 1080x2398 screen), taps
+logged in X land under the finger, and every pad control reaches the uinput gamepad (key and axis events read back).
+The pad has its own portrait layout now: the d-pad and right stick sit below the left stick and the face buttons,
+clear of the home gesture.
+
+Steam Play is a launcher entry (`tetris-play.desktop`). Closing its card in recents sends labwc's window a close;
+the preload then runs `steam -shutdown`, and labwc's autostart ends labwc when Steam exits. Seen: with Gravity Wars
+running, swiping the card away ended the game, Steam, the pad and labwc within 5 s. The home gesture leaves the
+full-screen window as with any app. `devices/tetris/rice/icons.py` now also themes `/usr/local/share/applications`,
+and it points Steam's game shortcuts (`Exec=steam steam://rungameid/N`) at `tetris-play`, with the game's icon
+themed.
+
+Gravity Wars (877150) is installed and runs under FEX and Steam Linux Runtime (soldier). Seen, launched from its
+drawer icon: Unity's setup dialog (asks every launch; OK starts the game), then the title screen. Seen with the
+pad: Start opened the main menu, A joined the lobby, Start began a match, a stick drag lit the stick while the match
+ran. Not confirmed: that the ship follows the stick (the screenshot does not show it) and d-pad menu moves. While
+it ran: about 6 cores busy in the game, load 9.9, CPU 64 °C.
+
+Debugging note: while labwc runs there are two Wayland sockets; grim must use deniald's (`ss -xlp | grep deniald`),
+labwc's hangs.
+
+Left on the phone: Steam Play and Gravity Wars in the launcher; nothing running.
 
 ### 2026-12-14: tetris-play, Steam in labwc with the pad; touches land 84 px high (no new image)
 
