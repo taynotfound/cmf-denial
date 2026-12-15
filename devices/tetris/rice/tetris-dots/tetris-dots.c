@@ -15,6 +15,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/stat.h>
 #include <time.h>
 #include <wayland-client.h>
 #include <wayland-egl.h>
@@ -38,7 +39,7 @@ static EGLDisplay egl_display;
 static EGLSurface egl_surface = EGL_NO_SURFACE;
 static int width, height, scale120 = 120, buffer_w, buffer_h;
 static int configured, resized, frame_due = 1, running = 1;
-static GLint u_res, u_g1, u_g2, u_k1, u_wave, u_tw, u_pitch, u_ring;
+static GLint u_res, u_g1, u_g2, u_k1, u_wave, u_tw, u_pitch, u_ring, u_acc;
 
 static void die(const char *what)
 {
@@ -107,6 +108,7 @@ static const char *fragment_src =
 	"precision highp float;\n"
 	"uniform vec2 res, g1, g2;\n"
 	"uniform float k1, wave, tw, pitch, ring;\n"
+	"uniform vec3 acc;\n"
 	"float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }\n"
 	"void main() {\n"
 	"  vec2 p = gl_FragCoord.xy;\n"
@@ -124,8 +126,8 @@ static const char *fragment_src =
 	"  float lit = clamp(g * (0.7 + 0.3 * wv) + 0.95 * rg + 0.9 * spark, 0.0, 1.0);\n"
 	"  float r = (1.6 + 1.1 * lit + 0.5 * twk * lit) * pitch / 36.0;\n"
 	"  float a = 1.0 - smoothstep(r - 0.9, r + 0.9, length(p - c));\n"
-	"  vec3 bg = mix(vec3(0.031, 0.031, 0.035), vec3(0.275, 0.094, 0.016), g * 0.9);\n"
-	"  vec3 dt = mix(vec3(0.18, 0.18, 0.196), vec3(1.0, 0.416, 0.102), clamp(lit * 1.25, 0.0, 1.0));\n"
+	"  vec3 bg = mix(vec3(0.031, 0.031, 0.035), acc * 0.27, g * 0.9);\n"
+	"  vec3 dt = mix(vec3(0.18, 0.18, 0.196), acc, clamp(lit * 1.25, 0.0, 1.0));\n"
 	"  dt *= 0.85 + 0.35 * twk * (0.25 + lit);\n"
 	"  vec3 col = mix(bg, dt, a) + (hash(p) - 0.5) / 255.0;\n"
 	"  gl_FragColor = vec4(col, 1.0);\n"
@@ -170,6 +172,7 @@ static void gl_setup(void)
 	u_tw = glGetUniformLocation(prog, "tw");
 	u_pitch = glGetUniformLocation(prog, "pitch");
 	u_ring = glGetUniformLocation(prog, "ring");
+u_acc = glGetUniformLocation(prog, "acc");
 	glVertexAttribPointer(0, 2, GL_FLOAT, GL_FALSE, 0, quad);
 	glEnableVertexAttribArray(0);
 }
@@ -200,6 +203,36 @@ static void egl_setup(struct wl_display *display)
 	/* Pacing comes from our own frame callbacks; never block in swap. */
 	eglSwapInterval(egl_display, 0);
 	gl_setup();
+}
+
+/* The accent: Denial's customAccentColor (Style (CMF) → Accent colour keeps it in step with the
+ * wallpaper), read again when settings.json changes; the dots fade over to a new one. */
+static float acc[3] = { 1.0f, 0.416f, 0.102f }, acc_to[3] = { 1.0f, 0.416f, 0.102f };
+
+static void read_accent(void)
+{
+	static time_t seen;
+	char path[512], buf[65536];
+	struct stat st;
+	const char *home = getenv("HOME"), *k;
+	FILE *f;
+	size_t n;
+
+	snprintf(path, sizeof path, "%s/.config/denial/settings.json", home ? home : "");
+	if (stat(path, &st) || st.st_mtime == seen)
+		return;
+	seen = st.st_mtime;
+	if (!(f = fopen(path, "r")))
+		return;
+	n = fread(buf, 1, sizeof buf - 1, f);
+	fclose(f);
+	buf[n] = 0;
+	if ((k = strstr(buf, "\"customAccentColor\"")) && (k = strchr(k, ':'))) {
+		unsigned long argb = strtoul(k + 1, NULL, 10);
+		acc_to[0] = ((argb >> 16) & 255) / 255.0f;
+		acc_to[1] = ((argb >> 8) & 255) / 255.0f;
+		acc_to[2] = (argb & 255) / 255.0f;
+	}
 }
 
 static double now(void)
@@ -237,6 +270,16 @@ static void draw(struct wl_display *display, double t)
 	/* Twinkle rates are multiples of 0.1 rad/s: wrap where all of them do. */
 	glUniform1f(u_tw, fmod(t, 24 * M_PI * 10));
 	glUniform1f(u_pitch, PITCH * buffer_w / 1080.0f);
+	{
+		static double checked;
+		if (t - checked > 2.0 || checked == 0) {
+			checked = t;
+			read_accent();
+		}
+		for (int i = 0; i < 3; i++)
+			acc[i] += (acc_to[i] - acc[i]) * 0.04f;
+		glUniform3f(u_acc, acc[0], acc[1], acc[2]);
+	}
 	glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
 	callback = wl_surface_frame(surface);
 	wl_callback_add_listener(callback, &frame_listener, NULL);

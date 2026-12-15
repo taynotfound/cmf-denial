@@ -32,6 +32,14 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: dot wallpaper in the accent colour (no new image)
+
+tetris-dots reads Denial's `appearance.customAccentColor` from settings.json (checked every 2 s, read
+when its mtime changes) and fades the dots and glow over to it; that value is what Accent colour →
+From wallpaper writes. Rebuilt on the phone with build.sh, service restarted. Seen at 14:44 with the
+home photo switched off for the test: yellow dots and glow, yellow-tinted icon tiles. Home photo
+switched back on afterwards.
+
 ### 2026-12-15: status bar shade (no new image)
 
 The user: the status bar is hard to read on the corgi photo. New Style (CMF) → Status bar shade
