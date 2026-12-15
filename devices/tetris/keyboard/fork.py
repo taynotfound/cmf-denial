@@ -299,4 +299,11 @@ patch(f"{lockdir}/lock_screen_pane.dart",
        "              _AmbientHidden(opacity: _ambientHidden, child: const TetrisStatusScrim()),\n"
        "              if (lockSettings.showSystemStatus)\n                _AmbientHidden(\n"))
 
+# Edge lights over everything (Style (CMF) → Edge light for notifications / charging).
+patch("lib/src/core/denial_shell.dart",
+      (re.escape("import '../widgets/mobile_screenshot_flash.dart';\n"),
+       "import '../widgets/mobile_screenshot_flash.dart';\nimport '../widgets/lock/tetris_lock.dart' show TetrisEdgeLights;\n"),
+      (re.escape("            const MobileScreenshotFlash(),\n          ],\n"),
+       "            const MobileScreenshotFlash(),\n            const TetrisEdgeLights(),\n          ],\n"))
+
 print("forked:", d)

@@ -19,7 +19,7 @@ import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo, HomeWe
 import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock;
 import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show mediaPlaybackProvider, mediaPlayerServiceProvider;
-import 'package:denial_flutter_sdk/state.dart' show desktopNotificationsProvider;
+import 'package:denial_flutter_sdk/state.dart' show batteryProvider, desktopNotificationsProvider;
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/wallpaper.dart' show wallpaperDepthProvider;
 
@@ -55,6 +55,8 @@ const tetrisDotIconGrid = ChoiceOption('tetris_icons.grid', initial: 'bold');
 const tetrisIconTint = ChoiceOption('tetris_icons.tint', initial: 'accent');
 const tetrisAccentMode = ChoiceOption('tetris_style.accent', initial: 'orange');
 const tetrisStatusScrim = SwitchOption('tetris_style.status_scrim', initial: true);
+const tetrisEdgeNotify = SwitchOption('tetris_style.edge_notify', initial: true);
+const tetrisEdgeCharge = SwitchOption('tetris_style.edge_charge', initial: true);
 
 /// The status bar's time and battery percentage and the shade's clock and date in the 5×7 dots.
 const tetrisDotText = SwitchOption('tetris_style.dot_text', initial: true);
@@ -164,6 +166,16 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       description: 'Orange, or a colour taken from the lock screen photo, like Material You: clocks, animations, icons '
           'and Denial\'s own accent (shade, Settings, switches) all follow it',
       choices: {'orange': 'Orange', 'wallpaper': 'From wallpaper'},
+    ),
+    SettingsRow(
+      tetrisEdgeNotify,
+      label: 'Edge light for notifications',
+      description: 'The screen\'s edge breathes in the accent colour twice when a notification comes in (not in Do Not Disturb)',
+    ),
+    SettingsRow(
+      tetrisEdgeCharge,
+      label: 'Edge light for charging',
+      description: 'When the charger goes in, light runs up both sides from the bottom and meets at the top',
     ),
     SettingsRow(
       tetrisStatusScrim,
@@ -1618,6 +1630,142 @@ class _TetrisIconTintState extends ConsumerState<TetrisIconTint> {
       },
     );
   }
+}
+
+/// Light along the screen's edge, over everything: two breaths for a new notification, a run up both
+/// sides when charging starts (Style (CMF) → Edge light …). The phone has no Glyph lights; this stands in.
+class TetrisEdgeLights extends ConsumerStatefulWidget {
+  const TetrisEdgeLights({super.key});
+
+  @override
+  ConsumerState<TetrisEdgeLights> createState() => _TetrisEdgeLightsState();
+}
+
+class _TetrisEdgeLightsState extends ConsumerState<TetrisEdgeLights> with TickerProviderStateMixin {
+  late final _pulse = AnimationController(vsync: this, duration: const Duration(milliseconds: 1800));
+  late final _run = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500));
+  int? _seen;
+
+  @override
+  void dispose() {
+    _pulse.dispose();
+    _run.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    ref.listen(desktopNotificationsProvider, (_, state) {
+      var newest = 0;
+      var unread = false;
+      for (final r in state.history) {
+        if (r.sequence > newest) {
+          newest = r.sequence;
+          unread = r.unread;
+        }
+      }
+      final first = _seen == null;
+      final fresh = !first && newest > _seen!;
+      _seen = newest;
+      if (fresh && unread && !state.doNotDisturb && tetrisEdgeNotify.read(ref.read(shellSettingsProvider))) {
+        _pulse.forward(from: 0);
+      }
+    });
+    ref.listen(batteryProvider.select((b) => b.charging), (was, now) {
+      if (was == false && now && tetrisEdgeCharge.read(ref.read(shellSettingsProvider))) _run.forward(from: 0);
+    });
+    final accent = _themeAccent(ref);
+    return IgnorePointer(
+      child: RepaintBoundary(
+        child: CustomPaint(
+          size: Size.infinite,
+          painter: _EdgePainter(_pulse, _run, accent),
+        ),
+      ),
+    );
+  }
+}
+
+class _EdgePainter extends CustomPainter {
+  _EdgePainter(this.pulse, this.run, this.accent) : super(repaint: Listenable.merge([pulse, run]));
+
+  final Animation<double> pulse;
+  final Animation<double> run;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final p = pulse.value, q = run.value;
+    final breathing = p > 0 && p < 1;
+    final running = q > 0 && q < 1;
+    if (!breathing && !running) return;
+    final radius = size.width * 0.11;
+    final edge = RRect.fromRectAndRadius((Offset.zero & size).deflate(1.5), Radius.circular(radius));
+    final path = Path()..addRRect(edge);
+    void stroke(Path path, double strength) {
+      if (strength <= 0) return;
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 14
+          ..color = accent.withValues(alpha: 0.55 * strength)
+          ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 12),
+      );
+      canvas.drawPath(
+        path,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = 3
+          ..color = Color.lerp(accent, const Color(0xFFFFFFFF), 0.3)!.withValues(alpha: strength),
+      );
+    }
+
+    if (breathing) {
+      // Two breaths: up, down, up, down.
+      stroke(path, math.pow(math.sin(p * 2 * math.pi).abs(), 1.5).toDouble());
+    }
+    if (running) {
+      // From the bottom middle up both sides, meeting at the top; then the whole edge fades.
+      final metric = path.computeMetrics().first;
+      final total = metric.length;
+      final grow = Curves.easeInOutCubic.transform((q / 0.7).clamp(0.0, 1.0));
+      final fade = 1 - ((q - 0.7) / 0.3).clamp(0.0, 1.0);
+      // addRRect starts at the top left, going clockwise; find the bottom middle by its y.
+      final bottom = _bottomMiddle(metric, size);
+      final half = total / 2 * grow;
+      final lit = Path()
+        ..addPath(_span(metric, bottom, bottom + half), Offset.zero)
+        ..addPath(_span(metric, bottom - half, bottom), Offset.zero);
+      stroke(lit, fade);
+    }
+  }
+
+  static double _bottomMiddle(ui.PathMetric m, Size size) {
+    var best = 0.0, dist = double.infinity;
+    for (var d = 0.0; d < m.length; d += 4) {
+      final t = m.getTangentForOffset(d)!.position;
+      final e = (t - Offset(size.width / 2, size.height)).distance;
+      if (e < dist) {
+        dist = e;
+        best = d;
+      }
+    }
+    return best;
+  }
+
+  static Path _span(ui.PathMetric m, double from, double to) {
+    final l = m.length;
+    final a = from % l, b = to % l;
+    if (to - from >= l) return m.extractPath(0, l);
+    if (a <= b) return m.extractPath(a, b);
+    return Path()
+      ..addPath(m.extractPath(a, l), Offset.zero)
+      ..addPath(m.extractPath(0, b), Offset.zero);
+  }
+
+  @override
+  bool shouldRepaint(_EdgePainter old) => old.accent != accent;
 }
 
 /// A soft dark band behind the status bar, for bright wallpapers (Style (CMF) → Status bar shade). A Stack child.

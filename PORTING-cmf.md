@@ -32,6 +32,16 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: edge lights (no new image)
+
+`TetrisEdgeLights` sits over everything in denial_shell.dart (after the screenshot flash). A new
+unread notification (newest history sequence grew; not in Do Not Disturb) breathes the screen edge
+twice in the accent colour (1.8 s); the charger going in runs light up both sides from the bottom
+middle to the top, then fades (1.5 s). Switches: Style (CMF) → Edge light for notifications / for
+charging. Seen at 14:51 (DND turned off for the test and back on; notification sent with gdbus, the
+phone has no notify-send): a yellow glow round the whole rounded screen edge with the banner.
+Not seen: the charging run (needs the cable replugged).
+
 ### 2026-12-15: home depth hidden while swiping pages (no new image)
 
 The user: swiping home pages moved the corgi's head. The subject cut is painted inside the clock tile,
