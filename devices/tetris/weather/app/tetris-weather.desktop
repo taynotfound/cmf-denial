@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Weather
+Comment=Today, the next hours and the week, for the city set in Settings
+Exec=tetris-weather
+Icon=org.denialwm.Weather
+StartupWMClass=dev.tetris.Weather
+Categories=Utility;

@@ -183,6 +183,12 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    keypad, the answer under the sum as you type, = moves the sum up; parentheses, percent of the number before
    (200 + 10 % = 220), ±; ÷ 0 says "Can't divide by 0". Self-test of the parser on the phone. Seen: opens with its dot
    icon in the drawer; 12 + 3 × 4 shows 24 while typing and after =.
+14. **Weather (2026-12-15):** `tetris-weather` (GPUI, `devices/tetris/weather/`, `tools/install-weather.sh`): now
+   (9×9 dot glyph, temperature, feels like, high and low), the next 24 hours, the week, humidity, wind, sunrise and
+   sunset, from Open-Meteo for Settings › Weather's city (weatherd's cached coordinates, else geocoded) in Settings'
+   unit; opens with the last forecast (`~/.cache/tetris-weather/forecast.json`), fetches when older than 15 min, ↻
+   fetches now. Seen: Göttingen live, 10° cloudy, 24 hours and 7 days filled, page scrolls. Not seen yet: the hour
+   row scrolling sideways (fixed after the first try, untested because the phone locked), Fahrenheit, no city set.
 
 ### Phase 8: Track B and the official image (2)
 

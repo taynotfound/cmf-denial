@@ -32,6 +32,14 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Weather app (no new image)
+
+- `tetris-weather` (`devices/tetris/weather/app`, `tools/install-weather.sh`), same build path as the Calculator,
+  self-test on the phone passes. Uses ureq (already in the Settings workspace) for Open-Meteo; place from weatherd's
+  `~/.cache/weatherd/cache.json` `places["DE:göttingen"]`, else Open-Meteo geocoding.
+- Seen: live forecast for Göttingen, dot glyphs, week list, details, page scroll. Unverified: sideways scroll of
+  the hour row after moving the hours into the scroller (GPUI measures scroll range from direct children).
+
 ### 2026-12-15: Calculator; drawer icons build on their own dots (no new image)
 
 - Calculator: new GPUI app `tetris-calculator` (`devices/tetris/calculator/app`, installed by
