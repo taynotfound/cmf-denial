@@ -32,6 +32,18 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: depth on the home screen (no new image)
+
+New switch Home clock (CMF) → Photo with depth (`tetris_home.photo`, default off; needs the lock
+Depth effect on). Home then draws the lock photo as its backdrop (under home's own 0x14 scrim) and,
+over the home clock, the photo again cut by wallpaper-depth's `lock-mask.png`, placed in screen
+space so it lines up. Both images are read once from `~/.cache/denial/wallpaper-depth`
+(`lock-mask.json` names the photo; it holds a bare path, not a `file:` URI: the first build
+assumed `file:` and showed nothing). Seen at 14:21 with corgi-cc0.jpg: the photo behind home, and
+the corgi's ear in front of the "CLOUDY GOETTINGEN" weather text. Left on for the user.
+Not seen: a photo whose subject reaches the digits; the fade when home hides; a new lock photo
+(the mask reloads when wallpaperDepthProvider counts a new one, untested).
+
 ### 2026-12-15: analog and word clock faces (no new image)
 
 The "Clock face" choice (Lock (CMF) and Home clock (CMF), was "Time") gained Analog and Words.

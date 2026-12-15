@@ -267,4 +267,11 @@ patch("lib/src/widgets/shade/quick_settings_tiles.dart",
        "            child: RepaintBoundary(\n            child: widget.wide\n"
        "                ? _buildWide(off, on, radius)\n                : _buildSmall(off, on, radius),\n          )),\n"))
 
+# Home: the lock photo as home's wallpaper, its subject over the home clock (Home clock (CMF) → Photo with depth).
+patch("lib/src/launcher/home_surface.dart",
+      (re.escape("import 'dart:async';\n"), "import 'dart:async';\nimport '../widgets/lock/tetris_lock.dart' show TetrisHomePhoto;\n"),
+      (re.escape("                CustomPaint(painter: HomeBackdropPainter(opacity: opacity)),\n"),
+       "                TetrisHomePhoto(opacity: opacity),\n"
+       "                CustomPaint(painter: HomeBackdropPainter(opacity: opacity)),\n"))
+
 print("forked:", d)

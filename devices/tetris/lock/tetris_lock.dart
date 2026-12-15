@@ -4,9 +4,13 @@
 // Denial's depth effect (the wallpaper's subject over the time) works with it as with its own.
 // Values live in Denial's settings document under "plugins", like the keyboard's.
 import 'dart:async';
+import 'dart:convert';
+import 'dart:io';
+import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/animation.dart';
+import 'package:flutter/rendering.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
@@ -16,6 +20,7 @@ import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock
 import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show mediaPlaybackProvider, mediaPlayerServiceProvider;
 import 'package:denial_flutter_sdk/state.dart' show desktopNotificationsProvider;
+import 'package:denial_flutter_sdk/wallpaper.dart' show wallpaperDepthProvider;
 
 const tetrisLockFace = SwitchOption('tetris_lock.face', initial: true);
 const tetrisLockLayout = ChoiceOption('tetris_lock.layout', initial: 'stacked');
@@ -34,6 +39,7 @@ const tetrisHomeGrid = SwitchOption('tetris_home.grid');
 const tetrisHomeSize = SliderOption('tetris_home.size', initial: 100, min: 50, max: 100, step: 5, unit: ' %');
 const tetrisHomeWeather = SwitchOption('tetris_home.weather', initial: true);
 const tetrisHomeMedia = SwitchOption('tetris_home.media', initial: true);
+const tetrisHomePhoto = SwitchOption('tetris_home.photo', initial: false);
 const tetrisLockWeather = SwitchOption('tetris_lock.weather', initial: true);
 const tetrisAnimations = SwitchOption('tetris_style.animations', initial: true);
 const tetrisNotifyFx = SwitchOption('tetris_style.notify_fx', initial: true);
@@ -223,6 +229,11 @@ final class TetrisHomeClockSettings implements ShellSettingsPage {
       description: 'An animated dot icon and the temperature. Needs Settings → Weather on',
     ),
     SettingsRow(
+      tetrisHomePhoto,
+      label: 'Photo with depth',
+      description: 'The lock screen photo behind home too, its subject in front of the clock (Depth effect on)',
+    ),
+    SettingsRow(
       tetrisHomeMedia,
       label: 'Now playing',
       description: 'The playing song under the clock. Tap: play or pause. Hold: next song',
@@ -248,11 +259,13 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
     weather: tetrisHomeWeather.watch(ref) ? _shown(clock.weather) : null,
     animate: tetrisAnimations.watch(ref),  unread: _unread(ref),
   );
-  if (!tetrisHomeMedia.watch(ref)) return face;
+  final depth = tetrisHomePhoto.watch(ref) && tetrisLockDepth.watch(ref);
+  final withDepth = depth ? Stack(children: [Positioned.fill(child: face), const Positioned.fill(child: _HomeSubject())]) : face;
+  if (!tetrisHomeMedia.watch(ref)) return withDepth;
   final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
   return Column(
     children: [
-      Expanded(child: face),
+      Expanded(child: withDepth),
       _TetrisNowPlaying(accent: accent),
     ],
   );
@@ -1406,6 +1419,198 @@ class _SparkPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_SparkPainter old) => old.accent != accent;
+}
+
+/// The lock photo and its subject mask, decoded once and shared by home's backdrop and the subject over the
+/// clock. Both come from wallpaper-depth's cache: `lock-mask.json` names the photo the mask belongs to.
+class _HomePhoto {
+  static ui.Image? photo;
+  static ui.Image? mask;
+  static int _loaded = -1;
+  static final listeners = <VoidCallback>{};
+
+  static Future<void> load(int generation) async {
+    if (_loaded == generation) return;
+    _loaded = generation;
+    ui.Image? p, m;
+    try {
+      final env = Platform.environment;
+      final cache = env['XDG_CACHE_HOME'] ?? '${env['HOME']}/.cache';
+      final dir = '$cache/denial/wallpaper-depth';
+      final side = jsonDecode(await File('$dir/lock-mask.json').readAsString());
+      final wall = side is Map ? side['wallpaper'] as String? : null;
+      if (wall != null) {
+        Future<ui.Image> decode(String path, {int? width}) async {
+          final codec = await ui.instantiateImageCodec(await File(path).readAsBytes(), targetWidth: width);
+          final image = (await codec.getNextFrame()).image;
+          codec.dispose();
+          return image;
+        }
+
+        p = await decode(wall.startsWith('file:') ? Uri.parse(wall).toFilePath() : wall, width: 1440);
+        m = await decode('$dir/lock-mask.png');
+      }
+    } on Object {
+      p = m = null;
+    }
+    photo = p;
+    mask = m;
+    for (final l in List.of(listeners)) {
+      l();
+    }
+  }
+
+  /// Where [image] lands when it covers [screen], centred (as the lock screen draws it).
+  static (Rect, Rect) cover(ui.Image image, Size screen) {
+    final w = image.width.toDouble(), h = image.height.toDouble();
+    final scale = math.max(screen.width / w, screen.height / h);
+    final dst = Rect.fromCenter(center: screen.center(Offset.zero), width: w * scale, height: h * scale);
+    return (Offset.zero & Size(w, h), dst);
+  }
+}
+
+/// Home's backdrop: the lock photo, under home's own scrim, when Photo with depth is on.
+class TetrisHomePhoto extends ConsumerStatefulWidget {
+  const TetrisHomePhoto({super.key, this.opacity});
+
+  final Animation<double>? opacity;
+
+  @override
+  ConsumerState<TetrisHomePhoto> createState() => _TetrisHomePhotoState();
+}
+
+class _TetrisHomePhotoState extends ConsumerState<TetrisHomePhoto> {
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _HomePhoto.listeners.add(_changed);
+  }
+
+  @override
+  void dispose() {
+    _HomePhoto.listeners.remove(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!tetrisHomePhoto.watch(ref)) return const SizedBox.shrink();
+    _HomePhoto.load(ref.watch(wallpaperDepthProvider));
+    final photo = _HomePhoto.photo;
+    if (photo == null) return const SizedBox.shrink();
+    final paint = CustomPaint(painter: _PhotoPainter(photo));
+    final o = widget.opacity;
+    return RepaintBoundary(child: o == null ? paint : FadeTransition(opacity: o, child: paint));
+  }
+}
+
+class _PhotoPainter extends CustomPainter {
+  _PhotoPainter(this.photo);
+
+  final ui.Image photo;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final (src, dst) = _HomePhoto.cover(photo, size);
+    canvas.drawImageRect(photo, src, dst, Paint()..filterQuality = FilterQuality.medium);
+  }
+
+  @override
+  bool shouldRepaint(_PhotoPainter old) => old.photo != photo;
+}
+
+/// Over the home clock: the photo again where the mask marks the subject, placed in screen space so it
+/// lines up with the backdrop wherever the clock tile is.
+class _HomeSubject extends ConsumerStatefulWidget {
+  const _HomeSubject();
+
+  @override
+  ConsumerState<_HomeSubject> createState() => _HomeSubjectState();
+}
+
+class _HomeSubjectState extends ConsumerState<_HomeSubject> {
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _HomePhoto.listeners.add(_changed);
+  }
+
+  @override
+  void dispose() {
+    _HomePhoto.listeners.remove(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _HomePhoto.load(ref.watch(wallpaperDepthProvider));
+    final photo = _HomePhoto.photo, mask = _HomePhoto.mask;
+    if (photo == null || mask == null) return const SizedBox.shrink();
+    return IgnorePointer(child: _SubjectBox(photo, mask, MediaQuery.sizeOf(context)));
+  }
+}
+
+class _SubjectBox extends LeafRenderObjectWidget {
+  const _SubjectBox(this.photo, this.mask, this.screen);
+
+  final ui.Image photo;
+  final ui.Image mask;
+  final Size screen;
+
+  @override
+  RenderObject createRenderObject(BuildContext context) => _RenderSubject(photo, mask, screen);
+
+  @override
+  void updateRenderObject(BuildContext context, _RenderSubject r) => r
+    ..photo = photo
+    ..mask = mask
+    ..screen = screen
+    ..markNeedsPaint();
+}
+
+class _RenderSubject extends RenderBox {
+  _RenderSubject(this.photo, this.mask, this.screen);
+
+  ui.Image photo;
+  ui.Image mask;
+  Size screen;
+
+  @override
+  bool get sizedByParent => true;
+
+  @override
+  Size computeDryLayout(BoxConstraints constraints) => constraints.biggest;
+
+  @override
+  void paint(PaintingContext context, Offset offset) {
+    // Where this box is on screen, so the photo's pixels land where the backdrop has them.
+    final g = localToGlobal(Offset.zero);
+    final canvas = context.canvas;
+    final area = offset & size;
+    canvas
+      ..save()
+      ..clipRect(area)
+      ..translate(offset.dx - g.dx, offset.dy - g.dy);
+    final screenArea = Offset.zero & screen;
+    canvas.saveLayer(screenArea, Paint());
+    final (ps, pd) = _HomePhoto.cover(photo, screen);
+    canvas.drawImageRect(photo, ps, pd, Paint()..filterQuality = FilterQuality.medium);
+    // Home's scrim, as over the backdrop, so the subject matches it.
+    canvas.drawRect(screenArea, Paint()..color = const Color(0x14000000));
+    final (ms, md) = _HomePhoto.cover(mask, screen);
+    canvas.drawImageRect(mask, ms, md, Paint()..blendMode = BlendMode.dstIn..filterQuality = FilterQuality.medium);
+    canvas
+      ..restore()
+      ..restore();
+  }
 }
 
 /// The status battery; while charging its empty cells fill one by one, over and over, up to full.
