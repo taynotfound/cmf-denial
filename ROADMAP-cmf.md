@@ -228,6 +228,11 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    columns, pause and stop. Tap a recording to play, again to pause; the playing row shows progress and a delete
    (to the trash). Seen on the phone by VNC taps: record, meter moving with room sound, pause and resume, stop
    (file 5.6 s, mean -40 dB), play, pause, play to the end, delete. Not seen: a finger tap, speech near the mic.
+19. **Transcription with speakers (2026-12-15):** Recorder's Transcribe button runs `tetris-transcribe`, all on
+   the phone: whisper.cpp (small, q8_0) for the words, sherpa-onnx (pyannote + CAM++) for who speaks when. The text
+   goes beside the recording as `.txt` and shows under the row, by speaker. Seen by VNC taps with a 54 s
+   two-speaker sample: done in about 45 s, both speakers and all five turns right. Not seen: the user's own
+   speech, German, more than two speakers.
 
 ### Phase 8: Track B and the official image (2)
 

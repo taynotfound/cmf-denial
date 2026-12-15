@@ -317,6 +317,11 @@ pub fn trash_in(path: &Path, trash: &Path, at: i64) -> std::io::Result<()> {
     std::fs::rename(path, files.join(&free))
 }
 
+/// Where tetris-transcribe writes a recording's transcript: beside it, .txt for the extension.
+pub fn transcript_path(audio: &Path) -> PathBuf {
+    audio.with_extension("txt")
+}
+
 pub fn trash(path: &Path) -> std::io::Result<()> {
     trash_in(path, &home().join(".local/share/Trash"), now())
 }

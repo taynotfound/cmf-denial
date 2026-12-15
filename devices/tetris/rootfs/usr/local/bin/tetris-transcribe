@@ -1,0 +1,98 @@
+#!/usr/bin/python3
+# tetris-transcribe AUDIO: writes AUDIO's transcript, by speaker, to AUDIO with .txt in place of its extension.
+# Everything runs on the phone: whisper.cpp (small, q8_0) for the words, sherpa-onnx (pyannote segmentation +
+# CAM++ voices) for who speaks when; each word goes to the speaker whose turn holds its middle.
+# Models and tools live in /opt/tetris-transcribe (see PORTING-cmf.md, "Transcription"); none are in git.
+# tetris-transcribe --selftest checks the merging.
+import json, os, re, subprocess, sys, tempfile
+
+D = "/opt/tetris-transcribe"
+SHERPA = f"{D}/sherpa-onnx-v2.0.4-linux-aarch64-shared-cpu/bin/sherpa-onnx-offline-speaker-diarization"
+# 0.7 split both two-speaker test files right; 0.9 heard one speaker, 0.5 split one voice in two.
+THRESHOLD = "0.7"
+
+
+def turns_of(text):
+    """Sherpa's lines '1.583 -- 3.406 speaker_00' as (from_ms, to_ms, speaker number)."""
+    out = []
+    for m in re.finditer(r"([\d.]+) -- ([\d.]+) speaker_(\d+)", text):
+        out.append((round(float(m[1]) * 1000), round(float(m[2]) * 1000), int(m[3])))
+    return out
+
+
+def speaker_at(ms, turns):
+    """The speaker talking at ms, or the one whose turn is nearest."""
+    if not turns:
+        return 0
+    return min(turns, key=lambda t: 0 if t[0] <= ms <= t[1] else min(abs(ms - t[0]), abs(ms - t[1])))[2]
+
+
+def merge(words, turns):
+    """words: (from_ms, to_ms, text) tokens. Gives [(speaker, start_ms, text)], one per change of speaker."""
+    out = []
+    for a, b, text in words:
+        if text.startswith("[_") or text.strip() in (">>", ""):
+            continue
+        who = speaker_at((a + b) // 2, turns)
+        if out and out[-1][0] == who:
+            out[-1][2] += text
+        else:
+            out.append([who, a, text])
+    # Speakers numbered in the order they first speak.
+    order = {}
+    for who, _, _ in out:
+        order.setdefault(who, len(order) + 1)
+    return [(order[w], a, t.strip()) for w, a, t in out if t.strip()]
+
+
+def clock(ms):
+    s = ms // 1000
+    return f"{s // 3600}:{s // 60 % 60:02}:{s % 60:02}" if s >= 3600 else f"{s // 60}:{s % 60:02}"
+
+
+def render(parts):
+    if len({p[0] for p in parts}) <= 1:
+        return "\n\n".join(t for _, _, t in parts) + "\n"
+    return "\n\n".join(f"Speaker {w} · {clock(a)}\n{t}" for w, a, t in parts) + "\n"
+
+
+def run(audio):
+    out = os.path.splitext(audio)[0] + ".txt"
+    with tempfile.TemporaryDirectory() as tmp:
+        wav = f"{tmp}/in.wav"
+        subprocess.run(["ffmpeg", "-v", "error", "-nostdin", "-i", audio, "-ar", "16000", "-ac", "1", wav], check=True)
+        diar = subprocess.run(
+            [SHERPA, f"--segmentation.pyannote-model={D}/models/sherpa-onnx-pyannote-segmentation-3-0/model.onnx",
+             f"--embedding.model={D}/models/campplus-en.onnx", f"--clustering.cluster-threshold={THRESHOLD}", wav],
+            capture_output=True, text=True, check=True)
+        subprocess.run([f"{D}/whisper-cli", "-m", f"{D}/models/ggml-small-q8_0.bin", "-t", "4", "-l", "auto",
+                        "-ojf", "-of", f"{tmp}/w", "-np", wav], capture_output=True, check=True)
+        with open(f"{tmp}/w.json", encoding="utf-8", errors="replace") as f:
+            segs = json.load(f)["transcription"]
+    words = [(t["offsets"]["from"], t["offsets"]["to"], t["text"]) for s in segs for t in s["tokens"]]
+    parts = merge(words, turns_of(diar.stdout + diar.stderr))
+    with open(out + ".part", "w") as f:
+        f.write(render(parts) if parts else "(No speech heard)\n")
+    os.replace(out + ".part", out)
+
+
+def selftest():
+    turns = turns_of("Started\n0.5 -- 2.0 speaker_01\n2.5 -- 4.0 speaker_00\n")
+    assert turns == [(500, 2000, 1), (2500, 4000, 0)]
+    words = [(0, 0, "[_BEG_]"), (0, 200, " >>"), (600, 900, " Hi"), (900, 1200, " there"),
+             (2600, 3000, " Hello"), (4200, 4500, " back")]
+    parts = merge(words, turns)
+    assert parts == [(1, 600, "Hi there"), (2, 2600, "Hello back")], parts
+    assert render(parts) == "Speaker 1 · 0:00\nHi there\n\nSpeaker 2 · 0:02\nHello back\n"
+    assert render([(1, 0, "Just me")]) == "Just me\n"
+    assert clock(3_723_000) == "1:02:03"
+    print("transcribe selftest ok")
+
+
+if __name__ == "__main__":
+    if sys.argv[1:] == ["--selftest"]:
+        selftest()
+    elif len(sys.argv) == 2:
+        run(sys.argv[1])
+    else:
+        sys.exit("usage: tetris-transcribe AUDIO")

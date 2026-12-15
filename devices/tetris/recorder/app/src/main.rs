@@ -4,7 +4,9 @@
 
 mod rec;
 
-use std::time::Duration;
+use std::path::PathBuf;
+use std::process::{Child, Command, Stdio};
+use std::time::{Duration, Instant};
 
 use denial_look::mobile::{GESTURE_INSET, GROUP_HEIGHT, content_top};
 use denial_look::{INSET, Look};
@@ -49,6 +51,22 @@ fn dots(rows: Vec<String>, dot: f32, gap: f32, lit: Hsla, off: Hsla) -> Div {
     )
 }
 
+/// A transcript as the row shows it: "Speaker 2 · 0:12" lines in the accent, the words below each.
+fn transcript_view(text: &str, accent: Hsla, secondary: Hsla) -> Div {
+    div().flex().flex_col().gap(px(10.)).text_size(px(16.)).children(text.split("\n\n").map(|turn| {
+        let (head, body) = match turn.split_once('\n') {
+            Some((h, b)) if h.starts_with("Speaker ") => (Some(h.to_string()), b.trim().to_string()),
+            _ => (None, turn.trim().to_string()),
+        };
+        div()
+            .flex()
+            .flex_col()
+            .gap(px(2.))
+            .when_some(head, |d, h| d.child(div().text_size(px(13.)).text_color(accent).child(h)))
+            .child(div().text_color(secondary).child(body))
+    }))
+}
+
 /// The level as columns of dots, the latest on the right; quiet columns keep their middle dot dim.
 fn meter_rows(levels: &[f32]) -> Vec<String> {
     let mid = METER_ROWS / 2;
@@ -74,6 +92,10 @@ struct Recorder {
     recordings: Vec<Recording>,
     session: Option<Session>,
     player: Option<Player>,
+    /// The recording tapped last: its row shows delete and the transcript, also once playing ends.
+    open: Option<PathBuf>,
+    /// tetris-transcribe running for a recording, and since when.
+    transcribing: Option<(PathBuf, Child, Instant)>,
     problem: Option<String>,
     /// Redraws the time and meter while recording or playing; dropped (stopping it) otherwise.
     tick: Option<Task<()>>,
@@ -102,6 +124,8 @@ impl Recorder {
             recordings: rec::load(&rec::dir()),
             session: None,
             player: None,
+            open: None,
+            transcribing: None,
             problem: None,
             tick: None,
         }
@@ -110,8 +134,9 @@ impl Recorder {
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         if self.session.is_some() {
             self.stop_recording(cx);
-        } else if self.player.is_some() {
+        } else if self.open.is_some() {
             self.player = None;
+            self.open = None;
             cx.notify();
         } else {
             window.remove_window();
@@ -120,7 +145,7 @@ impl Recorder {
 
     /// Keeps redrawing while something runs: 20 times a second recording (the meter), 4 times playing.
     fn ticking(&mut self, cx: &mut Context<Self>) {
-        if self.session.is_none() && self.player.is_none() {
+        if !self.busy() {
             self.tick = None;
             return;
         }
@@ -139,8 +164,18 @@ impl Recorder {
                     if v.player.as_mut().is_some_and(|p| p.done()) {
                         v.player = None;
                     }
+                    if let Some((_, child, _)) = &mut v.transcribing {
+                        match child.try_wait() {
+                            Ok(None) => {}
+                            Ok(Some(st)) if st.success() => v.transcribing = None,
+                            _ => {
+                                v.transcribing = None;
+                                v.problem = Some(say("Transcription failed").to_string());
+                            }
+                        }
+                    }
                     cx.notify();
-                    let on = v.session.is_some() || v.player.is_some();
+                    let on = v.busy();
                     if !on {
                         v.tick = None;
                     }
@@ -153,8 +188,34 @@ impl Recorder {
         }));
     }
 
+    fn busy(&self) -> bool {
+        self.session.is_some() || self.player.is_some() || self.transcribing.is_some()
+    }
+
+    fn transcribe(&mut self, i: usize, cx: &mut Context<Self>) {
+        let Some(r) = self.recordings.get(i) else { return };
+        if self.transcribing.is_some() {
+            return;
+        }
+        // Lowered priority: the words take about 0.8 s of 4 cores per second of audio; the UI stays first.
+        match Command::new("nice")
+            .args(["-n", "10", "/usr/local/bin/tetris-transcribe"])
+            .arg(&r.path)
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+        {
+            Ok(child) => self.transcribing = Some((r.path.clone(), child, Instant::now())),
+            Err(e) => self.problem = Some(format!("{}: {e}", say("Can't transcribe"))),
+        }
+        self.ticking(cx);
+        cx.notify();
+    }
+
     fn record(&mut self, cx: &mut Context<Self>) {
         self.player = None;
+        self.open = None;
         match Session::start(&rec::dir()) {
             Ok(s) => {
                 self.session = Some(s);
@@ -185,6 +246,7 @@ impl Recorder {
     /// A tap on a recording: plays it, or pauses and resumes the one playing.
     fn play(&mut self, i: usize, cx: &mut Context<Self>) {
         let Some(r) = self.recordings.get(i) else { return };
+        self.open = Some(r.path.clone());
         match &mut self.player {
             Some(p) if p.path == r.path => p.toggle(),
             _ => match Player::start(&r.path) {
@@ -204,7 +266,15 @@ impl Recorder {
         if self.player.as_ref().is_some_and(|p| p.path == r.path) {
             self.player = None;
         }
-        if let Err(e) = rec::trash(&r.path) {
+        if let Some((p, child, _)) = &mut self.transcribing
+            && *p == r.path
+        {
+            let _ = child.kill();
+            let _ = child.wait();
+            self.transcribing = None;
+        }
+        let text = rec::transcript_path(&r.path);
+        if let Err(e) = rec::trash(&r.path).and_then(|_| if text.exists() { rec::trash(&text) } else { Ok(()) }) {
             self.problem = Some(format!("{}: {e}", say("Can't delete")));
         }
         self.recordings = rec::load(&rec::dir());
@@ -249,6 +319,9 @@ impl Recorder {
 
     fn row(&self, i: usize, r: &Recording, cx: &mut Context<Self>) -> gpui::AnyElement {
         let playing = self.player.as_ref().filter(|p| p.path == r.path);
+        let open = self.open.as_ref() == Some(&r.path);
+        let transcript = if open { std::fs::read_to_string(rec::transcript_path(&r.path)).ok() } else { None };
+        let running = self.transcribing.as_ref().filter(|t| t.0 == r.path).map(|t| t.2.elapsed().as_secs_f64());
         let accent = solid(self.look.accent);
         let fg = solid(self.look.palette.foreground);
         let progress = playing.map(|p| if r.seconds > 0. { (p.seconds() / r.seconds).clamp(0., 1.) as f32 } else { 0. });
@@ -303,7 +376,7 @@ impl Recorder {
                             )
                             .child(div().text_size(px(14.)).text_color(self.secondary()).child(time)),
                     )
-                    .when(playing.is_some(), |d| {
+                    .when(open, |d| {
                         d.child(
                             div()
                                 .id(("delete", i))
@@ -323,6 +396,32 @@ impl Recorder {
                         )
                     }),
             )
+            .when(open && transcript.is_none(), |d| {
+                d.child(
+                    div()
+                        .id(("transcribe", i))
+                        .self_start()
+                        .px(px(16.))
+                        .py(px(9.))
+                        .rounded_full()
+                        .bg(control_fill(&self.look))
+                        .text_size(px(15.))
+                        .when(running.is_none(), |d| {
+                            d.active(|d| d.opacity(0.6)).on_click(cx.listener(move |this, _, _, cx| {
+                                cx.stop_propagation();
+                                this.transcribe(i, cx)
+                            }))
+                        })
+                        .text_color(if running.is_some() { self.secondary() } else { fg })
+                        .child(match running {
+                            Some(s) => format!("{} {}", say("Transcribing"), rec::clock(s)),
+                            None => say("Transcribe").to_string(),
+                        }),
+                )
+            })
+            .when_some(transcript, |d, t| {
+                d.child(transcript_view(&t, accent, self.secondary()))
+            })
             .when_some(progress, |d, p| {
                 d.child(
                     div()

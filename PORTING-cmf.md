@@ -32,6 +32,23 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Transcription with speakers (no new image)
+
+- On the phone in `/opt/tetris-transcribe` (not in git, about 410 MB), downloaded with the user's OK:
+  `whisper-cli` cross-built from whisper.cpp v1.9.6 (`out/whisper.cpp`, toolchain file `out/whisper-tc.cmake`:
+  `out/rust/aarch64-cc` plus the sysroot's libstdc++ include dirs; `-DGGML_NATIVE=OFF
+  -DGGML_CPU_ARM_ARCH=armv8.2-a+dotprod+fp16 -DGGML_OPENMP=OFF -DBUILD_SHARED_LIBS=OFF`);
+  `models/ggml-small-q8_0.bin` (huggingface ggerganov/whisper.cpp); sherpa-onnx v2.0.4
+  `linux-aarch64-shared-cpu` release; `models/sherpa-onnx-pyannote-segmentation-3-0`; `models/campplus-en.onnx`
+  (3dspeaker campplus voxceleb 16k).
+- `rootfs/usr/local/bin/tetris-transcribe AUDIO` writes `AUDIO.txt` ("Speaker N · m:ss" turns; plain text for one
+  speaker). Words get the speaker whose turn holds the middle of their whisper token.
+- Observed: 16 s sample: whisper 2.5 s-ish, diarization 2.5 s. 54 s sample (`3-two-speakers-en.wav` from the
+  sherpa release): whole run 45 s with 4 threads; whisper alone 22 s (4 threads) or 20 s (8). Cluster threshold
+  0.9 heard one speaker on the 16 s file, 0.5 made three of two on the 54 s file, 0.7 got both right.
+- Recorder: tapping a row opens it (delete, Transcribe, then the transcript), and it stays open after playback.
+  Deleting also moves the `.txt` to the trash. Transcribe runs at nice 10.
+
 ### 2026-12-15: Recorder app (no new image)
 
 - `devices/tetris/recorder/app` (`tetris-recorder`, installed by `tools/install-recorder.sh`, self-test passes on
