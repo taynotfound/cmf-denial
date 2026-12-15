@@ -1846,6 +1846,12 @@ Seen on the phone:
   pad. The shell starts it with `launchApplication(['tetris-gallery', '--edit', path])` (deniald's own environment
   has no WAYLAND_DISPLAY, so `Process.start` would not reach the compositor). Seen on the phone: everything in
   ROADMAP Phase 7 item 9. Not seen: the launcher icon, Camera album with real photos, very large pictures.
+- Gallery labels: `denial_look_gpui::input::TextInput` (its IME handler turns on text-input-v3, so Denial's keyboard
+  types into it), painted live with GPUI's `shape_line`, burnt in by cosmic-text 0.19 (already in the lock through
+  GPUI) in the app's own font family, bold. Focus alone does not raise the keyboard; a tap on the field does.
+- Keyboard covering apps: Denial lifts the window or lets apps follow `denial_keyboard_inset_v1`; with neither the
+  Gallery stayed under the keys. `osk.resizeApps` was false in ~/.config/denial/settings.json. Set to true, deniald
+  resizes the foreground app above the keyboard (seen with the Gallery). Other apps not checked one by one.
 
 ## Test images
 

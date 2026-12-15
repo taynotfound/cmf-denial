@@ -28,8 +28,19 @@ pub enum Mode {
 /// Ratio chips: name, width over height (None: free; 0: the picture's own).
 const RATIOS: [(&str, Option<f32>); 6] =
     [("Free", None), ("Original", Some(0.)), ("1:1", Some(1.)), ("4:5", Some(0.8)), ("16:9", Some(16. / 9.)), ("9:16", Some(9. / 16.))];
-const TOOLS: [(Tool, &str); 5] =
-    [(Tool::Pen, "Pen"), (Tool::Marker, "Marker"), (Tool::Arrow, "Arrow"), (Tool::Box, "Box"), (Tool::Pixelate, "Pixelate")];
+const TOOLS: [(Tool, &str); 7] = [
+    (Tool::Pen, "Pen"),
+    (Tool::Marker, "Marker"),
+    (Tool::Arrow, "Arrow"),
+    (Tool::Box, "Box"),
+    (Tool::Text, "Text"),
+    (Tool::Pixelate, "Pixelate"),
+    (Tool::Pan, "Pan"),
+];
+/// Label font sizes on screen, lp, for S, M and L.
+const TEXT_SIZES: [f32; 3] = [16., 26., 40.];
+/// Markup zoom steps (GPUI does not recognise two-finger pinches yet).
+const ZOOMS: [f32; 3] = [1., 2., 4.];
 /// Colours after the accent.
 const COLORS: [u32; 6] = [0xFFFFFF, 0x000000, 0xFF3B30, 0xFFD60A, 0x34C759, 0x0A84FF];
 /// Pen widths on screen, lp; a marker is three times as wide.
@@ -68,6 +79,13 @@ pub struct Editor {
     drawing: Option<Shape>,
     grab: Option<Grab>,
     saving: bool,
+    /// Markup zoom, an index into ZOOMS, and the zoomed view's centre (picture px).
+    zoom: usize,
+    center: Option<(f32, f32)>,
+    /// Pan: where the finger went down and the view's centre then.
+    pan: Option<(Point<Pixels>, (f32, f32))>,
+    /// A label being typed: its top left and font size (picture px).
+    typing: Option<((f32, f32), f32)>,
 }
 
 /// Picture pixels to screen and back: the view rectangle (picture px) fitted into the bounds.
@@ -134,6 +152,10 @@ impl Editor {
             drawing: None,
             grab: None,
             saving: false,
+            zoom: 0,
+            center: None,
+            pan: None,
+            typing: None,
         }
     }
 
@@ -197,7 +219,16 @@ impl Editor {
         let (w, h) = self.dims();
         match self.mode {
             Mode::Crop => Rect::full(w as u32, h as u32),
-            Mode::Markup => self.edit.crop,
+            Mode::Markup => {
+                let c = self.edit.crop;
+                let z = ZOOMS[self.zoom];
+                if z <= 1. {
+                    return c;
+                }
+                let (w, h) = (c.w / z, c.h / z);
+                let (mx, my) = self.center.unwrap_or((c.x + c.w / 2., c.y + c.h / 2.));
+                Rect { x: (mx - w / 2.).clamp(c.x, c.x + c.w - w), y: (my - h / 2.).clamp(c.y, c.y + c.h - h), w, h }
+            }
         }
     }
 
@@ -231,6 +262,10 @@ impl Editor {
             }
         }
         self.edit.crop = Rect::span(anchor, (anchor.0 + sx * w, anchor.1 + sy * h));
+    }
+
+    fn ink(&self, accent: u32) -> [u8; 3] {
+        rgb(if self.color == 0 { accent } else { COLORS[self.color - 1] })
     }
 
     fn press(&mut self, p: (f32, f32), scale: f32, pad: Pad, accent: u32) {
@@ -278,12 +313,13 @@ impl Editor {
                 }
                 self.drawing = Some(Shape {
                     tool: self.tool,
-                    color: rgb(if self.color == 0 { accent } else { COLORS[self.color - 1] }),
+                    color: self.ink(accent),
                     width,
                     points: match self.tool {
                         Tool::Pen | Tool::Marker => vec![p],
                         _ => vec![p, p],
                     },
+                    text: String::new(),
                 });
             }
             (Mode::Markup, Pad::Move) => {
@@ -318,7 +354,21 @@ impl Editor {
 }
 
 /// Paints a shape as GPUI paths (the live version of paint.rs's raster).
-fn paint_shape(window: &mut Window, fit: &Fit, base: &RgbaImage, shape: &Shape) {
+fn paint_shape(window: &mut Window, cx: &mut gpui::App, fit: &Fit, base: &RgbaImage, shape: &Shape, font: &gpui::Font) {
+    if shape.tool == Tool::Text {
+        let size = shape.width * fit.scale;
+        let run = gpui::TextRun {
+            len: shape.text.len(),
+            font: font.clone(),
+            color: solid(hex(shape.color)),
+            background_color: None,
+            underline: None,
+            strikethrough: None,
+        };
+        let line = window.text_system().shape_line(shape.text.clone().into(), px(size), &[run], None);
+        let _ = line.paint(fit.screen(shape.points[0]), px(size * paint::LINE), gpui::TextAlign::Left, None, window, cx);
+        return;
+    }
     if shape.tool == Tool::Pixelate {
         let area = Rect::span(shape.points[0], shape.points[1]);
         for (x, y, w, h, c) in paint::blocks(base, area) {
@@ -376,16 +426,79 @@ impl Gallery {
         cx.notify();
     }
 
-    fn edit_pad(this: &mut Self, at: Point<Pixels>, bounds: Bounds<Pixels>, pad: Pad, cx: &mut Context<Self>) {
+    fn edit_pad(this: &mut Self, at: Point<Pixels>, bounds: Bounds<Pixels>, pad: Pad, window: &mut Window, cx: &mut Context<Self>) {
         let accent = this.look.accent;
-        if let Some(e) = &mut this.editor {
-            if e.saving {
-                return;
-            }
-            let fit = Fit::new(bounds, e.view_rect());
-            e.press(fit.picture(at), fit.scale, pad, accent);
-            cx.notify();
+        let Some(e) = &mut this.editor else { return };
+        if e.saving || e.typing.is_some() {
+            return;
         }
+        let fit = Fit::new(bounds, e.view_rect());
+        let p = fit.picture(at);
+        let mut label = false;
+        match (e.mode, e.tool) {
+            (Mode::Markup, Tool::Pan) => match pad {
+                Pad::Down => {
+                    let v = e.view_rect();
+                    e.pan = Some((at, (v.x + v.w / 2., v.y + v.h / 2.)));
+                }
+                Pad::Move => {
+                    if let Some((from, c)) = e.pan {
+                        e.center = Some((
+                            c.0 - f32::from(at.x - from.x) / fit.scale,
+                            c.1 - f32::from(at.y - from.y) / fit.scale,
+                        ));
+                    }
+                }
+                Pad::Up => e.pan = None,
+            },
+            (Mode::Markup, Tool::Text) => {
+                if pad == Pad::Up && e.view_rect().contains(p) {
+                    let size = TEXT_SIZES[e.size] / fit.scale;
+                    // The tap is the middle of the label's first line.
+                    e.typing = Some(((p.0, p.1 - size * paint::LINE / 2.), size));
+                    label = true;
+                }
+            }
+            _ => e.press(p, fit.scale, pad, accent),
+        }
+        if label {
+            this.start_text(window, cx);
+        }
+        cx.notify();
+    }
+
+    fn start_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let input = cx.new(|cx| denial_look_gpui::input::TextInput::new("Your text", &self.look, 1, cx));
+        cx.subscribe_in(&input, window, |this, _, _: &denial_look_gpui::input::Submitted, window, cx| {
+            this.add_text(window, cx)
+        })
+        .detach();
+        // The label shows as it is typed.
+        cx.observe(&input, |_, _, cx| cx.notify()).detach();
+        window.focus(&gpui::Focusable::focus_handle(input.read(cx), cx), cx);
+        self.text_input = Some(input);
+    }
+
+    pub(crate) fn cancel_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.text_input = None;
+        if let Some(e) = &mut self.editor {
+            e.typing = None;
+        }
+        window.focus(&self.focus_handle, cx);
+        cx.notify();
+    }
+
+    fn add_text(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let text = self.text_input.as_ref().map(|i| i.read(cx).text().trim().to_string()).unwrap_or_default();
+        let accent = self.look.accent;
+        if let Some(e) = &mut self.editor
+            && let Some((at, size)) = e.typing
+            && !text.is_empty()
+        {
+            let shape = Shape { tool: Tool::Text, color: e.ink(accent), width: size, points: vec![at], text };
+            e.change(|e| e.edit.shapes.push(shape));
+        }
+        self.cancel_text(window, cx);
     }
 
     fn save_edit(&mut self, cx: &mut Context<Self>) {
@@ -395,8 +508,9 @@ impl Gallery {
         }
         e.saving = true;
         let (base, edit, target) = (e.base.clone(), e.edit.clone(), paint::copy_path(&e.path));
+        let family = self.font.family.to_string();
         let task = cx.background_spawn(async move {
-            let out = paint::render(&base, &edit);
+            let out = paint::render(&base, &edit, &family);
             paint::save(&out, &target).map(|()| target)
         });
         cx.spawn(async move |this, cx| {
@@ -440,16 +554,29 @@ impl Gallery {
         };
         let accent = self.look.accent;
         let (mode, view_rect) = (e.mode, e.view_rect());
-        let (render, base, edit, drawing) = (e.render.clone(), e.base.clone(), e.edit.clone(), e.drawing.clone());
+        let (render, base, edit) = (e.render.clone(), e.base.clone(), e.edit.clone());
+        // The stroke under the finger, or the label being typed.
+        let typed = self.text_input.as_ref().map(|i| i.read(cx).text().to_string());
+        let drawing = match (e.typing, typed) {
+            (Some((at, size)), Some(text)) => Some(Shape {
+                tool: Tool::Text,
+                color: e.ink(accent),
+                width: size,
+                points: vec![at],
+                text: if text.is_empty() { "|".into() } else { text },
+            }),
+            _ => e.drawing.clone(),
+        };
+        let font = self.font.clone().bold();
         let full = Rect::full(base.width(), base.height());
-        let draw = move |bounds: Bounds<Pixels>, window: &mut Window, _: &mut gpui::App| {
+        let draw = move |bounds: Bounds<Pixels>, window: &mut Window, cx: &mut gpui::App| {
             let fit = Fit::new(bounds, view_rect);
             let shown = fit.rect(view_rect);
             let _ = window.paint_image(shown, fit.rect(full), Corners::default(), render, 0, false);
             let mask = ContentMask { bounds: shown };
             window.with_content_mask(Some(mask), |window| {
                 for s in edit.shapes.iter().chain(drawing.iter()) {
-                    paint_shape(window, &fit, &base, s);
+                    paint_shape(window, cx, &fit, &base, s, &font);
                 }
             });
             if mode == Mode::Crop {
@@ -540,6 +667,31 @@ impl Gallery {
                         .on_click(cx.listener(|this, _: &ClickEvent, _, cx| this.save_edit(cx))),
                 ),
         );
+        // While a label is typed its field takes the top bar: the keyboard covers the bottom of the window.
+        let top = match &self.text_input {
+            Some(input) => self.top_bar().child(
+                glass_group(&self.look)
+                    .size_full()
+                    .flex()
+                    .items_center()
+                    .gap(px(6.))
+                    .px(px(8.))
+                    .child(
+                        div()
+                            .flex_1()
+                            .h(px(40.))
+                            .px(px(14.))
+                            .flex()
+                            .items_center()
+                            .rounded_full()
+                            .bg(denial_look_gpui::control_fill(&self.look))
+                            .child(input.clone()),
+                    )
+                    .child(self.chip("text-cancel", "Cancel", false).on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.cancel_text(window, cx))))
+                    .child(self.chip("text-add", "Add", true).on_click(cx.listener(|this, _: &ClickEvent, window, cx| this.add_text(window, cx)))),
+            ),
+            None => top,
+        };
         let tools = match e.mode {
             Mode::Crop => div()
                 .flex()
@@ -607,6 +759,15 @@ impl Gallery {
                                 }))
                         }))
                         .child(div().flex_1())
+                        .child(self.chip("zoom", ["1×", "2×", "4×"][e.zoom], e.zoom > 0).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            if let Some(e) = &mut this.editor {
+                                e.zoom = (e.zoom + 1) % ZOOMS.len();
+                                if e.zoom == 0 {
+                                    e.center = None;
+                                }
+                            }
+                            cx.notify();
+                        })))
                         .child(self.chip("size", SIZES[e.size].1, false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             if let Some(e) = &mut this.editor {
                                 e.size = (e.size + 1) % SIZES.len();

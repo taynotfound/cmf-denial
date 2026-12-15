@@ -197,7 +197,7 @@ pub(crate) enum Pad {
     Up,
 }
 
-pub(crate) type OnPad = Rc<dyn Fn(&mut Gallery, Point<Pixels>, Bounds<Pixels>, Pad, &mut Context<Gallery>)>;
+pub(crate) type OnPad = Rc<dyn Fn(&mut Gallery, Point<Pixels>, Bounds<Pixels>, Pad, &mut Window, &mut Context<Gallery>)>;
 
 /// A surface filling its parent that follows one finger (or the mouse) from press to release and claims the touch;
 /// `draw` paints it.
@@ -233,7 +233,7 @@ pub(crate) fn surface(
                     if pad == Pad::Up {
                         this.pressed = false;
                     }
-                    ton(this, event.position, bounds, pad, cx);
+                    ton(this, event.position, bounds, pad, window, cx);
                     true
                 });
                 if started && taken.unwrap_or(false) {
@@ -248,27 +248,27 @@ pub(crate) fn surface(
                         // A touch already started this press.
                         if !this.pressed {
                             this.pressed = true;
-                            don(this, event.position, bounds, Pad::Down, cx);
+                            don(this, event.position, bounds, Pad::Down, window, cx);
                         }
                     });
                 }
             });
             let (mv, mon) = (view.clone(), on.clone());
-            window.on_mouse_event(move |event: &MouseMoveEvent, phase, _, cx| {
+            window.on_mouse_event(move |event: &MouseMoveEvent, phase, window, cx| {
                 if phase.bubble() && event.pressed_button == Some(MouseButton::Left) {
                     let _ = mv.update(cx, |this, cx| {
                         if this.pressed {
-                            mon(this, event.position, bounds, Pad::Move, cx);
+                            mon(this, event.position, bounds, Pad::Move, window, cx);
                         }
                     });
                 }
             });
-            window.on_mouse_event(move |event: &MouseUpEvent, phase, _, cx| {
+            window.on_mouse_event(move |event: &MouseUpEvent, phase, window, cx| {
                 if phase.bubble() && event.button == MouseButton::Left {
                     let _ = view.update(cx, |this, cx| {
                         if this.pressed {
                             this.pressed = false;
-                            on(this, event.position, bounds, Pad::Up, cx);
+                            on(this, event.position, bounds, Pad::Up, window, cx);
                         }
                     });
                 }
@@ -281,8 +281,10 @@ pub(crate) fn surface(
 
 pub(crate) struct Gallery {
     pub(crate) look: Look,
-    font: Font,
-    focus_handle: FocusHandle,
+    pub(crate) font: Font,
+    pub(crate) focus_handle: FocusHandle,
+    /// The editor's label field, while one is typed.
+    pub(crate) text_input: Option<gpui::Entity<denial_look_gpui::input::TextInput>>,
     album: Album,
     items: Vec<PathBuf>,
     thumbs: HashMap<PathBuf, Arc<RenderImage>>,
@@ -331,6 +333,7 @@ impl Gallery {
             editor: None,
             opening: None,
             message: None,
+            text_input: None,
         };
         match start {
             Start::Grid => g.show(Album::Screenshots, cx),
@@ -427,7 +430,9 @@ impl Gallery {
     }
 
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
-        if self.editor.is_some() || self.opening.is_some() {
+        if self.text_input.is_some() {
+            self.cancel_text(window, cx);
+        } else if self.editor.is_some() || self.opening.is_some() {
             self.editor = None;
             self.opening = None;
         } else if std::mem::take(&mut self.confirm) {
@@ -581,7 +586,7 @@ impl Gallery {
             .into_any_element()
     }
 
-    fn swipe_pad(this: &mut Self, at: Point<Pixels>, _: Bounds<Pixels>, pad: Pad, cx: &mut Context<Self>) {
+    fn swipe_pad(this: &mut Self, at: Point<Pixels>, _: Bounds<Pixels>, pad: Pad, _: &mut Window, cx: &mut Context<Self>) {
         let x = f32::from(at.x);
         match pad {
             Pad::Down => this.swipe = Some((x, 0.)),
@@ -745,6 +750,7 @@ fn main() {
     application().with_assets(denial_look_gpui::Assets).run(move |cx: &mut App| {
         denial_look_gpui::zoom_app(denial_look::Surface::Window);
         cx.bind_keys([KeyBinding::new("back", Back, None), KeyBinding::new("escape", Back, None)]);
+        denial_look_gpui::input::bind_keys(cx);
         let bounds = Bounds::centered(None, size(px(540.), px(1100.)), cx);
         let start = start.take().unwrap_or(Start::Grid);
         let open = cx.open_window(

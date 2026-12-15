@@ -152,7 +152,13 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    crop (corners, ratios, Turn, Reset) and markup (pen, marker, arrow, box, pixelate; seven colours, three sizes),
    Undo and Redo. Save writes `<name>-edit.png` beside the picture. The screenshot preview has an Edit button. Seen on
    the phone: grid, crop drag, turn, pen, arrow, box, pixelate, undo/redo, a saved copy with the edit burnt in, Edit
-   from the screenshot preview. Not yet: text labels, pinch zoom, a single window when opened twice.
+   from the screenshot preview. Later the same day: a Text tool (label typed on Denial's keyboard, three sizes, bold,
+   burnt in on save), a zoom chip (1×, 2×, 4×) and a Pan tool. Seen: a label typed, added, zoomed, panned and saved
+   into the file. Not yet: two-finger pinch (GPUI has no touchscreen pinch), a single window when opened twice, the
+   keyboard opening by itself when a label starts (a tap on the field is needed).
+10. **Apps fit above the keyboard (2026-12-15):** Denial's `osk.resizeApps` (Settings > Keyboard > Resize apps
+   above the keyboard) is now on, also set by `tools/install-keyboard.sh`. Seen: the Gallery window shrinks above
+   the keyboard and grows back when it closes.
 
 ### Phase 8: Track B and the official image (2)
 

@@ -12,6 +12,10 @@ pub enum Tool {
     Arrow,
     Box,
     Pixelate,
+    /// A label: `points[0]` is its top left, `width` its font size.
+    Text,
+    /// Moves a zoomed picture; never stored.
+    Pan,
 }
 
 /// A marker lets this much of its colour through.
@@ -22,8 +26,9 @@ pub struct Shape {
     pub tool: Tool,
     pub color: [u8; 3],
     pub width: f32,
-    /// Pen and Marker: the path. Arrow, Box and Pixelate: start and end.
+    /// Pen and Marker: the path. Arrow, Box and Pixelate: start and end. Text: its top left.
     pub points: Vec<(f32, f32)>,
+    pub text: String,
 }
 
 #[derive(Clone, Copy, PartialEq, Debug)]
@@ -128,6 +133,7 @@ pub fn segments(shape: &Shape) -> Vec<((f32, f32), (f32, f32))> {
             };
             vec![(a, b), (b, side(1.)), (b, side(-1.))]
         }
+        Tool::Text | Tool::Pan => vec![],
         Tool::Box | Tool::Pixelate => {
             let r = Rect::span(p[0], *p.last().unwrap_or(&p[0]));
             let (x1, y1) = (r.x + r.w, r.y + r.h);
@@ -240,12 +246,52 @@ fn pixelate(image: &mut RgbaImage, area: Rect) {
     }
 }
 
-/// The finished picture: `base` (already turned) with the shapes in order, then cropped.
-pub fn render(base: &RgbaImage, edit: &Edit) -> RgbaImage {
+/// Line height over font size, the same live and on save.
+pub const LINE: f32 = 1.2;
+
+/// Draws a label in bold `family` (the system's sans if it is not installed), antialiased.
+fn text(image: &mut RgbaImage, shape: &Shape, family: &str, fonts: &mut Option<cosmic_text::FontSystem>) {
+    use cosmic_text::{Attrs, Buffer, Color, Family, Metrics, Shaping, SwashCache, Weight};
+    let fonts = fonts.get_or_insert_with(cosmic_text::FontSystem::new);
+    let size = shape.width.max(4.);
+    let mut buffer = Buffer::new(fonts, Metrics::new(size, size * LINE));
+    buffer.set_size(None, None);
+    let attrs = Attrs::new().family(Family::Name(family)).weight(Weight::BOLD);
+    buffer.set_text(&shape.text, &attrs, Shaping::Advanced, None);
+    let [r, g, b] = shape.color;
+    let (ox, oy) = (shape.points[0].0.round() as i32, shape.points[0].1.round() as i32);
+    let (w, h) = (image.width() as i32, image.height() as i32);
+    let mut cache = SwashCache::new();
+    buffer.draw(fonts, &mut cache, Color::rgb(r, g, b), |x, y, bw, bh, c| {
+        let a = c.a() as f32 / 255.;
+        if a <= 0. {
+            return;
+        }
+        for yy in 0..bh as i32 {
+            for xx in 0..bw as i32 {
+                let (px, py) = (ox + x + xx, oy + y + yy);
+                if px < 0 || py < 0 || px >= w || py >= h {
+                    continue;
+                }
+                let p = image.get_pixel_mut(px as u32, py as u32);
+                for (k, v) in [c.r(), c.g(), c.b()].into_iter().enumerate() {
+                    p.0[k] = (p.0[k] as f32 * (1. - a) + v as f32 * a).round() as u8;
+                }
+            }
+        }
+    });
+}
+
+/// The finished picture: `base` (already turned) with the shapes in order, then cropped. Labels are set in
+/// `family`.
+pub fn render(base: &RgbaImage, edit: &Edit, family: &str) -> RgbaImage {
     let mut out = base.clone();
+    let mut fonts = None;
     for shape in &edit.shapes {
         match shape.tool {
             Tool::Pixelate => pixelate(&mut out, Rect::span(shape.points[0], *shape.points.last().unwrap())),
+            Tool::Text => text(&mut out, shape, family, &mut fonts),
+            Tool::Pan => {}
             _ => stroke(&mut out, shape),
         }
     }
@@ -287,19 +333,28 @@ pub fn selftest() {
     // Pen and pixelate burn in, the crop cuts.
     let base = RgbaImage::from_pixel(40, 30, Rgba([255, 255, 255, 255]));
     let mut edit = Edit::new(40, 30);
-    edit.shapes.push(Shape { tool: Tool::Pen, color: [255, 0, 0], width: 4., points: vec![(5., 5.), (35., 5.)] });
-    edit.shapes.push(Shape { tool: Tool::Marker, color: [0, 0, 255], width: 6., points: vec![(5., 20.), (35., 20.), (5., 20.)] });
-    let out = render(&base, &edit);
+    edit.shapes.push(Shape { tool: Tool::Pen, color: [255, 0, 0], width: 4., points: vec![(5., 5.), (35., 5.)], text: String::new() });
+    edit.shapes.push(Shape { tool: Tool::Marker, color: [0, 0, 255], width: 6., points: vec![(5., 20.), (35., 20.), (5., 20.)], text: String::new() });
+    let out = render(&base, &edit, "sans-serif");
     assert_eq!(out.get_pixel(20, 5).0, [255, 0, 0, 255]);
     assert_eq!(out.get_pixel(20, 15).0, [255, 255, 255, 255]);
     // The marker went over itself and is still 40 %.
     assert_eq!(out.get_pixel(20, 20).0[0], 153);
     edit.crop = Rect { x: 10., y: 0., w: 20., h: 10. };
-    assert_eq!(render(&base, &edit).dimensions(), (20, 10));
+    assert_eq!(render(&base, &edit, "sans-serif").dimensions(), (20, 10));
+    // A label leaves ink.
+    let label = Edit {
+        turns: 0,
+        crop: Rect::full(200, 60),
+        shapes: vec![Shape { tool: Tool::Text, color: [0, 0, 0], width: 30., points: vec![(5., 5.)], text: "Hi there".into() }],
+    };
+    let white = RgbaImage::from_pixel(200, 60, Rgba([255, 255, 255, 255]));
+    let inked = render(&white, &label, "Nimbus Sans").pixels().filter(|p| p.0[0] < 128).count();
+    assert!(inked > 100, "text drew {inked} dark pixels");
     let mut px = RgbaImage::from_fn(32, 32, |x, _| if x % 2 == 0 { Rgba([0, 0, 0, 255]) } else { Rgba([200, 200, 200, 255]) });
     pixelate(&mut px, Rect::full(32, 32));
     assert_eq!(px.get_pixel(0, 0), px.get_pixel(1, 0));
-    assert_eq!(segments(&Shape { tool: Tool::Arrow, color: [0; 3], width: 2., points: vec![(0., 0.), (100., 0.)] }).len(), 3);
+    assert_eq!(segments(&Shape { tool: Tool::Arrow, color: [0; 3], width: 2., points: vec![(0., 0.), (100., 0.)], text: String::new() }).len(), 3);
     let dir = std::env::temp_dir().join(format!("tetris-gallery-test-{}", std::process::id()));
     std::fs::create_dir_all(&dir).unwrap();
     let shot = dir.join("Screenshot-1.png");

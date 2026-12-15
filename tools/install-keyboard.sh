@@ -29,11 +29,13 @@ cp -r $K/plugins/denial_desktop $P
 python3 -I /root/keyboard/fork.py $P $K /root/keyboard/tetris_keyboard.dart /root/keyboard/tetris_pad_settings.dart /root/keyboard/tetris_lock.dart
 chown -R tay:tay $H/.local/share/tetris-keyboard
 
-# Suggestions in German and English (deniald reloads the file).
+# Suggestions in German and English, and apps shrink above the keyboard instead of hiding under it
+# (Settings > Keyboard > Resize apps above the keyboard). deniald reloads the file.
 as_tay python3 - $H/.config/denial/settings.json <<'PY'
 import json, os, sys
 p = sys.argv[1]; d = json.load(open(p))
 d.setdefault("osk", {})["predictionLanguages"] = ["de", "en"]
+d["osk"]["resizeApps"] = True
 t = p + ".tmp"; json.dump(d, open(t, "w"), indent=2); os.replace(t, p)
 PY
 
