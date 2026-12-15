@@ -22,12 +22,14 @@ import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show HapticKind, hapticsServiceProvider, mediaPlaybackProvider, mediaPlayerServiceProvider;
-import 'package:denial_flutter_sdk/state.dart' show batteryProvider, desktopNotificationsProvider;
+import 'package:denial_flutter_sdk/state.dart' show batteryProvider, denialBridgeProvider, desktopNotificationsProvider;
+import 'package:denial_flutter_sdk/platform.dart' show DenialShellAction;
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/wallpaper.dart' show wallpaperDepthProvider;
 import 'package:denial_flutter_sdk/models.dart' show DesktopNotification;
 
 import '../../state/reference_shell_controller.dart' show referenceShellProvider;
+import '../mobile_screenshot_flash.dart' show MobileScreenshotFlash;
 
 const tetrisLockFace = SwitchOption('tetris_lock.face', initial: true);
 const tetrisLockLayout = ChoiceOption('tetris_lock.layout', initial: 'stacked');
@@ -70,6 +72,8 @@ const tetrisVolNotify = SliderOption('tetris_vol.notification', initial: 80, min
 const tetrisVolRing = SliderOption('tetris_vol.ring', initial: 80, min: 0, max: 100);
 const tetrisVolAlarm = SliderOption('tetris_vol.alarm', initial: 90, min: 0, max: 100);
 const tetrisVolCall = SliderOption('tetris_vol.call', initial: 80, min: 0, max: 100);
+/// What a screenshot (Power + Volume Down) looks like: shrink, dots, Denial's flash, or nothing.
+const tetrisShotStyle = ChoiceOption('tetris_style.screenshot', initial: 'shrink');
 const tetrisQuickReply = SwitchOption('tetris_style.quick_reply', initial: true);
 const tetrisNotifySound = ChoiceOption('tetris_sound.notify', initial: 'dots');
 const tetrisChargeSound = ChoiceOption('tetris_sound.charge', initial: 'rise');
@@ -192,6 +196,13 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisEdgeCharge,
       label: 'Edge light for charging',
       description: 'When the charger goes in, light runs up both sides from the bottom and meets at the top',
+    ),
+    SettingsRow(
+      tetrisShotStyle,
+      label: 'Screenshot',
+      description: 'Shrink: the screen shrinks into a thumbnail in the corner (tap it to look, swipe it away). Dots: '
+          'a wave of accent dots runs down the screen first. Flash: Denial\'s white flash',
+      choices: {'shrink': 'Shrink', 'dots': 'Dots', 'flash': 'Flash', 'off': 'Off'},
     ),
     SettingsRow(
       tetrisQuickReply,
@@ -3185,4 +3196,349 @@ class _TetrisAlarmRingState extends ConsumerState<TetrisAlarmRing> {
       ),
     );
   }
+}
+
+
+/// The screenshot feedback (Power + Volume Down), as Style (CMF) → Screenshot says. Shrink: the screen, framed in the
+/// accent, shrinks into a thumbnail at the bottom left, waits there 4 s and slides away; tap it for a large preview
+/// with Delete, swipe it left to drop it. Dots: a wave of accent dots runs down the screen first. Flash: Denial's own.
+/// deniald says when the pixels are copied; the PNG lands in ~/Pictures/Screenshots a moment later, so the frame
+/// shows glass until the picture is read.
+class TetrisScreenshot extends ConsumerStatefulWidget {
+  const TetrisScreenshot({super.key});
+
+  @override
+  ConsumerState<TetrisScreenshot> createState() => _TetrisScreenshotState();
+}
+
+class _TetrisScreenshotState extends ConsumerState<TetrisScreenshot> with TickerProviderStateMixin {
+  static const _hold = Duration(seconds: 4);
+
+  late final _sweep = AnimationController(vsync: this, duration: const Duration(milliseconds: 520));
+  late final _shrink = AnimationController(vsync: this, duration: const Duration(milliseconds: 560));
+  late final _away = AnimationController(vsync: this, duration: const Duration(milliseconds: 280));
+  late final _open = AnimationController(vsync: this, duration: const Duration(milliseconds: 320));
+  late final _develop = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+  StreamSubscription<dynamic>? _actions;
+  Timer? _leave;
+  Timer? _look;
+  File? _file;
+  bool _showing = false;
+  double _drag = 0;
+
+  @override
+  void initState() {
+    super.initState();
+    _actions = ref.read(denialBridgeProvider).shellActions.listen((event) {
+      if (event.action == DenialShellAction.screenshotCaptured) _captured();
+    });
+    _sweep.addStatusListener((s) {
+      if (s == AnimationStatus.completed) _shrink.forward(from: 0);
+    });
+    _shrink.addStatusListener((s) {
+      // The countdown starts once the picture shows.
+      if (s == AnimationStatus.completed && _file != null) _armLeave();
+    });
+    _away.addStatusListener((s) {
+      if (s == AnimationStatus.completed) _reset();
+    });
+  }
+
+  @override
+  void dispose() {
+    _actions?.cancel();
+    _leave?.cancel();
+    _look?.cancel();
+    for (final c in [_sweep, _shrink, _away, _open, _develop]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  void _captured() {
+    final style = tetrisShotStyle.read(ref.read(shellSettingsProvider));
+    if (style != 'shrink' && style != 'dots') return;
+    ref.read(hapticsServiceProvider).pulse();
+    _leave?.cancel();
+    final since = DateTime.now().subtract(const Duration(seconds: 2));
+    setState(() {
+      _showing = true;
+      _file = null;
+      _drag = 0;
+    });
+    _away.value = 0;
+    _open.value = 0;
+    _shrink.value = 0;
+    if (style == 'dots') {
+      _sweep.forward(from: 0);
+    } else {
+      _sweep.value = 1;
+      _shrink.forward(from: 0);
+    }
+    _develop.repeat();
+    _findFile(since);
+  }
+
+  /// The newest PNG written since [since]; looked for every 80 ms for 5 s.
+  void _findFile(DateTime since) {
+    final dir = Directory('${Platform.environment['HOME'] ?? '/home/tay'}/Pictures/Screenshots');
+    var tries = 0;
+    var lastLength = -1;
+    _look?.cancel();
+    _look = Timer.periodic(const Duration(milliseconds: 80), (t) {
+      if (++tries > 63) return t.cancel();
+      File? best;
+      DateTime? bestAt;
+      try {
+        for (final e in dir.listSync()) {
+          if (e is! File || !e.path.endsWith('.png')) continue;
+          final at = e.lastModifiedSync();
+          if (at.isAfter(since) && (bestAt == null || at.isAfter(bestAt))) {
+            best = e;
+            bestAt = at;
+          }
+        }
+      } on FileSystemException {
+        return;
+      }
+      // Read once the encoder is done: the size stops changing.
+      // deniald takes about 2 s to write the PNG: read it once its size holds still.
+      final length = best?.lengthSync() ?? 0;
+      final settled = length > 0 && length == lastLength;
+      lastLength = length;
+      if (best == null || !settled) {
+        if (tries > 62) _armLeave();
+        return;
+      }
+      t.cancel();
+      final file = best;
+      Future<void>.delayed(const Duration(milliseconds: 120), () {
+        if (!mounted || !_showing) return;
+        imageCache.evict(FileImage(file));
+        setState(() => _file = file);
+        _develop.stop();
+        if (_shrink.isCompleted) _armLeave();
+      });
+    });
+  }
+
+  void _armLeave() {
+    _leave?.cancel();
+    _leave = Timer(_hold, () {
+      if (mounted && _open.value == 0) _away.forward(from: 0);
+    });
+  }
+
+  void _reset() {
+    _leave?.cancel();
+    _look?.cancel();
+    if (!mounted) return;
+    setState(() {
+      _showing = false;
+      _file = null;
+    });
+    _develop.stop();
+  }
+
+  void _openPreview() {
+    _leave?.cancel();
+    ref.read(hapticsServiceProvider).play(HapticKind.click);
+    _open.forward();
+  }
+
+  void _closePreview() {
+    _open.reverse().then((_) => _armLeave());
+  }
+
+  void _delete() {
+    final file = _file;
+    if (file != null) {
+      try {
+        file.deleteSync();
+      } on FileSystemException {
+        // Already gone.
+      }
+    }
+    _open.reverse();
+    _away.forward(from: 0);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final style = ref.watch(shellSettingsProvider.select(tetrisShotStyle.read));
+    if (style == 'flash') return const MobileScreenshotFlash();
+    if (!_showing) return const SizedBox.shrink();
+    final accent = _themeAccent(ref);
+    return LayoutBuilder(builder: (context, box) {
+      final size = box.biggest;
+      final pad = MediaQuery.paddingOf(context);
+      return AnimatedBuilder(
+        animation: Listenable.merge([_sweep, _shrink, _away, _open, _develop]),
+        builder: (context, _) {
+          final shrink = Curves.easeInOutCubic.transform(_shrink.value);
+          final open = Curves.easeOutCubic.transform(_open.value);
+          final away = Curves.easeInCubic.transform(_away.value);
+          final full = Offset.zero & size;
+          final thumbW = size.width * 0.27;
+          final thumbH = thumbW * size.height / size.width;
+          final thumb = Rect.fromLTWH(20 - away * (thumbW + 40) + _drag.clamp(-1000.0, 0.0),
+              size.height - pad.bottom - 96 - thumbH, thumbW, thumbH);
+          final bigW = size.width * 0.82;
+          final bigH = bigW * size.height / size.width;
+          final big = Rect.fromLTWH((size.width - bigW) / 2, (size.height - bigH) / 2 - 40, bigW, bigH);
+          final rect = Rect.lerp(Rect.lerp(full, thumb, shrink), big, open)!;
+          final radius = ui.lerpDouble(ui.lerpDouble(44, 18, shrink), 24, open)!;
+          // A brief light at the start, like a shutter.
+          final shutter = (1 - (_shrink.value / 0.35)).clamp(0.0, 1.0) * (_sweep.value >= 1 ? 0.28 : 0.0);
+          final interactive = _sweep.value >= 1 && (open > 0 || shrink >= 1);
+          final Widget picture = GestureDetector(
+              onTap: open > 0 ? null : _openPreview,
+              onHorizontalDragUpdate: open > 0 ? null : (d) => setState(() => _drag += d.delta.dx),
+              onHorizontalDragEnd: open > 0
+                  ? null
+                  : (d) {
+                      if (_drag < -40 || d.velocity.pixelsPerSecond.dx < -300) {
+                        _away.forward(from: 0);
+                      } else {
+                        setState(() => _drag = 0);
+                      }
+                    },
+              child: DecoratedBox(
+                position: DecorationPosition.foreground,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(radius),
+                  border: Border.all(color: accent, width: 1.5 + 1.5 * shrink),
+                ),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(radius),
+                  child: _file == null
+                      // Developing, like an instant photo: dark glass and dots pulsing in the accent.
+                      ? CustomPaint(painter: _ShotDevelopPainter(_develop.value, accent, shrink))
+                      : Image.file(_file!, fit: BoxFit.cover, gaplessPlayback: true,
+                          frameBuilder: (context, child, frame, _) => AnimatedOpacity(
+                              opacity: frame == null ? 0 : 1, duration: const Duration(milliseconds: 160), child: child)),
+                ),
+              ),
+          );
+          // Only the thumbnail takes touches; everywhere else the app under it does.
+          final frame = Positioned.fromRect(
+            rect: rect,
+            child: interactive
+                ? ShellInputRegion(debugLabel: 'Screenshot', child: picture)
+                : IgnorePointer(child: picture),
+          );
+          return Stack(children: [
+            if (_sweep.value < 1)
+              Positioned.fill(
+                child: IgnorePointer(
+                  child: CustomPaint(painter: _ShotSweepPainter(_sweep.value, accent)),
+                ),
+              ),
+            if (shutter > 0)
+              Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Color.fromRGBO(255, 255, 255, shutter)))),
+            if (open > 0)
+              Positioned.fill(
+                child: ShellInputRegion(
+                  debugLabel: 'Screenshot preview',
+                  child: GestureDetector(
+                    onTap: _closePreview,
+                    child: ColoredBox(color: Color.fromRGBO(0, 0, 0, 0.7 * open)),
+                  ),
+                ),
+              ),
+            if (_sweep.value >= 1) frame,
+            if (open > 0)
+              Positioned(
+                left: big.left,
+                right: size.width - big.right,
+                top: big.bottom + 20,
+                child: Opacity(
+                  opacity: open,
+                  child: ShellInputRegion(
+                    debugLabel: 'Screenshot actions',
+                    child: Row(children: [
+                      Expanded(child: _ShotButton('Delete', const Color(0xFF2A2A2A), const Color(0xFFFFFFFF), _delete)),
+                      const SizedBox(width: 12),
+                      Expanded(child: _ShotButton('Done', accent, const Color(0xFF000000), _closePreview)),
+                    ]),
+                  ),
+                ),
+              ),
+          ]);
+        },
+      );
+    });
+  }
+}
+
+class _ShotButton extends StatelessWidget {
+  const _ShotButton(this.text, this.fill, this.ink, this.onTap);
+  final String text;
+  final Color fill;
+  final Color ink;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+        onTap: onTap,
+        child: Container(
+          height: 56,
+          alignment: Alignment.center,
+          decoration: BoxDecoration(color: fill, borderRadius: BorderRadius.circular(28)),
+          child: Text(text, style: TextStyle(color: ink, fontSize: 17, fontWeight: FontWeight.w600)),
+        ),
+      );
+}
+
+/// A band of accent dots running down the screen, brightest at its front, for the Dots screenshot style.
+class _ShotSweepPainter extends CustomPainter {
+  _ShotSweepPainter(this.t, this.accent);
+  final double t;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const pitch = 22.0;
+    final front = (size.height + 240) * Curves.easeInOut.transform(t) - 120;
+    final paint = Paint();
+    for (var y = pitch / 2; y < size.height; y += pitch) {
+      final d = front - y; // above the front: fading tail; below: not reached
+      if (d < -40 || d > 220) continue;
+      final a = d < 0 ? (1 + d / 40) : (1 - d / 220);
+      paint.color = accent.withValues(alpha: (a * 0.9).clamp(0.0, 1.0));
+      final r = 2.0 + 3.0 * a;
+      for (var x = pitch / 2; x < size.width; x += pitch) {
+        canvas.drawCircle(Offset(x, y), r, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ShotSweepPainter old) => old.t != t || old.accent != accent;
+}
+
+
+/// The thumbnail while deniald still writes the PNG: dark glass and a 3×3 of accent dots pulsing one after another.
+class _ShotDevelopPainter extends CustomPainter {
+  _ShotDevelopPainter(this.t, this.accent, this.shown);
+  final double t;
+  final Color accent;
+  final double shown;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    canvas.drawRect(Offset.zero & size, Paint()..color = Color.fromRGBO(16, 16, 16, 0.85 * shown));
+    if (shown < 0.6) return;
+    final gap = size.shortestSide / 7;
+    final paint = Paint();
+    for (var i = 0; i < 9; i++) {
+      final phase = ((t * 9 - i) % 9) / 9; // a lit dot walks through the grid
+      final a = (1 - phase * 3).clamp(0.2, 1.0) * ((shown - 0.6) / 0.4);
+      paint.color = accent.withValues(alpha: a);
+      canvas.drawCircle(size.center(Offset((i % 3 - 1) * gap, (i ~/ 3 - 1) * gap)), gap * 0.22, paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ShotDevelopPainter old) => old.t != t || old.shown != shown || old.accent != accent;
 }

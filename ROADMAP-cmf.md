@@ -143,7 +143,10 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
 7. **Clock (2026-12-15):** our app with Alarms, World, Timer and Stopwatch tabs, rung by `tetris-clock.service`
    (`tools/install-clock.sh`); alarm sounds include three tunes and own files from `~/Music/Alarms`. All tabs seen on
    the phone. Open: an alarm waking the phone from real suspend (not seen), alarm labels (no text field yet).
-8. **Open (user, 2026-12-15):** the screenshot animation is missing: taking a screenshot shows nothing yet.
+8. **Screenshot (2026-12-15):** Style (CMF) → Screenshot: Shrink (the screen shrinks into a thumbnail that
+   "develops" until deniald's PNG is written, about 2.4 s; tap for a preview with Delete; swipe it away), Dots (an
+   accent dot wave first), Denial's Flash, Off. Seen on the phone: develop, thumbnail, preview, Delete. Not seen:
+   the dot wave itself (too quick for our screenshots), swipe to dismiss.
 
 ### Phase 8: Track B and the official image (2)
 

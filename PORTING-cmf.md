@@ -1832,7 +1832,12 @@ Seen on the phone:
   Seen on the phone: every tab draws; an alarm edited by taps saved 06:05 Mon+Fri Groove and the helper planned it;
   stopwatch laps; a 5 s helper timer rang as "Timer" and cleared `timer.json`. Not seen: the in-app Timer Start button
   end to end, the launcher icon (`org.denialwm.Clock.png`, 512 px, hicolor).
-- To do (user): the screenshot animation is missing.
+- Screenshot feedback (`TetrisScreenshot` in tetris_lock.dart, in place of Denial's flash in denial_shell.dart; setting
+  `tetris_style.screenshot`: shrink, dots, flash, off). deniald sends `screenshotCaptured` once the pixels are
+  copied, but the PNG in ~/Pictures/Screenshots is complete only about 2.4 s later (measured: size 0 until then), so
+  the thumbnail shows a pulsing dot grid until the file's size holds still. Tests trigger the chord with
+  `devices/tetris/tests/shotkey.py` (uinput Power + Volume Down). Seen: thumbnail, picture, preview, Delete
+  removing the file. Not seen: the Dots wave, swipe to dismiss.
 
 ## Test images
 
