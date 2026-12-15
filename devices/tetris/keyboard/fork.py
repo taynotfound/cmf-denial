@@ -271,6 +271,16 @@ patch("lib/src/widgets/shade/quick_settings_tiles.dart",
        "            child: RepaintBoundary(\n            child: widget.wide\n"
        "                ? _buildWide(off, on, radius)\n                : _buildSmall(off, on, radius),\n          )),\n"))
 
+# App drawer: icons build themselves from dots each time it opens (Style (CMF) > Icons build from dots).
+patch("lib/src/launcher/widgets/home_app_drawer.dart",
+      (re.escape("import 'home_tiles.dart';\n"),
+       "import 'home_tiles.dart';\nimport '../../widgets/lock/tetris_lock.dart' show TetrisDotBuild, tetrisDrawerOpens;\n"),
+      (re.escape("    if (offstage != _offstage && mounted) {\n"),
+       "    if (_offstage && !offstage) tetrisDrawerOpens.value++;\n    if (offstage != _offstage && mounted) {\n"),
+      (re.escape("      child: HomeGridItemCard(item: app, allowMerge: false),\n"),
+       "      child: TetrisDotBuild(\n        icon: (tile) => HomeTileMetrics.iconRectIn(Offset.zero & tile),\n"
+       "        child: HomeGridItemCard(item: app, allowMerge: false),\n      ),\n"))
+
 # Home's edit mode (long press): Wallpaper and widgets above Done.
 patch("lib/src/launcher/widgets/home_page_editor.dart",
       (re.escape("import 'home_grid_page.dart';\n"),

@@ -81,6 +81,7 @@ const tetrisLockWeather = SwitchOption('tetris_lock.weather', initial: true);
 const tetrisAnimations = SwitchOption('tetris_style.animations', initial: true);
 const tetrisNotifyFx = SwitchOption('tetris_style.notify_fx', initial: true);
 const tetrisUnreadDots = SwitchOption('tetris_style.unread_dots', initial: true);
+const tetrisDrawerBuild = SwitchOption('tetris_style.drawer_build', initial: true);
 const tetrisUnlockFx = SwitchOption('tetris_style.unlock_fx', initial: true);
 const tetrisLaunchFx = SwitchOption('tetris_style.launch_fx', initial: true);
 const tetrisTileFx = SwitchOption('tetris_style.tile_fx', initial: true);
@@ -263,6 +264,11 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisNotifyFx,
       label: 'Notification pop-ups',
       description: 'Pop-ups spring in, and a row of dots under each runs out until it goes',
+    ),
+    SettingsRow(
+      tetrisDrawerBuild,
+      label: 'Icons build from dots',
+      description: 'Opening the app drawer, each icon fills in dot by dot, top to bottom',
     ),
     SettingsRow(
       tetrisUnreadDots,
@@ -3704,4 +3710,92 @@ class _TetrisHomeEditorPanelState extends ConsumerState<TetrisHomeEditorPanel> {
       ],
     );
   }
+}
+
+
+/// Counts the app drawer's openings; the drawer (fork.py) adds one each time it comes on screen.
+final tetrisDrawerOpens = ValueNotifier(0);
+
+/// A drawer tile whose icon builds itself from the icon grid's dots each time the drawer opens
+/// (Style (CMF) > Icons build from dots): every dot grows from nothing in a scattered wave down the screen,
+/// until the dots overlap and the icon is whole; the name comes in after it.
+class TetrisDotBuild extends ConsumerStatefulWidget {
+  const TetrisDotBuild({super.key, required this.icon, required this.child});
+
+  /// The icon's square in the tile.
+  final Rect Function(Size tile) icon;
+  final Widget child;
+
+  @override
+  ConsumerState<TetrisDotBuild> createState() => _TetrisDotBuildState();
+}
+
+class _TetrisDotBuildState extends ConsumerState<TetrisDotBuild> with SingleTickerProviderStateMixin {
+  late final _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 900), value: 1);
+  double _delay = 0;
+
+  void _start() {
+    if (!mounted || !tetrisDrawerBuild.read(ref.read(shellSettingsProvider))) return;
+    final box = context.findRenderObject();
+    final screen = MediaQuery.sizeOf(context).height;
+    _delay = box is RenderBox && box.hasSize && screen > 0
+        ? (box.localToGlobal(Offset.zero).dy / screen).clamp(0.0, 1.0) * 0.3
+        : 0;
+    _t.forward(from: 0);
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    tetrisDrawerOpens.addListener(_start);
+    WidgetsBinding.instance.addPostFrameCallback((_) => _start());
+  }
+
+  @override
+  void dispose() {
+    tetrisDrawerOpens.removeListener(_start);
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AnimatedBuilder(
+        animation: _t,
+        child: widget.child,
+        builder: (context, child) => _t.isCompleted
+            ? child!
+            : ClipPath(clipper: _DotBuildClip(_t.value, _delay, widget.icon, identityHashCode(this)), child: child),
+      );
+}
+
+class _DotBuildClip extends CustomClipper<Path> {
+  _DotBuildClip(this.t, this.delay, this.icon, this.seed);
+
+  final double t;
+  final double delay;
+  final Rect Function(Size) icon;
+  final int seed;
+
+  @override
+  Path getClip(Size size) {
+    final r = icon(size);
+    // The dot icons' grid (icons.py, bold): 11 px cells from 34 px on a 256 px icon, here stretched over the tile.
+    final pitch = r.width * 11 / 256;
+    final first = r.left + r.width * 39.5 / 256, top = r.top + r.width * 39.5 / 256;
+    final path = Path();
+    for (var cy = -3; cy <= 19; cy++) {
+      for (var cx = -3; cx <= 19; cx++) {
+        final noise = ((cx * 73856093) ^ (cy * 19349663) ^ seed) % 1000 / 1000;
+        final p = ((t - delay - noise * 0.25 - (cy + 3) / 23 * 0.15) / 0.3).clamp(0.0, 1.0);
+        if (p == 0) continue;
+        final radius = pitch * 0.75 * Curves.easeOutBack.transform(p);
+        path.addOval(Rect.fromCircle(center: Offset(first + cx * pitch, top + cy * pitch), radius: radius));
+      }
+    }
+    if (t > delay + 0.55) path.addRect(Rect.fromLTRB(0, r.bottom, size.width, size.height));
+    return path;
+  }
+
+  @override
+  bool shouldReclip(_DotBuildClip old) => old.t != t || old.delay != delay;
 }

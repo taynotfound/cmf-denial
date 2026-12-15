@@ -168,6 +168,9 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    Denial drew the picture), the depth cut-out gone from the edit-mode preview, Steam's icon whole. Sizing is
    Denial's own resize frame (long press on the clock). Not yet tried: Gallery › Lock screen and Both. Still open:
    the keyboard opening by itself on focus (Denial's compositor shows it after a tap only).
+12. **Drawer icons build from dots (2026-12-15):** each time the app drawer opens, every icon fills in dot by dot on
+   the icon grid, in a scattered wave down the screen (0.9 s); Style (CMF) › Icons build from dots turns it off. Seen:
+   the drawer opens with whole icons afterwards. Not seen frame by frame (screenshots take about a second).
 
 ### Phase 8: Track B and the official image (2)
 
