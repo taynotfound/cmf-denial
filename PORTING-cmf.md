@@ -32,6 +32,15 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Notes app (no new image)
+
+- `tetris-notes` (`devices/tetris/notes/app`, `tools/install-notes.sh`, same build path as Weather); self-test on the
+  phone passes (titles, dates, file names, trash).
+- Observed: a TextInput made with a very large `lines` inside a flex_1/min_h_0 box fills the box and scrolls inside
+  it; with Denial's keyboard up the window shrinks and the page stays above it. Test note and its trash entry removed.
+- Not seen: closing the window from the switcher mid-typing (saves through `on_window_should_close`), the drawer's dot
+  icon for Notes (icons.py cmf ran).
+
 ### 2026-12-15: Weather places, rain view, less redrawing (no new image)
 
 - Places, search (Open-Meteo geocoding), page dots, swipe between places; dot-matrix temperature and moving glyph

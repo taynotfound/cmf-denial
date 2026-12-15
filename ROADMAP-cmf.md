@@ -199,6 +199,13 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    on one canvas each, and the glyph redraws only when its frame changes (0% CPU with a cloud, was 35%).
    Seen: Places, search with Denial's keyboard (it opens on focus), adding Tokyo, its forecast, the Rain island.
    Seen by the user: the swipe between places with a finger. Not seen: the two Style switches in Settings.
+15. **Notes (2026-12-15):** `tetris-notes` (GPUI, `devices/tetris/notes/`, `tools/install-notes.sh`): each note a
+   plain text file in `~/Documents/Notes` (any .md or .txt there shows up; the first line is the title), a list
+   (pinned first, then the latest, with the time and two lines of the rest), search (every word, case aside), the
+   pencil starts a note with the keyboard open, saves 0.6 s after typing stops and when the window closes, pin
+   (`~/.config/tetris-notes/pinned.json`), delete to the trash (`~/.local/share/Trash` with a .trashinfo, so a file
+   manager can restore it), an emptied note is not kept. Seen: new note typed on Denial's keyboard and saved as
+   typed, pin, list, search "egg", opening a note without the keyboard, delete to the trash.
 
 ### Phase 8: Track B and the official image (2)
 

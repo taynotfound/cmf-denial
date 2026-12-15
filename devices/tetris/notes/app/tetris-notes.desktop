@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Notes
+Comment=Quick notes, kept as plain text files in Documents/Notes
+Exec=tetris-notes
+Icon=org.denialwm.Notes
+StartupWMClass=dev.tetris.Notes
+Categories=Utility;TextEditor;
