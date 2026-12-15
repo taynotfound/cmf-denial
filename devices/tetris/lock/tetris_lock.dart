@@ -36,6 +36,9 @@ const tetrisDotIconGrid = ChoiceOption('tetris_icons.grid', initial: 'bold');
 /// The status bar's time and battery percentage and the shade's clock and date in the 5×7 dots.
 const tetrisDotText = SwitchOption('tetris_style.dot_text', initial: true);
 
+/// The status bar's distance from the screen's sides; the CMF Phone 1's rounded corners clip Denial's 20.
+const tetrisStatusInset = SliderOption('tetris_style.status_inset', initial: 34, min: 12, max: 60, step: 2, unit: ' px');
+
 const _accents = {
   'orange': Color(0xFFFF6A13),
   'white': Color(0xFFFFFFFF),
@@ -97,6 +100,11 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisDotText,
       label: 'Dot-matrix status text',
       description: 'The status bar\'s time and battery, the shade\'s clock and date',
+    ),
+    SettingsRow(
+      tetrisStatusInset,
+      label: 'Status bar side margin',
+      description: 'Room between the time, the battery and the rounded screen corners. Denial: 20',
     ),
     SettingsRow(
       tetrisDotIcons,

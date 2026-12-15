@@ -179,7 +179,7 @@ patch(glyphs,
       (re.escape("          fontFeatures: const [FontFeature.tabularFigures()],\n        ),\n      ),\n    );"),
        "          fontFeatures: const [FontFeature.tabularFigures()],\n        ),\n      )),\n    );"))
 patch("lib/src/widgets/shade/status_bar.dart",
-      (re.escape("import 'status_glyphs.dart';\n"), "import 'status_glyphs.dart';\nimport '../lock/tetris_lock.dart' show TetrisDotText;\n"),
+      (re.escape("import 'status_glyphs.dart';\n"), "import 'status_glyphs.dart';\nimport '../lock/tetris_lock.dart' show TetrisDotText, tetrisStatusInset;\n"),
       (re.escape("    return StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n      child: Text.rich("),
        "    return StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n"
        "      child: TetrisDotText(_cachedTime!, height: ShadeHeaderClock.fontSize * 0.9, color: widget.color, stock: Text.rich("),
@@ -202,4 +202,20 @@ patch(f"{lockdir}/lock_screen_background.dart",
        "    // The cut belongs to the shell's picture, not to a wallpaper client's.\n"
        "    if (WallpaperResource.fromPersistenceValue(settings.wallpaper) == null &&\n"
        "        ref.watch(mobileWallpaperClientProvider) != null) {\n"))
+# The status bar's side margin from Settings → Style (CMF): the rounded corners clip Denial's 20.
+patch("lib/src/widgets/shade/status_bar.dart",
+      (re.escape("  static const double collapsedHorizontalInset = 20;\n"),
+       "  static double collapsedHorizontalInset = 20;\n  final double _inset = collapsedHorizontalInset;\n"),
+      (re.escape("      other.referenceScale == referenceScale;\n"),
+       "      other.referenceScale == referenceScale &&\n      other._inset == _inset;\n"),
+      (re.escape("  int get hashCode => Object.hash(topPadding, referenceScale);\n"),
+       "  int get hashCode => Object.hash(topPadding, referenceScale, _inset);\n"),
+      (re.escape("    final foreground = _statusForeground(context, ref);\n    final geometry = _StatusGeometry.of(context);\n"),
+       "    final foreground = _statusForeground(context, ref);\n"
+       "    _StatusGeometry.collapsedHorizontalInset = tetrisStatusInset.watch(ref);\n"
+       "    final geometry = _StatusGeometry.of(context);\n"),
+      (re.escape("    final dateColor = context.shellColors.textSecondary;\n    final geometry = _StatusGeometry.of(context);\n"),
+       "    final dateColor = context.shellColors.textSecondary;\n"
+       "    _StatusGeometry.collapsedHorizontalInset = tetrisStatusInset.watch(ref);\n"
+       "    final geometry = _StatusGeometry.of(context);\n"))
 print("forked:", d)

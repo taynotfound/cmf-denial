@@ -32,6 +32,13 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: status bar side margin (no new image)
+
+The user: the rounded screen corners crowd the status bar's time and battery. Denial's
+`_StatusGeometry.collapsedHorizontalInset` is a constant 20; fork.py makes it follow Settings → Style (CMF) →
+"Status bar side margin" (12-60, default 34, the lock screen's own status inset), live. Seen: time and battery
+moved from about 40 to 64 physical px from the edges; the open shade is unchanged.
+
 ### 2026-12-15: depth effect on the CPU (lavapipe), screen stays smooth (no new image)
 
 `wallpaper-depth` from `[cmf-denial]` (CI run 49532810481, `2026.12.09.r3-1.10`): our binary in
