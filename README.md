@@ -5,6 +5,13 @@ Denial Mobile on the **Nothing CMF Phone 1** (`tetris`, A015, MediaTek Dimensity
 Status: **cmf-mainline's kernel boots on the phone; Denial not running yet.** See [ROADMAP-cmf.md](ROADMAP-cmf.md) for the score and
 [PORTING-cmf.md](PORTING-cmf.md) for the log.
 
+## Demo
+
+Denial on the CMF Phone 1 (December 2026): quick settings, then the Sensors page.
+
+- [Portrait (478x850)](docs/demo/demo-portrait.mp4)
+- [Landscape (848x478)](docs/demo/demo-landscape.mp4)
+
 ## The short version
 
 Denial Mobile does not need a port per device, only a working mainline kernel. Its phones share
