@@ -32,6 +32,14 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: home depth hidden while swiping pages (no new image)
+
+The user: swiping home pages moved the corgi's head. The subject cut is painted inside the clock tile,
+whose cached picture the page view slides, so a copy of the head travelled with the clock. At the
+user's request (simple fix): the cut is hidden while the page scrolls (`isScrollingNotifier`) and
+comes back when it settles. Seen at 14:48: mid-swipe the ear is behind the weather text, after it in
+front again. A real fix would repaint the cut each scroll step in screen space (started, dropped).
+
 ### 2026-12-15: dot wallpaper in the accent colour (no new image)
 
 tetris-dots reads Denial's `appearance.customAccentColor` from settings.json (checked every 2 s, read

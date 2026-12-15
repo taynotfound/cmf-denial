@@ -1756,25 +1756,35 @@ class _HomeSubjectState extends ConsumerState<_HomeSubject> {
     _HomePhoto.load(ref.watch(wallpaperDepthProvider));
     final photo = _HomePhoto.photo, mask = _HomePhoto.mask;
     if (photo == null || mask == null) return const SizedBox.shrink();
-    return IgnorePointer(child: _SubjectBox(photo, mask, MediaQuery.sizeOf(context)));
+    final box = IgnorePointer(child: _SubjectBox(photo, mask, MediaQuery.sizeOf(context), null));
+    // A page swipe would carry a copy of the subject along with the clock: hide it until the page settles.
+    final moving = Scrollable.maybeOf(context, axis: Axis.horizontal)?.position.isScrollingNotifier;
+    if (moving == null) return box;
+    return ValueListenableBuilder<bool>(
+      valueListenable: moving,
+      child: box,
+      builder: (context, scrolling, child) => scrolling ? const SizedBox.shrink() : child!,
+    );
   }
 }
 
 class _SubjectBox extends LeafRenderObjectWidget {
-  const _SubjectBox(this.photo, this.mask, this.screen);
+  const _SubjectBox(this.photo, this.mask, this.screen, this.scroll);
 
   final ui.Image photo;
   final ui.Image mask;
   final Size screen;
+  final Listenable? scroll;
 
   @override
-  RenderObject createRenderObject(BuildContext context) => _RenderSubject(photo, mask, screen);
+  RenderObject createRenderObject(BuildContext context) => _RenderSubject(photo, mask, screen)..scroll = scroll;
 
   @override
   void updateRenderObject(BuildContext context, _RenderSubject r) => r
     ..photo = photo
     ..mask = mask
     ..screen = screen
+    ..scroll = scroll
     ..markNeedsPaint();
 }
 
@@ -1784,6 +1794,26 @@ class _RenderSubject extends RenderBox {
   ui.Image photo;
   ui.Image mask;
   Size screen;
+
+  Listenable? _scroll;
+  set scroll(Listenable? value) {
+    if (value == _scroll) return;
+    if (attached) _scroll?.removeListener(markNeedsPaint);
+    _scroll = value;
+    if (attached) _scroll?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void attach(PipelineOwner owner) {
+    super.attach(owner);
+    _scroll?.addListener(markNeedsPaint);
+  }
+
+  @override
+  void detach() {
+    _scroll?.removeListener(markNeedsPaint);
+    super.detach();
+  }
 
   @override
   bool get sizedByParent => true;
