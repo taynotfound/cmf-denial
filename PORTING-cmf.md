@@ -32,6 +32,16 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: lag fix, idle loops stop after 12 s (no new image)
+
+The user: "getting real laggy here and there". Measured deniald CPU on an idle home screen (utime+stime
+over 5 s): 56 % with the month widget, 31 % without it, 6-7 % with Style (CMF) → Dot animations off.
+Each loop (weather icon 8/s, charging battery 4/s, unread dots 10/s, the new widget 8/s) redraws the
+whole shell, about 3 % CPU per frame a second. Slowing the loops did not help (still 55 %). Now every
+idle loop (`_burst`) plays for 12 s when its widget appears, then stops; the music visualiser runs
+only while it shows. Measured after: 6 % idle, animations on. Also seen: 1.8 GB of 3.5 GB swap in
+use (Droidloom), which may cause the remaining hitches; not looked into.
+
 ### 2026-12-15: dot home widgets, top edge fix, vibration back on (no new image)
 
 **Widgets.** Home clock (CMF) → Widget puts a dot card under the home clock: Month (days gone dim,

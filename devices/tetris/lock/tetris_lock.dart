@@ -354,6 +354,19 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
   );
 }
 
+/// A loop that plays for 12 s, then stops: each frame redraws the whole shell (about 3 % CPU per
+/// frame a second here), so idle loops running forever made the phone lag. The widget restarts it.
+Timer _burst(Duration period, void Function(Timer) tick) {
+  final ticks = 12000 ~/ period.inMilliseconds;
+  return Timer.periodic(period, (t) {
+    if (t.tick > ticks) {
+      t.cancel();
+      return;
+    }
+    tick(t);
+  });
+}
+
 /// The dot widget under the home clock (Home clock (CMF) → Widget). Each cell of [_WidgetDots] is
 /// 0 none, 1 faint, 2 dim, 3 white, 4 accent.
 class _TetrisHomeWidget extends ConsumerStatefulWidget {
@@ -374,10 +387,21 @@ class _TetrisHomeWidgetState extends ConsumerState<_TetrisHomeWidget> {
   void _schedule() {
     _timer?.cancel();
     // Fast for the moving ones, once a minute for the calendars.
-    final fast = widget.animate && (widget.kind == 'music' || widget.kind == 'battery' || widget.kind == 'month');
-    _timer = Timer.periodic(fast ? const Duration(milliseconds: 120) : const Duration(minutes: 1), (_) {
-      if (mounted) setState(() => _tick++);
-    });
+    // Only the visualiser moves fast (and only while playing, see build); the battery wave is slow.
+    final period = !widget.animate
+        ? const Duration(minutes: 1)
+        : widget.kind == 'music'
+            ? const Duration(milliseconds: 150)
+            : widget.kind == 'battery'
+                ? const Duration(milliseconds: 150)
+                : const Duration(minutes: 1);
+    _timer = widget.kind == 'music' || !widget.animate
+        ? Timer.periodic(period, (_) {
+            if (mounted) setState(() => _tick++);
+          })
+        : _burst(period, (_) {
+            if (mounted) setState(() => _tick++);
+          });
   }
 
   @override
@@ -414,7 +438,7 @@ class _TetrisHomeWidgetState extends ConsumerState<_TetrisHomeWidget> {
         cells = List.generate(rows, (r) => List.generate(7, (c) {
               final d = r * 7 + c - first + 1;
               if (d < 1 || d > days) return 0;
-              if (d == now.day) return (widget.animate && (t * 2).floor().isOdd) ? 3 : 4;
+              if (d == now.day) return 4;
               return d < now.day ? 2 : 1;
             }));
       case 'day':
@@ -1230,7 +1254,7 @@ class _UnreadDotsState extends State<_UnreadDots> with SingleTickerProviderState
 
   void _sync() {
     if (widget.animate && _breath == null) {
-      _breath = Timer.periodic(const Duration(milliseconds: 100), (_) => setState(() => _tick++));
+      _breath = _burst(const Duration(milliseconds: 100), (_) => setState(() => _tick++));
     } else if (!widget.animate) {
       _breath?.cancel();
       _breath = null;
@@ -2208,7 +2232,7 @@ class _ChargingBatteryState extends State<_ChargingBattery> {
 
   void _sync() {
     if (widget.charging && _timer == null) {
-      _timer = Timer.periodic(const Duration(milliseconds: 260), (_) => setState(() => _step++));
+      _timer = _burst(const Duration(milliseconds: 260), (_) => setState(() => _step++));
     } else if (!widget.charging) {
       _timer?.cancel();
       _timer = null;
@@ -2267,7 +2291,7 @@ class _WeatherIconState extends State<_WeatherIcon> {
 
   void _sync() {
     if (widget.animate && _timer == null) {
-      _timer = Timer.periodic(const Duration(milliseconds: 125), (_) => setState(() => _frame++));
+      _timer = _burst(const Duration(milliseconds: 125), (_) => setState(() => _frame++));
     } else if (!widget.animate) {
       _timer?.cancel();
       _timer = null;
