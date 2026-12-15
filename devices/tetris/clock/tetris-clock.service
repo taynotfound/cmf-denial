@@ -1,0 +1,11 @@
+[Unit]
+Description=Alarms for the Clock app (wakes the phone and rings)
+After=user@1000.service
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/tetris/tetris-clock-helper.py
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=multi-user.target

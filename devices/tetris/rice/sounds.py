@@ -51,6 +51,9 @@ SOUNDS = {
     # A soft low pulse, for quiet places.
     "notify-pulse": lambda: tone(440, 0.28, 0.6, release=0.12, bend=0.3),
     # Four dots climbing, the last one held.
+    # The alarm: four quick dots and a high one, about 1.4 s; the helper loops it.
+    "alarm-dots": lambda: seq(*(seq(tone(1568, 0.08, 0.6, "square"), rest(0.07)) for _ in range(4)),
+                              rest(0.1), tone(2093, 0.22, 0.6, "square"), rest(0.35)),
     "charge-rise": lambda: seq(*(seq(tone(f, 0.06, 0.35, "square"), rest(0.03)) for f in (523, 659, 784)),
                                tone(1046, 0.3, 0.4, "square", release=0.12)),
     # A slide up, like power flowing in.
