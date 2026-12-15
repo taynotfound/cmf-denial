@@ -3,13 +3,15 @@
 // into tetris_desktop and fork.py puts it where Denial's lock screen draws its clock block, so
 // Denial's depth effect (the wallpaper's subject over the time) works with it as with its own.
 // Values live in Denial's settings document under "plugins", like the keyboard's.
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/animation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'package:denial_clock_ui/clock_face.dart' show HomeClockPart;
-import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo;
+import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo, HomeWeatherInfo;
 import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock;
 import 'package:denial_flutter_sdk/plugin_settings.dart';
 import 'package:denial_flutter_sdk/system_services.dart' show mediaPlaybackProvider, mediaPlayerServiceProvider;
@@ -31,6 +33,8 @@ const tetrisHomeGrid = SwitchOption('tetris_home.grid');
 const tetrisHomeSize = SliderOption('tetris_home.size', initial: 100, min: 50, max: 100, step: 5, unit: ' %');
 const tetrisHomeWeather = SwitchOption('tetris_home.weather', initial: true);
 const tetrisHomeMedia = SwitchOption('tetris_home.media', initial: true);
+const tetrisLockWeather = SwitchOption('tetris_lock.weather', initial: true);
+const tetrisAnimations = SwitchOption('tetris_style.animations', initial: true);
 
 /// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
 const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
@@ -79,6 +83,11 @@ final class TetrisLockSettings implements ShellSettingsPage {
       description: 'A photo wallpaper\'s subject in front of the clock. Cut out once per photo, in the background',
     ),
     SettingsRow(tetrisLockSize, label: 'Size', description: 'Of the time'),
+    SettingsRow(
+      tetrisLockWeather,
+      label: 'Weather',
+      description: 'An animated dot icon and the temperature. Needs Settings → Weather on',
+    ),
   ];
 }
 
@@ -108,6 +117,11 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisStatusInset,
       label: 'Status bar side margin',
       description: 'Room between the time, the battery and the rounded screen corners. Denial: 20',
+    ),
+    SettingsRow(
+      tetrisAnimations,
+      label: 'Dot animations',
+      description: 'Digits that morph each minute, a charging wave and fill, moving weather icons',
     ),
     SettingsRow(
       tetrisDotIcons,
@@ -172,7 +186,11 @@ final class TetrisHomeClockSettings implements ShellSettingsPage {
     ),
     SettingsRow(tetrisHomeGrid, label: 'Unlit dots', description: 'The whole matrix faintly'),
     SettingsRow(tetrisHomeSize, label: 'Size', description: 'Of the time'),
-    SettingsRow(tetrisHomeWeather, label: 'Weather', description: 'Temperature and sky under the date, in dots'),
+    SettingsRow(
+      tetrisHomeWeather,
+      label: 'Weather',
+      description: 'An animated dot icon and the temperature. Needs Settings → Weather on',
+    ),
     SettingsRow(
       tetrisHomeMedia,
       label: 'Now playing',
@@ -194,25 +212,24 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
     grid: tetrisHomeGrid.watch(ref),
     size: tetrisHomeSize.watch(ref) / 100,
     widthShare: 0.6,
-    middle: true,
+    top: 0.11,
+    weather: tetrisHomeWeather.watch(ref) ? _shown(clock.weather) : null,
+    animate: tetrisAnimations.watch(ref),
   );
-  final weather = tetrisHomeWeather.watch(ref) ? _weatherLine(clock) : null;
-  final media = tetrisHomeMedia.watch(ref);
-  if (weather == null && !media) return face;
+  if (!tetrisHomeMedia.watch(ref)) return face;
   final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
   return Column(
     children: [
       Expanded(child: face),
-      if (weather != null) TetrisDotLine(weather, color: const Color(0xCCFFFFFF)),
-      if (media) _TetrisNowPlaying(accent: accent),
+      _TetrisNowPlaying(accent: accent),
     ],
   );
 }
 
-String? _weatherLine(HomeClockInfo clock) {
-  final w = clock.weather;
-  if (!w.available || w.displayTemperature == null) return null;
-  final sky = switch (w.condition.name) {
+HomeWeatherInfo? _shown(HomeWeatherInfo w) => w.available && w.displayTemperature != null ? w : null;
+
+String _sky(HomeWeatherInfo w) {
+  return switch (w.condition.name) {
     'clear' => w.isDay ? 'SUNNY' : 'CLEAR',
     'partlyCloudy' => 'PARTLY CLOUDY',
     'cloudy' => 'CLOUDY',
@@ -223,7 +240,6 @@ String? _weatherLine(HomeClockInfo clock) {
     'storm' => 'STORM',
     _ => '',
   };
-  return '${w.displayTemperature}° $sky'.trim();
 }
 
 /// One line of dot text under the home clock, cut to the width it gets; letters the font lacks become spaces.
@@ -239,7 +255,8 @@ class TetrisDotLine extends StatelessWidget {
   static const double height = 13;
 
   static String fit(String text, int chars) {
-    var t = text.toUpperCase().split('').map((c) => _font.containsKey(c) ? c : ' ').join();
+    // Umlauts the German way: a dotted O this small reads as an 8.
+    var t = text.toUpperCase().replaceAll('Ä', 'AE').replaceAll('Ö', 'OE').replaceAll('Ü', 'UE').replaceAll('ß', 'SS').split('').map((c) => _font.containsKey(c) ? c : ' ').join();
     t = t.replaceAll(RegExp(' +'), ' ').trim();
     return t.length <= chars ? t : '${t.substring(0, math.max(0, chars - 2)).trimRight()}..';
   }
@@ -386,6 +403,8 @@ Widget? tetrisLockFaceFor(WidgetRef ref, HomeClockInfo clock, Set<HomeClockPart>
     accent: _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!,
     grid: tetrisLockGrid.watch(ref),
     size: tetrisLockSize.watch(ref) / 100,
+    weather: tetrisLockWeather.watch(ref) ? _shown(clock.weather) : null,
+    animate: tetrisAnimations.watch(ref),
   );
 }
 
@@ -402,10 +421,22 @@ class TetrisLockFace extends StatelessWidget {
     required this.size,
     this.widthShare = 0.62,
     this.middle = false,
+    this.top = 0,
+    this.weather,
+    this.animate = true,
   });
+
+  /// Shown as an animated dot icon and the temperature under the status; null hides the row.
+  final HomeWeatherInfo? weather;
+
+  /// Digits morph, charging waves and fills, the weather icon moves.
+  final bool animate;
 
   /// Centred in the block's height too (the home tile), not hung from its top (the lock screen).
   final bool middle;
+
+  /// Room above the face, as a share of the block's height (the home tile: under the status bar).
+  final double top;
 
   /// The most of the block's width the time may take.
   final double widthShare;
@@ -450,8 +481,10 @@ class TetrisLockFace extends StatelessWidget {
         final cols = time.map((line) => line.first.length).reduce(math.max);
         final rows = time.length * 7 + (time.length - 1);
         final small = (box.maxWidth / 90).clamp(2.5, 4.0);
-        final details = small * 7 * 2 + small * 6;
-        final pitch = math.min(box.maxWidth * widthShare / cols, (box.maxHeight - details) / rows) * size;
+        final icon = small * 1.25;
+        final details = small * 7 * 2 + small * 6 + (weather == null ? 0 : small * 7 + icon * 11);
+        final room = box.maxHeight.isFinite ? box.maxHeight * (1 - top) : box.maxHeight;
+        final pitch = math.min(box.maxWidth * widthShare / cols, (room - details) / rows) * size;
 
         Widget dots(List<String> glyph, double p, Color lit, {Color? off}) => CustomPaint(
           size: Size(glyph.first.length * p, glyph.length * p),
@@ -464,14 +497,14 @@ class TetrisLockFace extends StatelessWidget {
         final status = Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            dots(_battery(capacity), small, low ? accent : _white),
+            _ChargingBattery(capacity: capacity, charging: charging && animate, pitch: small, color: low ? accent : _white),
             SizedBox(width: small * 2),
             if (capacity != null) dots(_text('$capacity%'), small, _white),
             if (charging) ...[SizedBox(width: small * 2), dots(_bolt, small, accent)],
           ],
         );
         return Padding(
-          padding: EdgeInsets.symmetric(horizontal: small * 2),
+          padding: EdgeInsets.fromLTRB(small * 2, box.maxHeight.isFinite ? box.maxHeight * top : 0, small * 2, 0),
           child: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: cross,
@@ -484,7 +517,16 @@ class TetrisLockFace extends StatelessWidget {
                   children: [
                     for (final (i, line) in time.indexed) ...[
                       if (i > 0) SizedBox(height: pitch),
-                      dots(line, pitch, _white, off: unlit),
+                      _MorphDots(
+                        line,
+                        pitch: pitch,
+                        color: _white,
+                        unlit: unlit,
+                        accent: accent,
+                        animate: animate,
+                        charging: charging,
+                        delay: i * 0.15,
+                      ),
                     ],
                   ],
                 ),
@@ -503,12 +545,401 @@ class TetrisLockFace extends StatelessWidget {
               ),
               SizedBox(height: small * 2),
               if (showStatus) part(HomeClockPart.status, status) else SizedBox(height: small * 7),
+              if (weather case final w?) ...[
+                SizedBox(height: small * 7),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.center,
+                  children: [
+                    _WeatherIcon(weather: w, pitch: icon, accent: accent, animate: animate),
+                    SizedBox(width: icon * 2),
+                    dots(_text('${w.displayTemperature}°'), icon * 11 / 7, _white),
+                    SizedBox(width: icon * 2),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        dots(_text(_sky(w)), small * 0.8, const Color(0xE6FFFFFF)),
+                        SizedBox(height: small * 1.6),
+                        dots(_text(w.location.isEmpty ? '' : TetrisDotLine.fit(w.location.split(',').first, 12)), small * 0.8, accent),
+                      ],
+                    ),
+                  ],
+                ),
+              ],
             ],
           ),
         );
       },
     ));
   }
+}
+
+/// The time's dots: on a new minute the dots that go out shrink and the new ones grow, in a sweep from the
+/// left; when a charger is plugged in an accent wave runs across the lit dots. Still while [animate] is off.
+class _MorphDots extends StatefulWidget {
+  const _MorphDots(
+    this.glyph, {
+    required this.pitch,
+    required this.color,
+    required this.unlit,
+    required this.accent,
+    required this.animate,
+    required this.charging,
+    this.delay = 0,
+  });
+
+  final List<String> glyph;
+  final double pitch;
+  final Color color;
+  final Color? unlit;
+  final Color accent;
+  final bool animate;
+  final bool charging;
+
+  /// Share of the morph the sweep waits before it starts (the second line of a stacked clock follows).
+  final double delay;
+
+  @override
+  State<_MorphDots> createState() => _MorphDotsState();
+}
+
+class _MorphDotsState extends State<_MorphDots> with TickerProviderStateMixin {
+  late final _morph = AnimationController(vsync: this, duration: const Duration(milliseconds: 900), value: 1);
+  late final _wave = AnimationController(vsync: this, duration: const Duration(milliseconds: 1600), value: 1);
+  late List<String> _from = widget.glyph;
+
+  @override
+  void didUpdateWidget(_MorphDots old) {
+    super.didUpdateWidget(old);
+    final changed = !_DotPainter._same(old.glyph, widget.glyph);
+    if (changed) {
+      final fits = old.glyph.length == widget.glyph.length && old.glyph.first.length == widget.glyph.first.length;
+      _from = fits && widget.animate ? old.glyph : widget.glyph;
+      if (widget.animate && fits) _morph.forward(from: 0);
+    }
+    if (widget.charging && !old.charging && widget.animate) _wave.forward(from: 0);
+  }
+
+  @override
+  void dispose() {
+    _morph.dispose();
+    _wave.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final g = widget.glyph;
+    return CustomPaint(
+      size: Size(g.first.length * widget.pitch, g.length * widget.pitch),
+      painter: _MorphPainter(this, Listenable.merge([_morph, _wave])),
+    );
+  }
+}
+
+class _MorphPainter extends CustomPainter {
+  _MorphPainter(this.s, Listenable repaint) : super(repaint: repaint);
+
+  final _MorphDotsState s;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final w = s.widget;
+    final to = w.glyph, from = s._from;
+    final pitch = w.pitch, r = pitch * 0.32;
+    final cols = to.first.length;
+    final t = s._morph.value, wave = s._wave.value;
+    final halo = Paint()
+      ..color = const Color(0xA0000000)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, pitch * 0.45);
+    final off = w.unlit == null ? null : (Paint()..color = w.unlit!);
+    final dot = Paint();
+    for (final shade in [true, false]) {
+      for (var y = 0; y < to.length; y++) {
+        for (var x = 0; x < cols; x++) {
+          final a = from[y][x] == '#', b = to[y][x] == '#';
+          final at = Offset((x + 0.5) * pitch, (y + 0.5) * pitch);
+          // Each column starts a little after the one on its left.
+          final local = ((t - w.delay - x / cols * 0.45) / 0.4).clamp(0.0, 1.0);
+          final k = a && b ? 1.0 : a ? 1 - Curves.easeIn.transform(local) : b ? Curves.easeOutBack.transform(local) : 0.0;
+          if (k <= 0.01) {
+            if (!shade && off != null) canvas.drawCircle(at, r, off);
+            continue;
+          }
+          if (shade) {
+            canvas.drawCircle(at, r * 1.7 * k.clamp(0, 1), halo);
+            continue;
+          }
+          // The charging wave: a bright band moving left to right, a few columns wide.
+          final band = wave >= 1 ? 0.0 : (1 - ((x / cols) - (wave * 1.5 - 0.25)).abs() * 5).clamp(0.0, 1.0);
+          // A dot just appearing flashes in the accent before it settles.
+          final fresh = !a && b && local < 1 ? (1 - local) * 0.8 : 0.0;
+          dot.color = Color.lerp(w.color, w.accent, math.max(band, fresh))!;
+          canvas.drawCircle(at, r * k * (1 + band * 0.25), dot);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_MorphPainter old) => true;
+}
+
+/// The status battery; while charging its empty cells fill one by one, over and over, up to full.
+class _ChargingBattery extends StatefulWidget {
+  const _ChargingBattery({required this.capacity, required this.charging, required this.pitch, required this.color});
+
+  final int? capacity;
+  final bool charging;
+  final double pitch;
+  final Color color;
+
+  @override
+  State<_ChargingBattery> createState() => _ChargingBatteryState();
+}
+
+class _ChargingBatteryState extends State<_ChargingBattery> {
+  Timer? _timer;
+  int _step = 0;
+
+  void _sync() {
+    if (widget.charging && _timer == null) {
+      _timer = Timer.periodic(const Duration(milliseconds: 260), (_) => setState(() => _step++));
+    } else if (!widget.charging) {
+      _timer?.cancel();
+      _timer = null;
+      _step = 0;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_ChargingBattery old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = widget.capacity == null ? 0 : (widget.capacity! / 10).round().clamp(0, 10);
+    // Fill plus a growing run of extra cells; a pause at full before it starts over.
+    final extra = fill >= 10 || !widget.charging ? 0 : math.min(_step % (12 - fill), 10 - fill);
+    final g = _battery(fill * 10 + extra * 10);
+    return CustomPaint(
+      size: Size(g.first.length * widget.pitch, g.length * widget.pitch),
+      painter: _DotPainter(g, pitch: widget.pitch, lit: widget.color),
+    );
+  }
+}
+
+/// A weather icon 11×11 dots that moves: the sun's rays shimmer round, clouds drift, rain and snow fall,
+/// lightning flashes, fog slides, stars twinkle. Eight frames a second; still while [animate] is off.
+class _WeatherIcon extends StatefulWidget {
+  const _WeatherIcon({required this.weather, required this.pitch, required this.accent, required this.animate});
+
+  final HomeWeatherInfo weather;
+  final double pitch;
+  final Color accent;
+  final bool animate;
+
+  @override
+  State<_WeatherIcon> createState() => _WeatherIconState();
+}
+
+class _WeatherIconState extends State<_WeatherIcon> {
+  Timer? _timer;
+  int _frame = 0;
+
+  void _sync() {
+    if (widget.animate && _timer == null) {
+      _timer = Timer.periodic(const Duration(milliseconds: 125), (_) => setState(() => _frame++));
+    } else if (!widget.animate) {
+      _timer?.cancel();
+      _timer = null;
+    }
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _sync();
+  }
+
+  @override
+  void didUpdateWidget(_WeatherIcon old) {
+    super.didUpdateWidget(old);
+    _sync();
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final w = widget.weather;
+    return CustomPaint(
+      size: Size.square(widget.pitch * 11),
+      painter: _WeatherPainter(_weatherFrame(w.condition.name, w.isDay, _frame, widget.accent), widget.pitch),
+    );
+  }
+}
+
+typedef _WDot = (int, int, Color);
+
+const _cloud = ['.....###...', '..##.#####.', '.#########.', '###########', '###########', '.#########.'];
+
+/// The dots of one frame of a weather icon on an 11×11 grid, [f] counting eighths of a second.
+List<_WDot> _weatherFrame(String condition, bool day, int f, Color accent) {
+  final out = <(int, int), Color>{};
+  void put(int x, int y, Color c) {
+    if (x >= 0 && x < 11 && y >= 0 && y < 11) out[(x, y)] = c;
+  }
+
+  Color fade(Color c, double a) => c.withValues(alpha: c.a * a.clamp(0.0, 1.0));
+  double pulse(double phase, double period) => 0.5 + 0.5 * math.sin(2 * math.pi * (f / period + phase));
+
+  void sun(double cx, double cy, double disk, double ray) {
+    for (var y = 0; y < 11; y++) {
+      for (var x = 0; x < 11; x++) {
+        if ((x - cx) * (x - cx) + (y - cy) * (y - cy) <= disk * disk) put(x, y, accent);
+      }
+    }
+    for (var k = 0; k < 8; k++) {
+      final a = k * math.pi / 4;
+      // A brightness wave running round the rays.
+      final c = fade(accent, 0.25 + 0.75 * pulse(-k / 8, 16));
+      put((cx + ray * math.cos(a)).round(), (cy + ray * math.sin(a)).round(), c);
+      if (k.isEven) put((cx + (ray + 1) * math.cos(a)).round(), (cy + (ray + 1) * math.sin(a)).round(), fade(c, 0.6));
+    }
+  }
+
+  void cloud(int dx, int dy, Color c) {
+    for (var y = 0; y < _cloud.length; y++) {
+      for (var x = 0; x < 11; x++) {
+        if (_cloud[y][x] == '#') put(x + dx, y + dy, c);
+      }
+    }
+  }
+
+  int drift(double period, int amp) => (amp * math.sin(2 * math.pi * f / period)).round();
+
+  void fall(List<int> columns, int top, int span, double speed, {bool flakes = false}) {
+    for (final (i, x) in columns.indexed) {
+      final p = (f * speed + i * span / columns.length * 1.7) % span;
+      final y = top + p.floor();
+      final sway = flakes ? (math.sin(f / 4 + i) * 0.8).round() : 0;
+      put(x + sway, y, fade(_white, 0.9));
+      if (!flakes) put(x, y - 1, fade(_white, 0.35));
+    }
+  }
+
+  switch (condition) {
+    case 'clear' when day:
+      sun(5, 5, 2.3, 4.2);
+    case 'clear':
+      // A crescent: one disc less another, and twinkling stars.
+      for (var y = 0; y < 11; y++) {
+        for (var x = 0; x < 11; x++) {
+          final inA = (x - 4.5) * (x - 4.5) + (y - 5.5) * (y - 5.5) <= 3.6 * 3.6;
+          final inB = (x - 6.5) * (x - 6.5) + (y - 4.0) * (y - 4.0) <= 3.2 * 3.2;
+          if (inA && !inB) put(x, y, _white);
+        }
+      }
+      for (final (i, (x, y)) in [(9, 1), (8, 7), (10, 4), (6, 0)].indexed) {
+        put(x, y, fade(accent, 0.15 + 0.85 * pulse(i * 0.27, 13 + i * 3)));
+      }
+    case 'partlyCloudy':
+      if (day) {
+        sun(7, 3, 1.5, 3.0);
+      } else {
+        for (final (i, (x, y)) in [(8, 1), (10, 3), (6, 0)].indexed) {
+          put(x, y, fade(accent, 0.15 + 0.85 * pulse(i * 0.3, 12)));
+        }
+      }
+      for (var y = 5; y < 11; y++) {
+        for (var x = 0; x < 11; x++) {
+          out.remove((x, y));
+        }
+      }
+      cloud(drift(40, 1) - 1, 4, _white);
+    case 'cloudy':
+      cloud(drift(48, 1) + 1, 0, fade(_white, 0.3));
+      cloud(-drift(36, 1), 4, _white);
+    case 'fog':
+      for (var row = 0; row < 4; row++) {
+        final shift = (row.isEven ? f : -f) ~/ 3;
+        for (var x = 0; x < 11; x++) {
+          if ((x + shift) % 6 != 5) put(x, 2 + row * 2, fade(_white, row.isEven ? 0.9 : 0.5));
+        }
+      }
+    case 'drizzle':
+      cloud(0, 0, _white);
+      fall([2, 5, 8], 7, 4, 0.5);
+    case 'rain':
+      cloud(0, 0, _white);
+      fall([1, 3, 5, 7, 9], 7, 4, 0.9);
+    case 'snow':
+      cloud(0, 0, _white);
+      fall([2, 5, 8, 4], 7, 4, 0.35, flakes: true);
+    case 'storm':
+      cloud(0, 0, _white);
+      fall([1, 9], 7, 4, 0.9);
+      // Lightning: two quick flashes, then a pause.
+      final beat = f % 24;
+      if (beat < 2 || beat == 4) {
+        for (final (x, y) in [(6, 5), (5, 6), (4, 7), (5, 7), (6, 7), (5, 8), (4, 9), (3, 10)]) {
+          put(x, y, accent);
+        }
+      }
+    default:
+      for (final (y, row) in _font['?']!.indexed) {
+        for (var x = 0; x < 5; x++) {
+          if (row[x] == '#') put(x + 3, y + 2, _white);
+        }
+      }
+  }
+  return [for (final e in out.entries) (e.key.$1, e.key.$2, e.value)];
+}
+
+class _WeatherPainter extends CustomPainter {
+  _WeatherPainter(this.dots, this.pitch);
+
+  final List<_WDot> dots;
+  final double pitch;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final r = pitch * 0.34;
+    final halo = Paint()
+      ..color = const Color(0xA0000000)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, pitch * 0.45);
+    final dot = Paint();
+    for (final (x, y, _) in dots) {
+      canvas.drawCircle(Offset((x + 0.5) * pitch, (y + 0.5) * pitch), r * 1.7, halo);
+    }
+    for (final (x, y, c) in dots) {
+      dot.color = c;
+      canvas.drawCircle(Offset((x + 0.5) * pitch, (y + 0.5) * pitch), r, dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_WeatherPainter old) => true;
 }
 
 /// Paints [glyph] ('#' lit, anything else unlit) as round dots [pitch] apart.

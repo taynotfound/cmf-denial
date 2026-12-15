@@ -32,6 +32,17 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: animated dot weather, digit morph, charging animations (no new image)
+
+Seen on the phone: the weather row is now part of the clock face (home and lock, switch "Weather" on
+each page): an 11×11 animated dot icon, the temperature in large dots, the sky and the city (accent) in
+small dots. City set to Göttingen at the user's request (`weather.mode: manual`); umlauts are written
+AE/OE/UE because a dotted O reads as an 8. The home clock now hangs from the top of its tile
+(`top: 0.11`) instead of being centred, with a wider gap before the weather row (user's request).
+Built, not seen: the icon animations for other conditions (sun shimmer, rain, snow, storm flash, fog,
+stars), the digit morph each minute (screenshots missed it twice), the charging wave across the time
+and the battery fill loop. Settings → Style (CMF) → "Dot animations" turns all of them off.
+
 ### 2026-12-15: weather and now playing under the home clock; AOD research (no new image)
 
 Seen on the phone: Home clock (CMF) has two new switches, "Weather" and "Now playing" (both on). With
