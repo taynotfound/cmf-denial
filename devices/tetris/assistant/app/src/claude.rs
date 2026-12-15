@@ -41,6 +41,19 @@ pub fn new_session() -> String {
     std::fs::read_to_string("/proc/sys/kernel/random/uuid").unwrap_or_default().trim().to_string()
 }
 
+/// The models the panel offers, by Claude Code's aliases; the first is the default (quick answers).
+pub const MODELS: [(&str, &str); 3] = [("sonnet", "Sonnet"), ("haiku", "Haiku"), ("opus", "Opus")];
+
+/// A small setting kept next to the conversation (the model, whether answers are read aloud).
+pub fn setting(name: &str) -> Option<String> {
+    std::fs::read_to_string(folder().join(name)).ok().map(|s| s.trim().to_string()).filter(|s| !s.is_empty())
+}
+
+pub fn set_setting(name: &str, value: &str) {
+    let _ = std::fs::create_dir_all(folder());
+    let _ = std::fs::write(folder().join(name), value);
+}
+
 pub fn save_session(id: &str) {
     let _ = std::fs::create_dir_all(folder());
     let _ = std::fs::write(folder().join("session"), id);
@@ -91,13 +104,14 @@ pub fn needs_login(error: &str) -> bool {
 }
 
 /// Starts one turn; its events go to `events`, ending with Done. The child is returned so New chat can stop it.
-pub fn ask(text: &str, session: &str, resume: bool, events: Sender<Event>) -> Result<Child, String> {
+pub fn ask(text: &str, session: &str, resume: bool, model: &str, events: Sender<Event>) -> Result<Child, String> {
     let prompt = std::fs::read_to_string(PROMPT).unwrap_or_default();
     let _ = std::fs::create_dir_all(folder());
     let path = format!("{}:/usr/local/bin:/usr/bin:/bin", home().join(".local/bin").display());
     let mut child = Command::new(home().join(".local/bin/claude"))
         .args(["-p", text, "--output-format", "stream-json", "--verbose", "--include-partial-messages"])
         .args([if resume { "--resume" } else { "--session-id" }, session])
+        .args(["--model", model])
         .args(["--append-system-prompt", &prompt])
         .args(["--allowedTools", "Bash(tetris-do:*)", "WebSearch", "WebFetch"])
         .args(["--disallowedTools", "Edit", "Write", "NotebookEdit"])

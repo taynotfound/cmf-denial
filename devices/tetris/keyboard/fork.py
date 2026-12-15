@@ -353,4 +353,98 @@ patch("lib/src/widgets/mobile_volume_hud.dart",
       (re.escape("                onPointerCancel: (event) =>\n                    _pointerUp(event, rest, Offset.zero),\n              ),\n            ),\n          ),\n        ),\n"),
        "                onPointerCancel: (event) =>\n                    _pointerUp(event, rest, Offset.zero),\n              ),\n            ),\n          ),\n        ),\n        Positioned.fill(child: TetrisVolumeExtras(rest: rest, shown: _motion.shown, onUse: _armHide, onHold: (hold) { _extrasOpen = hold; if (hold) { _hideTimer?.cancel(); } else { _armHide(); } })),\n"))
 
+# The Assistant's bar: a pill at the bottom left, like the keyboard's at the bottom right; a swipe up from it opens
+# the Assistant (tetris-assistant), which starts listening.
+patch("lib/src/widgets/edge_panel_layer.dart",
+      (re.escape("          _EdgePanelGestureTarget(pill: widget.hints),\n"),
+       "          _EdgePanelGestureTarget(pill: widget.hints),\n          _TetrisAssistantTarget(pill: widget.hints),\n"),
+      (re.escape("import 'package:tetris_desktop/src/state/reference_shell_controller.dart';\n"),
+       "import 'dart:math' as math;\n\nimport 'package:tetris_desktop/src/state/reference_shell_controller.dart';\n"),
+      (r"\Z", """
+
+class _TetrisAssistantTarget extends ConsumerStatefulWidget {
+  const _TetrisAssistantTarget({required this.pill});
+
+  final bool pill;
+
+  @override
+  ConsumerState<_TetrisAssistantTarget> createState() => _TetrisAssistantTargetState();
+}
+
+class _TetrisAssistantTargetState extends ConsumerState<_TetrisAssistantTarget> {
+  static const double _pillWidth = 48;
+  double _rise = 0;
+
+  void _open() {
+    ref.read(hapticsServiceProvider).play(HapticKind.click);
+    ref.read(denialBridgeProvider).launchApplication(['tetris-assistant']);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final (edgePanelVisible, locked, tucked) = ref.watch(
+      referenceShellProvider.select(
+        (state) => (state.edgePanelVisible, state.lockLayerVisible, state.gesturePillsTucked),
+      ),
+    );
+    final pillHidden = ref.watch(
+      shellSettingsProvider.select((settings) => settings.appearance.hideGesturePills),
+    );
+    final size = MediaQuery.sizeOf(context);
+    // As wide as the keyboard's target, but never into the home pill's area.
+    final width = math.min(
+      ReferenceShellMetrics.edgePanelGestureRect(size).width,
+      ReferenceShellMetrics.gestureRect(size).left,
+    );
+    if (locked || width <= 0) return const SizedBox.shrink();
+    return Positioned(
+      left: 0,
+      bottom: ReferenceShellMetrics.gestureBottomInset,
+      width: width,
+      height: ReferenceShellMetrics.edgePanelGestureHeight,
+      child: IgnorePointer(
+        ignoring: edgePanelVisible,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onVerticalDragStart: (_) => _rise = 0,
+          onVerticalDragUpdate: (details) => _rise -= details.delta.dy,
+          onVerticalDragEnd: (details) {
+            if (_rise > 24 || (details.primaryVelocity ?? 0) < -300) _open();
+          },
+          child: !widget.pill || pillHidden || edgePanelVisible
+              ? const SizedBox.expand()
+              : Stack(
+                  children: [
+                    Positioned(
+                      left: width / 2 - _pillWidth / 2,
+                      bottom: ReferenceShellMetrics.gesturePillCentre -
+                          ReferenceShellMetrics.gestureBottomInset -
+                          PillLiquid.restThickness / 2,
+                      width: _pillWidth,
+                      height: PillLiquid.restThickness,
+                      child: GesturePillTuck(
+                        tucked: tucked,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: context.shellColors.gesturePill,
+                            borderRadius: BorderRadius.circular(PillLiquid.restThickness / 2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+        ),
+      ),
+    );
+  }
+}
+""")) 
+
+# The Assistant's sheet (tetris-assistant) fills the overlay band and draws only its bottom part: no frosted card
+# behind the whole band, so the app behind shows through the usual dim above the sheet.
+patch("lib/src/features/mobile/mobile_system_overlay_layer.dart",
+      (re.escape("    final glass =\n        theme.backdropBlurEnabled &&"),
+       "    final glass =\n        overlay?.appId != 'dev.denial.tetris-assistant' &&\n        theme.backdropBlurEnabled &&"))
+
 print("forked:", d)

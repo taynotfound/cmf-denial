@@ -2,7 +2,8 @@
 # tetris-do: what the Assistant (tetris-assistant, Claude Code) may do on the phone. It is the only command Claude
 # is allowed to run there (--allowedTools "Bash(tetris-do:*)"), so every action it can take is listed here.
 # Runs as tay in tay's session. `tetris-do help` lists the commands; `tetris-do --selftest` checks the parsing.
-import glob, json, os, re, socket, subprocess, sys, time
+import glob, json, os, re, shlex, socket, subprocess, sys, time, urllib.parse
+import xml.etree.ElementTree as ET
 
 HOME = os.path.expanduser("~")
 ALARMS = f"{HOME}/.config/tetris-clock/alarms.json"
@@ -15,6 +16,22 @@ APPS = {
     "messages": ["/usr/lib/denial-apps/messages"], "camera": ["/usr/lib/denial-apps/camera"],
     "settings": ["/usr/lib/denial-apps/settings"], "firefox": ["firefox"],
 }
+# Android apps (Droidloom): name -> package.
+ANDROID = {
+    "discord": "app.revenge", "whatsapp": "com.whatsapp", "telegram": "org.telegram.messenger",
+    "signal": "org.thoughtcrime.securesms", "youtube": "app.morphe.android.youtube",
+    "ytmusic": "app.morphe.android.apps.youtube.music", "tiktok": "com.zhiliaoapp.musically",
+    "calendar": "org.fossify.calendar", "browser": "org.mozilla.firefox",
+}
+# Apps the assistant never reads or touches: money, passwords, installs, system settings.
+BLOCKED = ("com.x8bit.bitwarden", "com.bunq.android", "com.commerzbank.photoTAN", "de.commerzbanking.mobil",
+           "com.dkbcodefactory.banking", "com.android.vending", "com.aurora.store", "com.android.settings",
+           "app.revanced.android.gms", "app.morphe.manager", "app.revenge.manager")
+ADB = ["adb", "-s", "10.177.0.2:5555"]
+KEYS = {"back": "KEYCODE_BACK", "home": "KEYCODE_HOME", "enter": "KEYCODE_ENTER", "search": "KEYCODE_SEARCH",
+        "delete": "KEYCODE_DEL"}
+MEDIA = {"play": "KEYCODE_MEDIA_PLAY", "pause": "KEYCODE_MEDIA_PAUSE", "toggle": "KEYCODE_MEDIA_PLAY_PAUSE",
+         "next": "KEYCODE_MEDIA_NEXT", "previous": "KEYCODE_MEDIA_PREVIOUS", "stop": "KEYCODE_MEDIA_STOP"}
 HELP = """tetris-do COMMAND
   battery                       charge in percent and whether it charges
   torch on [PERCENT] | off      the rear LED; PERCENT 10..100
@@ -28,6 +45,17 @@ HELP = """tetris-do COMMAND
   open APP [ARG]                opens an app: """ + ", ".join(APPS) + """
                                 (calls/messages take a number: the keypad or the chat opens, nothing is sent)
   volume [PERCENT]              the media volume, or sets it
+  android open APP [LINK]       opens an Android app: """ + ", ".join(ANDROID) + """
+  android screen                what the Android app in front shows: each element with its tap point
+  android tap X Y               taps there (points from `android screen`)
+  android type TEXT...          types into the focused field
+  android key KEY               """ + ", ".join(KEYS) + """
+  android swipe up|down         scrolls the app in front
+  music play|pause|toggle|next|previous|stop    controls what Android plays (YT Music, YouTube)
+  music now                     what is playing
+  music search QUERY...         opens YT Music's search for QUERY (then tap the song)
+  web QUERY...                  shows a Google search in the browser
+  link URL                      opens a link (music.youtube.com and youtube.com in their apps)
 """
 
 
@@ -93,6 +121,52 @@ def torch(word):
         return s.recv(16).decode().strip()
     except OSError as e:
         fail(f"torch helper: {e}")
+
+
+def adb(*args):
+    r = subprocess.run(ADB + ["shell", *args], capture_output=True, text=True, timeout=30)
+    if r.returncode != 0:
+        fail(f"android: {(r.stderr or r.stdout).strip()[:200]}")
+    return r.stdout
+
+
+def launch(package, link=None):
+    r = subprocess.run(["droidloomctl", "launch", package] + ([link] if link else []), capture_output=True,
+                       text=True, timeout=60)
+    if r.returncode != 0:
+        fail(f"could not open {package}: {(r.stderr or r.stdout).strip()[:200]}")
+
+
+def screen_lines(xml):
+    """The dump as short lines: what each element says and where to tap it. Fails on blocked apps."""
+    root = ET.fromstring(xml)
+    out, seen = [], set()
+    for n in root.iter("node"):
+        if n.get("package") in BLOCKED:
+            fail(f"{n.get('package')} is in front: the assistant does not use that app")
+        text = (n.get("text") or n.get("content-desc") or "").strip().replace("\n", " ")
+        rid = (n.get("resource-id") or "").split("/")[-1]
+        click = n.get("clickable") == "true"
+        edit = n.get("class", "").endswith("EditText")
+        if not (text or (click and rid) or edit):
+            continue
+        m = re.findall(r"\d+", n.get("bounds", ""))
+        if len(m) != 4:
+            continue
+        x1, y1, x2, y2 = map(int, m)
+        if x2 <= x1 or y2 <= y1:
+            continue
+        line = f"{(x1 + x2) // 2} {(y1 + y2) // 2} {'field ' if edit else ''}{'button ' if click and not edit else ''}" \
+               f"{text[:80] or rid}"
+        if line not in seen:
+            seen.add(line)
+            out.append(line)
+    return out
+
+
+def android_screen():
+    adb("uiautomator", "dump", "/sdcard/tetris-ui.xml")
+    return screen_lines(adb("cat", "/sdcard/tetris-ui.xml"))
 
 
 def main(args):
@@ -169,6 +243,53 @@ def main(args):
             subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"], check=True)
         out = subprocess.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], capture_output=True, text=True).stdout
         print(f"{round(float(out.split()[1]) * 100)} %" if out.startswith("Volume") else out.strip())
+    elif cmd == "android" and rest:
+        what, more = rest[0], rest[1:]
+        if what == "open" and more and more[0] in ANDROID:
+            launch(ANDROID[more[0]], more[1] if len(more) > 1 else None)
+            print(f"opened {more[0]}")
+        elif what == "screen":
+            print("\n".join(android_screen()) or "nothing readable on screen")
+        elif what in ("tap", "type", "key", "swipe"):
+            android_screen()  # refuses when a blocked app is in front
+            if what == "tap" and len(more) == 2 and all(m.isdigit() for m in more):
+                adb("input", "tap", *more)
+            elif what == "type" and more:
+                adb("input", "text", shlex.quote(" ".join(more).replace(" ", "%s")))
+            elif what == "key" and more and more[0] in KEYS:
+                adb("input", "keyevent", KEYS[more[0]])
+            elif what == "swipe" and more[:1] in (["up"], ["down"]):
+                ys = ("1600", "600") if more[0] == "up" else ("600", "1600")
+                adb("input", "swipe", "540", ys[0], "540", ys[1], "300")
+            else:
+                fail("android tap X Y | type TEXT | key KEY | swipe up|down")
+            print("done")
+        else:
+            fail("android open APP [LINK] | screen | tap X Y | type TEXT | key KEY | swipe up|down")
+    elif cmd == "music" and rest:
+        if rest[0] in MEDIA:
+            adb("input", "keyevent", MEDIA[rest[0]])
+            print(rest[0])
+        elif rest[0] == "now":
+            out = adb("dumpsys", "media_session")
+            state = re.search(r"state=PlaybackState \{state=(\w+)", out)
+            title = re.search(r"description=([^\n]+)", out)
+            print(f"{title[1].strip() if title else 'nothing'} ({state[1].lower() if state else 'stopped'})")
+        elif rest[0] == "search" and len(rest) > 1:
+            q = urllib.parse.quote(" ".join(rest[1:]))
+            launch(ANDROID["ytmusic"], f"https://music.youtube.com/search?q={q}")
+            print("YT Music search open; use android screen and tap the song")
+        else:
+            fail("music play|pause|toggle|next|previous|stop|now | search QUERY")
+    elif cmd == "web" and rest:
+        launch(ANDROID["browser"], "https://www.google.com/search?q=" + urllib.parse.quote(" ".join(rest)))
+        print("search shown")
+    elif cmd == "link" and len(rest) == 1 and re.match(r"https?://", rest[0]):
+        host = urllib.parse.urlparse(rest[0]).hostname or ""
+        pkg = ANDROID["ytmusic"] if host == "music.youtube.com" else \
+            ANDROID["youtube"] if host in ("youtube.com", "www.youtube.com", "m.youtube.com", "youtu.be") else ANDROID["browser"]
+        launch(pkg, rest[0])
+        print("opened")
     else:
         fail(f"unknown: {' '.join(args)}\n{HELP}")
 
@@ -182,6 +303,16 @@ def selftest():
     card = "BEGIN:VCARD\r\nFN:Ada Love\r\n lace\r\nTEL;TYPE=CELL:+49 1\r\nEMAIL:a@b.c\r\nEND:VCARD\r\n"
     assert vcard_matches(card, "ada") == ["Ada Lovelace: +49 1, a@b.c"], vcard_matches(card, "ada")
     assert vcard_matches(card, "bob") == []
+    ui = ('<hierarchy><node package="app.revenge" text="" resource-id="x:id/send" clickable="true" '
+          'class="android.widget.ImageButton" bounds="[900,2000][1000,2100]"/>'
+          '<node package="app.revenge" text="Message @max" class="android.widget.EditText" clickable="true" '
+          'bounds="[0,2000][900,2100]"/><node package="app.revenge" text="" bounds="[0,0][10,10]"/></hierarchy>')
+    assert screen_lines(ui) == ["950 2050 button send", "450 2050 field Message @max"], screen_lines(ui)
+    try:
+        screen_lines('<hierarchy><node package="com.bunq.android" text="Pay" bounds="[0,0][9,9]"/></hierarchy>')
+        assert False, "blocked app read"
+    except SystemExit:
+        pass
     print("tetris-do selftest ok")
 
 

@@ -32,6 +32,39 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Assistant as a voice sheet, left-edge bar, Android control (no new image)
+
+- Launched (launcher or the new bottom-left pill) it is a bottom sheet, not a window: an Overlay layer named
+  `dev.denial.tetris-assistant` (the phone shell draws only `dev.denial.*` overlay layers, as a modal system overlay
+  centred between status bar and bottom). The surface fills that band (1460 app units: measured, 1 unit draws as
+  0.784 shell units, not APP_ZOOM 0.9); the sheet is its bottom 640, the rest is see-through and a tap there closes.
+  It slides up on open and down on close (X, tap above, Back, pull down past a quarter or a flick). Touch drags
+  arrive as `ScrollEvent`s with `source: Touch` (not mouse moves); the pull listens on the whole surface, as the
+  sheet moving away from the finger's start sent the rest of the gesture to the area above.
+- It listens at once on open (a second launch while open listens again). Orb: 13×13 accent dots, a ring at rest,
+  swelling with the voice, a sweep while thinking, ripples while speaking. Model pill (Sonnet / Haiku / Opus,
+  `--model`, kept in `~/.local/share/tetris-assistant/model`), speaker toggle (spoken answers on/off, kept in
+  `voice`), expand to the full chat.
+- Spoken answers: Piper (`/opt/tetris-tts`, en_US-lessac-medium and de_DE-thorsten-medium; German picked from
+  umlauts or common words). One Piper process per answer fed a sentence at a time into one `pw-cat` (`--sentence_silence
+  0.12`); a process per sentence had left a long pause after every full stop (owner's report). Listening stops after
+  1.2 s of quiet.
+- Shell fork (`fork.py`): no frosted card behind the assistant's overlay (the band showed as a dark box); the
+  bottom-left pill mirrors the keyboard's bottom-right one, a swipe up from it starts `tetris-assistant`; the edge
+  light runs up both sides when the assistant's overlay appears (Style (CMF) → Edge light for the Assistant, on).
+- `tetris-do` grew Android control through adb (tay can reach `10.177.0.2:5555`): `android open APP [LINK]`
+  (discord = Revenge, whatsapp, telegram, signal, youtube, ytmusic, tiktok, calendar, browser), `android screen`
+  (uiautomator dump as "x y [button|field] text" lines), `tap`, `type`, `key`, `swipe`; `music` media keys and
+  `now`; `music search` (YT Music search link); `web QUERY` (Google in Firefox); `link URL`. Banking, Bitwarden,
+  stores, Android settings and the patcher apps are refused (any of their nodes in the dump stops the command).
+  phone.md: say recipient and text and wait for a yes before Send or a call; never answer permission prompts.
+- Seen on the phone: the sheet at the bottom over YT Music with the dim above; X and tap-above close it; a long
+  pull closes it, a short one springs back; the edge light at open; listening state at open; `tetris-do --selftest`.
+  YT Music opened from `droidloomctl launch` with a link; the play-from-search intent opened it but did not play.
+- Not seen: a spoken request answered aloud in this build (the owner tests by voice), the gapless speech,
+  `android screen`/`tap` on a real app, a Discord message, `music` keys, the slide-in frames (only the end state).
+- Cellular calls still do not work (modem); "call" can only mean a Discord/WhatsApp/Telegram call.
+
 ### 2026-12-15: Assistant, Claude Code on the phone (no new image)
 
 - `tetris-assistant` (GPUI, `devices/tetris/assistant/`, `tools/install-assistant.sh`): a chat that runs

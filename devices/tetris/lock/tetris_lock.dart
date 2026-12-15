@@ -98,6 +98,7 @@ const tetrisAccentMode = ChoiceOption('tetris_style.accent', initial: 'orange');
 const tetrisStatusScrim = SwitchOption('tetris_style.status_scrim', initial: true);
 const tetrisEdgeNotify = SwitchOption('tetris_style.edge_notify', initial: true);
 const tetrisEdgeCharge = SwitchOption('tetris_style.edge_charge', initial: true);
+const tetrisEdgeAssistant = SwitchOption('tetris_style.edge_assistant', initial: true);
 /// Sound mode and per-kind volumes (the volume pop-up's extra buttons). Media is Denial's own volume.
 const tetrisSoundMode = ChoiceOption('tetris_sound.mode', initial: 'ring');
 const tetrisVolNotify = SliderOption('tetris_vol.notification', initial: 80, min: 0, max: 100);
@@ -234,6 +235,11 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisEdgeCharge,
       label: 'Edge light for charging',
       description: 'When the charger goes in, light runs up both sides from the bottom and meets at the top',
+    ),
+    SettingsRow(
+      tetrisEdgeAssistant,
+      label: 'Edge light for the Assistant',
+      description: 'When the Assistant opens, light runs up both sides like for charging',
     ),
     SettingsRow(
       tetrisShotStyle,
@@ -2000,6 +2006,10 @@ class _TetrisEdgeLightsState extends ConsumerState<TetrisEdgeLights> with Ticker
       final settings = ref.read(shellSettingsProvider);
       if (tetrisEdgeCharge.read(settings)) _run.forward(from: 0);
       if (!ref.read(desktopNotificationsProvider).doNotDisturb) _alert(ref, 'charge', tetrisChargeSound.read(settings));
+    });
+    ref.listen(
+        referenceShellProvider.select((s) => s.systemOverlay?.appId == 'dev.denial.tetris-assistant'), (was, now) {
+      if (now && was != true && tetrisEdgeAssistant.read(ref.read(shellSettingsProvider))) _run.forward(from: 0);
     });
     final accent = _themeAccent(ref);
     return IgnorePointer(

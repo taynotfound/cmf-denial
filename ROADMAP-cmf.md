@@ -244,7 +244,9 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    assistant: typed or spoken (whisper on the phone) requests, streamed replies, one resumed session until New
    chat. It may only run `tetris-do` (torch, alarms, timer, notes, contacts, opening apps, volume, battery) and
    search the web. Seen: torch on and off and a 2-minute timer from the chat, a follow-up understood in the same
-   session, the Sign in card. Not seen: a spoken request, alarms, notes, contacts, web search.
+   session, the Sign in card, a spoken request answered aloud (Piper), the bottom sheet opened from the bottom-left
+   pill with the edge light, pull-down to close. Android control through adb (`tetris-do android …`, music keys,
+   YT Music search) is built; not seen working on a real app yet.
 
 ### Phase 8: Track B and the official image (2)
 
