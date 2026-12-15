@@ -1,0 +1,34 @@
+From d3a87adbde18d3906eaaf8a79724b3d609406337 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Tue, 15 Dec 2026 15:42:15 +0100
+Subject: [PATCH 4/4] deniald: let a turn wait for the one in progress
+
+The Camera app on the CMF Phone 1 is slow to draw at a new size. The
+phone turned sideways and back within three seconds: the second turn
+started while the first still held its old frame, the first ended at
+its time limit ("output rotation did not finish"), and the shell drew
+nothing more until the session restarted. A new sensor rotation now
+waits until the running turn ends; the reading stays pending.
+---
+ compositor/src/bin/deniald/flutter_event_loop/output_apply.rs | 4 ++++
+ 1 file changed, 4 insertions(+)
+
+diff --git a/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs b/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
+index 35bf275..5da48af 100644
+--- a/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
++++ b/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
+@@ -644,7 +644,11 @@ impl Session<'_, '_> {
+             pending_sensor_rotation,
+             events.frontend().settings.locked_sensor_rotation(),
+         );
++        // A turn waits for the one in progress: starting it mid-turn (the phone
++        // turned back while a slow window still drew its new size) froze the
++        // outputs. The reading stays pending and applies when the turn ends.
+         if requested_rotation == output_configuration.sensor_rotation
++            || flutter.output_rotation_animation_active()
+             || scheduler.has_pending_scanout_work()
+             || scanouts
+                 .iter()
+-- 
+2.56.1
+
