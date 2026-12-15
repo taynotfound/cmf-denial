@@ -40,7 +40,7 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
   for 48 h); the 80% today came from 00:00. GPUI turns touch pans into scroll events and a vertical-only scroller
   maps sideways deltas to vertical unless `restrict_scroll_to_axis()`; that made a sideways swipe scroll the page.
   Any `cx.notify()` redraws the whole window: a 150 ms glyph tick cost 35% of a core; now 0% when the frame is still.
-- Not verified: swipe by finger (vtouch.py sends VNC pointer events, not touches). Moving weather (rain, sun) still
+- Swipe by finger: works (user, 2026-12-15). Moving weather (rain, sun) still
   redraws the window about 7 times a second while it shows. Test place Tokyo is in the user's places.json.
 
 ### 2026-12-15: Weather app (no new image)

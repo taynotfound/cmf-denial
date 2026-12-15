@@ -198,7 +198,7 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    hours to come (the daily maximum counted the night before); the week shows chances from 5%. Dot grids are painted
    on one canvas each, and the glyph redraws only when its frame changes (0% CPU with a cloud, was 35%).
    Seen: Places, search with Denial's keyboard (it opens on focus), adding Tokyo, its forecast, the Rain island.
-   Not seen: the swipe with a finger (the VNC pointer is not a touch), the two Style switches in Settings.
+   Seen by the user: the swipe between places with a finger. Not seen: the two Style switches in Settings.
 
 ### Phase 8: Track B and the official image (2)
 
