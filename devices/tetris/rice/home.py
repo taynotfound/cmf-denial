@@ -38,7 +38,7 @@ slots += [
                                 "at.bitfire.davdroid", "org.denialwm.Sensors.desktop",
                                 "com.android.settings", "com.android.documentsui", "app.revanced.android.gms"]),
     # The dock: the bottom row, shown on every page (the user's pick).
-    app("com.zhiliaoapp.musically"), app("org.denialwm.Camera.desktop"), app("kitty.desktop"), app("com.discord"),
+    app("com.zhiliaoapp.musically"), app("org.denialwm.Camera.desktop"), app("kitty.desktop"), app("app.revenge") or app("com.discord"),
 ]
 assert len(slots) == 28, len(slots)
 old = json.load(open(OUT)) if os.path.exists(OUT) else {}

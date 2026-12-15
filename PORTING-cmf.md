@@ -64,8 +64,9 @@ User report: some text not dotted, clock too big, dots read as solid, clock squi
   Wars lost most dots before). Seen in the drawer and home.
 - The launcher caches icon images by path: a remade icon at the same path stayed the old (deleted) one and showed
   as a white square. Dot icons are now named `name@grid-mtime.png`, older ones removed.
-- `home.py`: the clock tile spans rows 0-3 (was 0-1, with 2-3 kept empty). Not applied yet: Denial reads the
-  layout only at start, so it needs `denial.service` stopped (closes open apps).
+- `home.py`: the clock tile spans rows 0-3 (was 0-1, with 2-3 kept empty); applied with a `denial.service` restart
+  (user OK). Seen: the clock sits in the middle of the top band. The dock looked Revenge up as `com.discord`, so it
+  dropped out; it is `app.revenge` (fixed).
 
 ### 2026-12-15: dot-matrix home clock, app icons and status glyphs, each with settings (no new image)
 
