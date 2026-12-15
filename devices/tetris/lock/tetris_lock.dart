@@ -51,6 +51,7 @@ const tetrisTileFx = SwitchOption('tetris_style.tile_fx', initial: true);
 /// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
 const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
 const tetrisDotIconGrid = ChoiceOption('tetris_icons.grid', initial: 'bold');
+const tetrisIconTint = ChoiceOption('tetris_icons.tint', initial: 'wallpaper');
 
 /// The status bar's time and battery percentage and the shade's clock and date in the 5×7 dots.
 const tetrisDotText = SwitchOption('tetris_style.dot_text', initial: true);
@@ -170,6 +171,13 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       label: 'App icon dots',
       description: 'Bold: fewer, larger dots. Fine: more detail',
       choices: {'bold': 'Bold', 'fine': 'Fine'},
+    ),
+    SettingsRow(
+      tetrisIconTint,
+      label: 'Icon colour',
+      description: 'The icons\' orange, or a colour taken from the home photo (Home clock (CMF) → Photo with depth); '
+          'the tiles take a dark shade of it too',
+      choices: {'wallpaper': 'From wallpaper', 'orange': 'Orange'},
     ),
   ];
 }
@@ -1429,6 +1437,42 @@ class _HomePhoto {
   static int _loaded = -1;
   static final listeners = <VoidCallback>{};
 
+  /// The photo's strongest colour, made bright enough to draw dots in; null without a photo.
+  static Color? tint;
+
+  /// Shrinks the photo to 24×24 and takes the most common hue among its colourful pixels.
+  static Future<Color?> _tintOf(ui.Image image) async {
+    const n = 24;
+    final rec = ui.PictureRecorder();
+    Canvas(rec).drawImageRect(image, Offset.zero & Size(image.width.toDouble(), image.height.toDouble()),
+        Rect.fromLTWH(0, 0, n.toDouble(), n.toDouble()), Paint()..filterQuality = FilterQuality.medium);
+    final small = await rec.endRecording().toImage(n, n);
+    final data = await small.toByteData(format: ui.ImageByteFormat.rawRgba);
+    small.dispose();
+    if (data == null) return null;
+    // 12 hue buckets, each pixel weighted by how colourful it is.
+    final weight = List.filled(12, 0.0);
+    final sums = List.generate(12, (_) => [0.0, 0.0, 0.0]);
+    for (var i = 0; i < n * n; i++) {
+      final c = Color.fromARGB(255, data.getUint8(i * 4), data.getUint8(i * 4 + 1), data.getUint8(i * 4 + 2));
+      final hsv = HSVColor.fromColor(c);
+      final w = hsv.saturation * hsv.value;
+      if (w < 0.15) continue;
+      final b = (hsv.hue / 30).floor() % 12;
+      weight[b] += w;
+      sums[b][0] += hsv.hue * w;
+      sums[b][1] += hsv.saturation * w;
+    }
+    var best = -1;
+    for (var b = 0; b < 12; b++) {
+      if (weight[b] > 0 && (best < 0 || weight[b] > weight[best])) best = b;
+    }
+    if (best < 0) return null; // a grey photo: keep the orange
+    final hue = sums[best][0] / weight[best];
+    final sat = (sums[best][1] / weight[best]).clamp(0.55, 0.9);
+    return HSVColor.fromAHSV(1, hue, sat, 1).toColor();
+  }
+
   static Future<void> load(int generation) async {
     if (_loaded == generation) return;
     _loaded = generation;
@@ -1455,6 +1499,7 @@ class _HomePhoto {
     }
     photo = p;
     mask = m;
+    tint = p == null ? null : await _tintOf(p);
     for (final l in List.of(listeners)) {
       l();
     }
@@ -1466,6 +1511,70 @@ class _HomePhoto {
     final scale = math.max(screen.width / w, screen.height / h);
     final dst = Rect.fromCenter(center: screen.center(Offset.zero), width: w * scale, height: h * scale);
     return (Offset.zero & Size(w, h), dst);
+  }
+}
+
+/// Home's icons in the wallpaper's colour (Icons (CMF) → Icon colour). Our icons are white and orange dots on a
+/// black tile; each channel becomes R·a + B·(1−a), which keeps white white and black black and turns the
+/// orange (R high, B low) into the colour a. The tile is lifted a little towards a dark shade of it.
+class TetrisIconTint extends ConsumerStatefulWidget {
+  const TetrisIconTint({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<TetrisIconTint> createState() => _TetrisIconTintState();
+}
+
+class _TetrisIconTintState extends ConsumerState<TetrisIconTint> {
+  void _changed() {
+    if (mounted) setState(() {});
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    _HomePhoto.listeners.add(_changed);
+  }
+
+  @override
+  void dispose() {
+    _HomePhoto.listeners.remove(_changed);
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    Color? to;
+    if (tetrisIconTint.watch(ref) == 'wallpaper' && tetrisHomePhoto.watch(ref)) {
+      _HomePhoto.load(ref.watch(wallpaperDepthProvider));
+      to = _HomePhoto.tint;
+    }
+    if (to == null) return widget.child;
+    // A new photo fades the icons over to its colour.
+    return TweenAnimationBuilder<Color?>(
+      tween: ColorTween(end: to),
+      duration: const Duration(milliseconds: 900),
+      curve: Curves.easeInOut,
+      child: widget.child,
+      builder: (context, c, child) {
+        final a = c ?? to!;
+        List<double> row(double ac, double lift) {
+          final k = 1 - lift;
+          return [ac * k, 0.0, (1 - ac) * k, 0.0, lift * 255];
+        }
+
+        return ColorFiltered(
+          colorFilter: ColorFilter.matrix([
+            ...row(a.r, a.r * 0.14),
+            ...row(a.g, a.g * 0.14),
+            ...row(a.b, a.b * 0.14),
+            0.0, 0.0, 0.0, 1.0, 0.0,
+          ]),
+          child: child,
+        );
+      },
+    );
   }
 }
 

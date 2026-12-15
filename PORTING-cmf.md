@@ -32,6 +32,17 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: icons take the wallpaper's colour (no new image)
+
+New choice Icons (CMF) → Icon colour (`tetris_icons.tint`: From wallpaper (default) / Orange). With
+Photo with depth on, home's icons are drawn through a colour matrix (each channel R·a + B·(1−a), tile
+lifted 14 % towards a): white stays white, black tiles turn a dark shade of a, orange becomes a. The
+colour is the most common hue among the colourful pixels of the photo shrunk to 24×24, at value 1 and
+saturation 0.55 to 0.9. Seen at 14:27 with corgi-cc0.jpg: the green bokeh won, giving yellow-green
+accents and dark olive tiles on dock and grid. With the photo off (dot wallpaper) icons stay orange.
+Not seen: the 900 ms fade to a new photo's colour; folders' small icons up close.
+Also written: docs/WISHES-cmf.md, what owners ask for online and what we can do about it.
+
 ### 2026-12-15: depth on the home screen (no new image)
 
 New switch Home clock (CMF) → Photo with depth (`tetris_home.photo`, default off; needs the lock

@@ -274,4 +274,13 @@ patch("lib/src/launcher/home_surface.dart",
        "                TetrisHomePhoto(opacity: opacity),\n"
        "                CustomPaint(painter: HomeBackdropPainter(opacity: opacity)),\n"))
 
+# Home's icons in the wallpaper's colour (Icons (CMF) → Icon colour).
+patch("lib/src/launcher/widgets/home_item_icon.dart",
+      (re.escape("import 'launcher_icon.dart';\n"),
+       "import 'launcher_icon.dart';\nimport '../../widgets/lock/tetris_lock.dart' show TetrisIconTint;\n"),
+      (re.escape("        : LauncherIcon.of(item, rasterize: rasterize);"),
+       "        : TetrisIconTint(child: LauncherIcon.of(item, rasterize: rasterize));"),
+      (re.escape("                    child: LauncherIcon.of(apps[index]),"),
+       "                    child: TetrisIconTint(child: LauncherIcon.of(apps[index])),"))
+
 print("forked:", d)
