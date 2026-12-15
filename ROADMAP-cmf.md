@@ -127,7 +127,8 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
 1. **Look and feel:** black and orange (user's choice) is on the phone: accent, still and live wallpaper
    (`tetris-dots`), icons for every app, GTK, kitty (`tools/install-rice.sh`), a one-page home with folders
    (`home.py`), our own font Maerz (`devices/tetris/font`). Open: the battery's charging colour
-   (Denial's theme tokens), a lock screen check, screenshots of real use.
+   (Denial's theme tokens), screenshots of real use. Dot-matrix styles (lock and home clock, app icons, status
+   glyphs) with their own Settings pages are on the phone; the depth effect is open.
 2. **Our own on-screen keyboard:** on the phone (`tools/install-keyboard.sh`): QWERTZ with a number row, German and
    English suggestions, its own Settings page (height, number row, copy and paste, terminal keys), a terminal row
    in kitty, likely letters reaching into their neighbours. Open: latency not measured against the stock panel;

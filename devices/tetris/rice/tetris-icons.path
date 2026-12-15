@@ -5,6 +5,8 @@ Description=Theme the icons of newly installed apps
 PathChanged=%h/.local/share/applications
 PathChanged=/usr/share/applications
 PathChanged=/usr/local/share/applications
+# Settings → Icons (CMF) switches dot icons on and off.
+PathChanged=%h/.config/denial/settings.json
 
 [Install]
 WantedBy=default.target

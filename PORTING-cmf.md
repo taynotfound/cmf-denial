@@ -32,6 +32,29 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: dot-matrix home clock, app icons and status glyphs, each with settings (no new image)
+
+Custom styles on top of Denial, each with a switch back to Denial's own look (`tetris_lock.dart`, `fork.py`,
+`devices/tetris/rice/icons.py`).
+
+Seen on the phone:
+- Home clock tile drawn by our dot face (`tetrisHomeClockFor`, patched into `home_tiles.dart`): one line
+  `12:11`, centred, date with an orange mark, battery `98%` with the orange bolt while charging.
+- Status bar Wi-Fi (3 levels) and battery (7 steps) in dots, patched into `shade/status_glyphs.dart`. Empty
+  Wi-Fi segments dim, not hidden. Battery fill keeps Denial's fill colour (green while charging).
+- App icons in dots: `icons.py dotify()` samples each finished 256 px icon on an 8 px grid over 36..220 and
+  draws a dot where a third of the cell is ink, in the ink's mean colour (orange accents survive). 33 icons
+  in 7 s, cached in `~/.local/share/tetris-rice/dots/`. Grid, folders and dock show them.
+
+Settings pages (built, opened only through the settings document so far, not tapped through):
+- **Style (CMF):** accent (orange, white), dot-matrix icons (`tetris_icons.dots`, default on).
+  `tetris-icons.path` now also watches `~/.config/denial/settings.json`, so the switch remakes the icons.
+- **Lock screen (CMF):** face, time stacked or one line, position centred or left, unlit dots, size.
+- **Home clock (CMF):** face, time one line (default) or stacked, position, unlit dots, size.
+
+Not yet checked: the lock face centred (built with the align option, not screenshotted after the PIN was
+entered); mobile signal bars in dots (no SIM data to show); switching each option on the phone.
+
 ### 2026-12-15: our own lock screen, a dot-matrix face (no new image)
 
 `devices/tetris/lock/tetris_lock.dart`, copied into `tetris_desktop` by `tools/install-keyboard.sh`; `fork.py` puts it

@@ -3,12 +3,12 @@
 # Android apps by package. Other apps get their own icon turned into a light glyph on
 # the look's tile. Run again after any install: tetris-icons.path does that.
 # Python's standard library and rsvg-convert only; the phone has no Pillow.
-import base64, glob, os, re, struct, subprocess, sys, time, zlib
+import base64, glob, json, os, re, struct, subprocess, sys, time, zlib
 
 H = os.path.expanduser("~")
 R = os.path.join(H, ".local/share/tetris-rice")
 A = os.path.join(H, ".local/share/applications")
-DRAWN, AUTO = os.path.join(R, "cmf"), os.path.join(R, "auto")
+DRAWN, AUTO, DOTTED = os.path.join(R, "cmf"), os.path.join(R, "auto"), os.path.join(R, "dots")
 MARK = "X-Tetris-Rice=true"
 TILE = '<rect x="8" y="8" width="240" height="240" rx="60" fill="#161618" stroke="#2c2c30" stroke-width="3"/>'
 # Installed but off the grid: bring-up tools, and desktop Firefox (too heavy for this CPU;
@@ -138,8 +138,62 @@ def themed(src, out):
     return True
 
 
+def dotify(src, out):
+    # src (a 256 px icon on the look's tile) again as dots: the tile, and on it a dot for every
+    # 8 px cell that the glyph covers by a third or more, in the glyph's colour there.
+    img = read_png(src)
+    if not img or img[0] != 256 or img[1] != 256:
+        return False
+    w, _, px = img
+    tile = px[128 * w + 20]  # inside the tile's rim, left of any glyph
+    cell, first, n = 8, 36, 23
+    dots = []
+    for cy in range(n):
+        for cx in range(n):
+            ink = []
+            for y in range(first + cy * cell, first + (cy + 1) * cell):
+                for x in range(first + cx * cell, first + (cx + 1) * cell):
+                    r, g, b, a = px[y * w + x]
+                    if a >= 128 and ((r - tile[0]) ** 2 + (g - tile[1]) ** 2 + (b - tile[2]) ** 2) ** 0.5 > 60:
+                        ink.append((r, g, b))
+            if len(ink) * 3 >= cell * cell:
+                c = [sum(p[i] for p in ink) // len(ink) for i in range(3)]
+                dots.append(f'<circle cx="{first + (cx + 0.5) * cell}" cy="{first + (cy + 0.5) * cell}" r="3.4" '
+                            f'fill="#{c[0]:02x}{c[1]:02x}{c[2]:02x}"/>')
+    if not dots:
+        return False
+    svg = (f'<svg xmlns="http://www.w3.org/2000/svg" width="256" height="256" viewBox="0 0 256 256">{TILE}'
+           + "".join(dots) + "</svg>")
+    open(out + ".svg", "w").write(svg)
+    subprocess.run(["rsvg-convert", "-w", "256", "-h", "256", "-o", out, out + ".svg"], check=True)
+    os.remove(out + ".svg")
+    return True
+
+
+def dot_icons():
+    # Settings → Icons (CMF) → Dot-matrix icons; on unless switched off there.
+    try:
+        plugins = json.load(open(os.path.join(H, ".config/denial/settings.json"))).get("plugins", {})
+    except (OSError, ValueError):
+        return True
+    return plugins.get("tetris_icons.dots") is not False
+
+
 def theme_icon(name, src):
-    # The drawn icon for name, else a themed copy of src (made again when src changes).
+    # The drawn icon for name, else a themed copy of src (made again when src changes); as dots
+    # while dot icons are on.
+    base = plain_icon(name, src)
+    if not base or not DOTS:
+        return base
+    out = os.path.join(DOTTED, name + ".png")
+    if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(base):
+        os.makedirs(DOTTED, exist_ok=True)
+        if not dotify(base, out):
+            return base
+    return out
+
+
+def plain_icon(name, src):
     drawn = os.path.join(DRAWN, name + ".png")
     if os.path.exists(drawn):
         return drawn
@@ -255,6 +309,7 @@ look = sys.argv[1] if len(sys.argv) > 1 else "cmf"
 assert look in ("cmf", "off"), "usage: icons.py cmf|off"
 # Installers write several entries in a row: wait for quiet, then go again while they change.
 time.sleep(float(os.environ.get("TETRIS_ICONS_SETTLE", "2")))
+DOTS = look == "cmf" and dot_icons()
 while True:
     start = time.time()
     run(look)

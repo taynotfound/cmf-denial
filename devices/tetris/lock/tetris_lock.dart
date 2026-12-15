@@ -15,13 +15,22 @@ import 'package:denial_flutter_sdk/plugin_settings.dart';
 
 const tetrisLockFace = SwitchOption('tetris_lock.face', initial: true);
 const tetrisLockLayout = ChoiceOption('tetris_lock.layout', initial: 'stacked');
+const tetrisLockAlign = ChoiceOption('tetris_lock.align', initial: 'center');
 const tetrisLockAccent = ChoiceOption('tetris_lock.accent', initial: 'orange');
-const tetrisLockGrid = SwitchOption('tetris_lock.grid', initial: true);
+const tetrisLockGrid = SwitchOption('tetris_lock.grid');
 const tetrisLockSize = SliderOption('tetris_lock.size', initial: 100, min: 60, max: 100, step: 5, unit: ' %');
+
+const tetrisHomeFace = SwitchOption('tetris_home.face', initial: true);
+const tetrisHomeLayout = ChoiceOption('tetris_home.layout', initial: 'line');
+const tetrisHomeAlign = ChoiceOption('tetris_home.align', initial: 'center');
+const tetrisHomeGrid = SwitchOption('tetris_home.grid');
+const tetrisHomeSize = SliderOption('tetris_home.size', initial: 100, min: 50, max: 100, step: 5, unit: ' %');
+
+/// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
+const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
 
 const _accents = {
   'orange': Color(0xFFFF6A13),
-  'red': Color(0xFFE5202E),
   'white': Color(0xFFFFFFFF),
 };
 const _white = Color(0xFFFFFFFF);
@@ -45,14 +54,127 @@ final class TetrisLockSettings implements ShellSettingsPage {
       choices: {'stacked': 'Stacked', 'line': 'One line'},
     ),
     SettingsRow(
-      tetrisLockAccent,
-      label: 'Accent',
-      description: 'The date mark, charging and a low battery',
-      choices: {'orange': 'Orange', 'red': 'Red', 'white': 'White'},
+      tetrisLockAlign,
+      label: 'Position',
+      description: 'Where the time, date and battery sit',
+      choices: {'center': 'Centred', 'left': 'Left'},
     ),
     SettingsRow(tetrisLockGrid, label: 'Unlit dots', description: 'The whole matrix faintly, as on a real panel'),
     SettingsRow(tetrisLockSize, label: 'Size', description: 'Of the time'),
   ];
+}
+
+final class TetrisStyleSettings implements ShellSettingsPage {
+  const TetrisStyleSettings();
+
+  @override
+  String get id => 'tetris_icons.settings';
+
+  @override
+  String title(BuildContext context) => 'Style (CMF)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) => const [
+    SettingsRow(
+      tetrisLockAccent,
+      label: 'Accent',
+      description: 'The clocks\' date mark, charging and a low battery',
+      choices: {'orange': 'Orange', 'white': 'White'},
+    ),
+    SettingsRow(
+      tetrisDotIcons,
+      label: 'Dot-matrix icons',
+      description: 'App icons and the status bar\'s Wi-Fi, signal and battery, drawn in dots',
+    ),
+  ];
+}
+
+final class TetrisHomeClockSettings implements ShellSettingsPage {
+  const TetrisHomeClockSettings();
+
+  @override
+  String get id => 'tetris_home.settings';
+
+  @override
+  String title(BuildContext context) => 'Home clock (CMF)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) => const [
+    SettingsRow(tetrisHomeFace, label: 'Dot-matrix clock', description: 'Off: Denial\'s own home clock'),
+    SettingsRow(
+      tetrisHomeLayout,
+      label: 'Time',
+      description: 'On one line, or hours over minutes',
+      choices: {'line': 'One line', 'stacked': 'Stacked'},
+    ),
+    SettingsRow(
+      tetrisHomeAlign,
+      label: 'Position',
+      description: 'Where the time, date and battery sit in the clock\'s tile',
+      choices: {'center': 'Centred', 'left': 'Left'},
+    ),
+    SettingsRow(tetrisHomeGrid, label: 'Unlit dots', description: 'The whole matrix faintly'),
+    SettingsRow(tetrisHomeSize, label: 'Size', description: 'Of the time'),
+  ];
+}
+
+/// The home clock tile: our face, or null for Denial's.
+Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
+  if (!tetrisHomeFace.watch(ref)) return null;
+  return TetrisLockFace(
+    clock: clock,
+    parts: const {HomeClockPart.time, HomeClockPart.date, HomeClockPart.status},
+    showStatus: true,
+    stacked: tetrisHomeLayout.watch(ref) == 'stacked',
+    centered: tetrisHomeAlign.watch(ref) != 'left',
+    accent: _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!,
+    grid: tetrisHomeGrid.watch(ref),
+    size: tetrisHomeSize.watch(ref) / 100,
+    widthShare: 0.92,
+  );
+}
+
+/// Wi-Fi (levels 1-3), mobile signal (bars 1-4) and battery (filled in sevenths) in dots, or
+/// Denial's own glyph while dot icons are off.
+class TetrisStatusGlyph extends ConsumerWidget {
+  const TetrisStatusGlyph.wifi({super.key, required this.level, required this.height, required this.color, required this.stock})
+      : glyph = _wifi, fill = null;
+  const TetrisStatusGlyph.signal({super.key, required this.level, required this.height, required this.color, required this.stock})
+      : glyph = _signal, fill = null;
+  TetrisStatusGlyph.battery({super.key, required double level, required this.height, required this.color, required Color this.fill, required this.stock})
+      : glyph = _statusBattery((level.clamp(0.0, 1.0) * 7).round()), level = 0;
+
+  final List<String> glyph;
+  final int level;
+  final double height;
+  final Color color;
+  final Color? fill;
+  final Widget stock;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (!tetrisDotIcons.watch(ref)) return stock;
+    final pitch = height / 7;
+    return CustomPaint(
+      size: Size(glyph.first.length * pitch, height),
+      painter: _DotPainter(
+        glyph,
+        pitch: pitch,
+        lit: color,
+        dim: color.withValues(alpha: 0.25),
+        level: level,
+        accent: fill,
+      ),
+    );
+  }
+}
+
+const _wifi = ['.33333.', '3.....3', '..222..', '.2...2.', '.......', '...1...', '.......'];
+const _signal = ['......4', '......4', '....3.4', '....3.4', '..2.3.4', '..2.3.4', '1.2.3.4'];
+
+List<String> _statusBattery(int fill) {
+  final inner = 'a' * fill + '.' * (7 - fill);
+  return ['#########.', '#$inner#.', '#$inner##', '#$inner##', '#$inner##', '#$inner#.', '#########.'];
 }
 
 /// Denial's lock glyph, or ours while the face is on.
@@ -80,6 +202,7 @@ Widget? tetrisLockFaceFor(WidgetRef ref, HomeClockInfo clock, Set<HomeClockPart>
     parts: parts,
     showStatus: showStatus,
     stacked: tetrisLockLayout.watch(ref) != 'line',
+    centered: tetrisLockAlign.watch(ref) != 'left',
     accent: _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!,
     grid: tetrisLockGrid.watch(ref),
     size: tetrisLockSize.watch(ref) / 100,
@@ -93,15 +216,20 @@ class TetrisLockFace extends StatelessWidget {
     required this.parts,
     required this.showStatus,
     required this.stacked,
+    required this.centered,
     required this.accent,
     required this.grid,
     required this.size,
+    this.widthShare = 0.62,
   });
 
+  /// The most of the block's width the time may take.
+  final double widthShare;
   final HomeClockInfo clock;
   final Set<HomeClockPart> parts;
   final bool showStatus;
   final bool stacked;
+  final bool centered;
   final Color accent;
   final bool grid;
   final double size;
@@ -123,19 +251,21 @@ class TetrisLockFace extends StatelessWidget {
     final capacity = power.capacity;
     final charging = power.state == 'charging' || power.fastCharge;
     final low = !charging && capacity != null && capacity <= 15;
-    final unlit = grid ? const Color(0x1FFFFFFF) : null;
+    final unlit = grid ? const Color(0x16FFFFFF) : null;
 
-    // Rows centre on their own, so every layer (time, date, status) lines up whatever it holds.
+    // Rows line up on their own (centre or left edge), so every layer (time, date, status) lines
+    // up whatever it holds.
+    final cross = centered ? CrossAxisAlignment.center : CrossAxisAlignment.start;
     return Align(
-      alignment: Alignment.topCenter,
+      alignment: centered ? Alignment.topCenter : Alignment.topLeft,
       child: LayoutBuilder(
       builder: (context, box) {
         // The time takes the block's width, or its height less the details, whichever is tighter.
         final cols = time.map((line) => line.first.length).reduce(math.max);
         final rows = time.length * 7 + (time.length - 1);
         final small = (box.maxWidth / 90).clamp(2.5, 4.0);
-        final details = small * 7 * 2 + small * 5;
-        final pitch = math.min(box.maxWidth / cols, (box.maxHeight - details) / rows) * size;
+        final details = small * 7 * 2 + small * 6;
+        final pitch = math.min(box.maxWidth * widthShare / cols, (box.maxHeight - details) / rows) * size;
 
         Widget dots(List<String> glyph, double p, Color lit, {Color? off}) => CustomPaint(
           size: Size(glyph.first.length * p, glyph.length * p),
@@ -154,37 +284,41 @@ class TetrisLockFace extends StatelessWidget {
             if (charging) ...[SizedBox(width: small * 2), dots(_bolt, small, accent)],
           ],
         );
-        return Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.center,
-          children: [
-            part(
-              HomeClockPart.date,
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  dots(const ['#'], small, accent),
-                  SizedBox(width: small * 2),
-                  dots(date, small, _white),
-                ],
-              ),
-            ),
-            SizedBox(height: small * 2),
-            if (showStatus) part(HomeClockPart.status, status) else SizedBox(height: small * 7),
-            SizedBox(height: small * 3),
-            part(
-              HomeClockPart.time,
-              Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (i, line) in time.indexed) ...[
-                    if (i > 0) SizedBox(height: pitch),
-                    dots(line, pitch, _white, off: unlit),
+        return Padding(
+          padding: EdgeInsets.symmetric(horizontal: small * 2),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: cross,
+            children: [
+              part(
+                HomeClockPart.time,
+                Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: cross,
+                  children: [
+                    for (final (i, line) in time.indexed) ...[
+                      if (i > 0) SizedBox(height: pitch),
+                      dots(line, pitch, _white, off: unlit),
+                    ],
                   ],
-                ],
+                ),
               ),
-            ),
-          ],
+              SizedBox(height: small * 4),
+              part(
+                HomeClockPart.date,
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    dots(const ['#'], small, accent),
+                    SizedBox(width: small * 2),
+                    dots(date, small, _white),
+                  ],
+                ),
+              ),
+              SizedBox(height: small * 2),
+              if (showStatus) part(HomeClockPart.status, status) else SizedBox(height: small * 7),
+            ],
+          ),
         );
       },
     ));
@@ -192,23 +326,32 @@ class TetrisLockFace extends StatelessWidget {
 }
 
 /// Paints [glyph] ('#' lit, anything else unlit) as round dots [pitch] apart.
+/// '.' is drawn [unlit] (or not at all); a digit is lit up to [level] and drawn [dim] above it;
+/// 'a' takes [accent].
 class _DotPainter extends CustomPainter {
-  _DotPainter(this.glyph, {required this.pitch, required this.lit, this.unlit});
+  _DotPainter(this.glyph, {required this.pitch, required this.lit, this.unlit, this.level = 0, this.accent, this.dim});
 
   final List<String> glyph;
   final double pitch;
   final Color lit;
   final Color? unlit;
+  final int level;
+  final Color? accent;
+  final Color? dim;
 
   @override
   void paint(Canvas canvas, Size size) {
     final on = Paint()..color = lit;
     final off = unlit == null ? null : (Paint()..color = unlit!);
-    final r = pitch * 0.38;
+    final hi = Paint()..color = accent ?? lit;
+    final faint = dim == null ? null : (Paint()..color = dim!);
+    final r = pitch * 0.42;
     for (var y = 0; y < glyph.length; y++) {
       final row = glyph[y];
       for (var x = 0; x < row.length; x++) {
-        final paint = row[x] == '#' ? on : off;
+        final c = row[x];
+        final d = int.tryParse(c);
+        final paint = c == '#' ? on : c == 'a' ? hi : d != null ? (d <= level ? on : faint) : off;
         if (paint != null) canvas.drawCircle(Offset((x + 0.5) * pitch, (y + 0.5) * pitch), r, paint);
       }
     }
@@ -216,7 +359,13 @@ class _DotPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_DotPainter old) =>
-      old.pitch != pitch || old.lit != lit || old.unlit != unlit || !_same(old.glyph, glyph);
+      old.pitch != pitch ||
+      old.lit != lit ||
+      old.unlit != unlit ||
+      old.level != level ||
+      old.accent != accent ||
+      old.dim != dim ||
+      !_same(old.glyph, glyph);
 
   static bool _same(List<String> a, List<String> b) {
     if (a.length != b.length) return false;

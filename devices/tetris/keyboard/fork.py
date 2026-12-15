@@ -87,9 +87,9 @@ patch("lib/src/core/denial_shell.dart",
        "import '../widgets/fingerprint_mark.dart';\n"
        "import '../widgets/osk/tetris_keyboard.dart' show TetrisKeyboardSettings;\n"
        "import '../widgets/osk/tetris_pad_settings.dart' show TetrisPadSettings;\n"
-       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings;\n"),
+       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings, TetrisStyleSettings, TetrisHomeClockSettings;\n"),
       (re.escape("pages: settingsPages,"),
-       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisLockSettings(), ...settingsPages],"))
+       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisStyleSettings(), const TetrisLockSettings(), const TetrisHomeClockSettings(), ...settingsPages],"))
 
 # The keyboard layer puts the chosen height where the metrics read it, and lays the panel out
 # again when it changes.
@@ -138,4 +138,36 @@ patch(f"{lockdir}/lock_screen_pane.dart",
        "    final info = HomeClockInfo(now: now, locale: locale, power: power, weather: weather);\n"
        "    return _LockClockBlock(\n      face: desktop || tablet ? null : tetrisLockFaceFor(ref, info, parts, showSystemStatus),\n"
        "      clock: info,\n"))
+# The face takes the taller block of Denial's stacked style, whatever style is chosen there.
+patch(f"{lockdir}/lock_screen_pane.dart",
+      (re.escape("        final face = _MobileFace.of(\n          size,\n          lockSettings,\n"),
+       "        final face = _MobileFace.of(\n          size,\n          tetrisLockFace.watch(ref)\n"
+       "              ? lockSettings.copyWith(clockStyle: LockClockStyle.stacked)\n              : lockSettings,\n"))
+# The status bar's Wi-Fi, signal and battery in dots (Settings → Icons), Denial's glyph as fallback.
+glyphs = "lib/src/widgets/shade/status_glyphs.dart"
+patch(glyphs,
+      (re.escape("import 'dart:math' as math;\n"),
+       "import 'dart:math' as math;\n\nimport '../lock/tetris_lock.dart' show TetrisStatusGlyph;\n"),
+      (re.escape("    return CustomPaint(\n      size: Size(height * _signalWidth / _grid, height),"),
+       "    final stock = CustomPaint(\n      size: Size(height * _signalWidth / _grid, height),"),
+      (re.escape("        level: active ? level.clamp(0, 4) : 0,\n        color: foreground,\n      ),\n    );\n"),
+       "        level: active ? level.clamp(0, 4) : 0,\n        color: foreground,\n      ),\n    );\n"
+       "    return active\n        ? TetrisStatusGlyph.signal(level: level.clamp(0, 4), height: height, color: foreground, stock: stock)\n"
+       "        : stock;\n"),
+      (re.escape("    return CustomPaint(\n      size: Size(height * _wifiWidth / _grid, height),"),
+       "    final stock = CustomPaint(\n      size: Size(height * _wifiWidth / _grid, height),"),
+      (re.escape("        level: active ? levelOf(strength) : 0,\n        color: foreground,\n      ),\n    );\n"),
+       "        level: active ? levelOf(strength) : 0,\n        color: foreground,\n      ),\n    );\n"
+       "    return TetrisStatusGlyph.wifi(level: active ? levelOf(strength) : 0, height: height, color: foreground, stock: stock);\n"),
+      (re.escape("    return CustomPaint(\n      size: Size(height * _batteryWidth / _grid, height),"),
+       "    final stock = CustomPaint(\n      size: Size(height * _batteryWidth / _grid, height),"),
+      (re.escape("            : ShellMediaColors.contrastLight,\n      ),\n    );\n"),
+       "            : ShellMediaColors.contrastLight,\n      ),\n    );\n"
+       "    return TetrisStatusGlyph.battery(level: level, height: height, color: foreground, fill: fill, stock: stock);\n"))
+# The home clock tile: our dot face (Settings → Home clock), Denial's as fallback.
+patch("lib/src/launcher/widgets/home_tiles.dart",
+      (re.escape("import 'home_app_tile.dart';\n"), "import 'home_app_tile.dart';\nimport '../../widgets/lock/tetris_lock.dart' show tetrisHomeClockFor;\n"),
+      (re.escape("      HomeGridItemType.clock => HomeClockWidget(\n        clock: ref.watch(homeClockProvider),\n      ),"),
+       "      HomeGridItemType.clock =>\n        tetrisHomeClockFor(ref, ref.watch(homeClockProvider)) ??\n"
+       "            HomeClockWidget(clock: ref.watch(homeClockProvider)),"))
 print("forked:", d)
