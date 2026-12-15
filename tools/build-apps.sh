@@ -19,9 +19,9 @@ OUT=$TOP/out
 APPS=$OUT/apps
 SYSROOT=$OUT/rust/phone
 
-# The commits the phone's packages were built from: denial 0.7.1's
+# The commits the phone's packages were built from: denial 0.7.3's
 # settings/SOURCE_LOCK.json, and the pinned phonewave reference.
-DENIAL_APPS_REV=a4d55b69f246ca2ead3e03d9f517720a4e0bc356
+DENIAL_APPS_REV=4a9576d516845b69e3a1618e9f42bd7b1f3e3ae0
 GPUI_REV=47e020d4be8b5e015a4564ac9ad4afd7c0ad6929
 PHONEWAVE_REV=7fc169f5ae505829e17e30a3c6b4b44147abbb69
 
