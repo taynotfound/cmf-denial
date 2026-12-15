@@ -159,6 +159,15 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
 10. **Apps fit above the keyboard (2026-12-15):** Denial's `osk.resizeApps` (Settings > Keyboard > Resize apps
    above the keyboard) is now on, also set by `tools/install-keyboard.sh`. Seen: the Gallery window shrinks above
    the keyboard and grows back when it closes.
+11. **Wallpaper and home widgets (2026-12-15, audit `docs/AUDIT-2026-12-15.md`):** Home clock (CMF) › Wallpaper:
+   Live dots, Lock photo or Picture (`tetris-dots` exits unless Live dots; `tetris-dots.path` starts it again). Home
+   edit mode (long press) has a Wallpaper and widgets panel: the three wallpaper choices, Choose a picture (Settings ›
+   Wallpaper), From Gallery, and the widget list under the clock (add, up, down, remove; Month, Day, Year, Battery,
+   Visualiser, Now playing). The Gallery viewer has Wallpaper › Home, Lock screen or Both. Seen on the phone: each
+   wallpaper choice, add, reorder and remove, the Gallery setting a test picture as home (`tetris-dots` stopped,
+   Denial drew the picture), the depth cut-out gone from the edit-mode preview, Steam's icon whole. Sizing is
+   Denial's own resize frame (long press on the clock). Not yet tried: Gallery › Lock screen and Both. Still open:
+   the keyboard opening by itself on focus (Denial's compositor shows it after a tap only).
 
 ### Phase 8: Track B and the official image (2)
 

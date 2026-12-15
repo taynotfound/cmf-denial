@@ -32,6 +32,29 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: one wallpaper setting, home editor panel, Set as wallpaper (no new image)
+
+Audit in `docs/AUDIT-2026-12-15.md`. Changes:
+- Home clock (CMF) › Wallpaper (`plugins["tetris_home.wallpaper"]`): `dots`, `lock` (the lock photo with depth;
+  replaces the Photo with depth switch, which `tools/install-keyboard.sh` moves over once) or `picture` (Denial's own
+  wallpaper from `~/.local/state/denial/wallpaper`). Plugin options are flat keys under `plugins`, not nested.
+- `tetris-dots` reads that key at start and on every settings read, and exits unless it is `dots`;
+  `tetris-dots.path` (PathChanged on settings.json) starts it again.
+- Home widgets: `plugins["tetris_home.widgets"]`, a comma list (`-` for none). Empty means the older Widget choice and
+  Now playing switch.
+- `TetrisHomeEditorPanel` sits above Done in home's edit mode (fork.py patch of `home_page_editor.dart`).
+- Gallery `src/wallpaper.rs`: Home writes the wallpaper state file and sets `picture`; Lock writes
+  `lockScreen.wallpaper` through deniald's control socket (`settings.document.get`/`apply`) and makes the depth mask;
+  Both also sets `lock`. Pictures outside `~/Pictures/Wallpapers` are copied there.
+- The home depth cut-out is not drawn inside a FittedBox (the edit-mode page cards): their paint layer is reused, so a
+  paint-time check never ran.
+- `icons.py`: `WHITE_GLYPH` (Steam): the glyph is the icon's white part.
+
+Seen: all wallpaper choices, the widget list edits, the Gallery's Wallpaper › Home on a generated test picture
+(removed afterwards, state restored), the editor preview, the depth effect on home after Done, Steam's icon.
+Not tried: Gallery › Lock screen and Both. Guess, not checked: Denial's compositor raises the keyboard only after a tap
+on a focused field, so a programmatic focus (GPUI enables text-input-v3) does not show it.
+
 ### 2026-12-15: quick replies for Android notifications (no new image)
 
 Droidloom's notification bridge (its SystemUI.apk, `NotificationBridge`) forwards actions but skips

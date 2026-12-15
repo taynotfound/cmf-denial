@@ -271,6 +271,13 @@ patch("lib/src/widgets/shade/quick_settings_tiles.dart",
        "            child: RepaintBoundary(\n            child: widget.wide\n"
        "                ? _buildWide(off, on, radius)\n                : _buildSmall(off, on, radius),\n          )),\n"))
 
+# Home's edit mode (long press): Wallpaper and widgets above Done.
+patch("lib/src/launcher/widgets/home_page_editor.dart",
+      (re.escape("import 'home_grid_page.dart';\n"),
+       "import 'home_grid_page.dart';\nimport '../../widgets/lock/tetris_lock.dart' show TetrisHomeEditorPanel;\n"),
+      (re.escape("                    const SizedBox(height: 10),\n                    Semantics(\n"),
+       "                    const TetrisHomeEditorPanel(),\n                    const SizedBox(height: 10),\n                    Semantics(\n"))
+
 # Home: the lock photo as home's wallpaper, its subject over the home clock (Home clock (CMF) → Photo with depth).
 patch("lib/src/launcher/home_surface.dart",
       (re.escape("import 'dart:async';\n"), "import 'dart:async';\nimport '../widgets/lock/tetris_lock.dart' show TetrisHomePhoto;\n"),

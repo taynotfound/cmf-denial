@@ -8,6 +8,7 @@
 
 mod edit;
 mod paint;
+mod wallpaper;
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -296,6 +297,8 @@ pub(crate) struct Gallery {
     full_asked: HashSet<PathBuf>,
     bars: bool,
     confirm: bool,
+    /// The viewer asks where the picture goes as wallpaper.
+    wall: bool,
     /// Viewer swipe: where the finger went down, how far it has gone.
     swipe: Option<(f32, f32)>,
     pub(crate) pressed: bool,
@@ -328,6 +331,7 @@ impl Gallery {
             full_asked: HashSet::new(),
             bars: true,
             confirm: false,
+            wall: false,
             swipe: None,
             pressed: false,
             editor: None,
@@ -351,6 +355,7 @@ impl Gallery {
         self.items = scan(album);
         self.viewing = None;
         self.confirm = false;
+        self.wall = false;
         for p in self.items.clone() {
             self.ask_thumb(p, cx);
         }
@@ -373,6 +378,7 @@ impl Gallery {
     fn view(&mut self, i: usize, cx: &mut Context<Self>) {
         self.viewing = Some(i);
         self.confirm = false;
+        self.wall = false;
         self.bars = true;
         for j in [i, i + 1, i.wrapping_sub(1)] {
             if let Some(p) = self.items.get(j).cloned() {
@@ -435,13 +441,36 @@ impl Gallery {
         } else if self.editor.is_some() || self.opening.is_some() {
             self.editor = None;
             self.opening = None;
-        } else if std::mem::take(&mut self.confirm) {
+        } else if std::mem::take(&mut self.wall) || std::mem::take(&mut self.confirm) {
         } else if self.viewing.is_some() {
             let album = self.album;
             self.show(album, cx);
         } else {
             window.remove_window();
         }
+        cx.notify();
+    }
+
+    /// Sets the picture on screen as wallpaper, off the UI thread, and says how it went.
+    fn set_wallpaper(&mut self, target: wallpaper::Target, cx: &mut Context<Self>) {
+        self.wall = false;
+        let Some(path) = self.viewing.and_then(|i| self.items.get(i).cloned()) else { return };
+        let task = cx.background_spawn(async move { wallpaper::set(&path, target) });
+        cx.spawn(async move |this, cx| {
+            let done = task.await;
+            let _ = this.update(cx, |this, cx| {
+                this.message = Some(match done {
+                    Ok(()) => match target {
+                        wallpaper::Target::Home => "Set as the home wallpaper".into(),
+                        wallpaper::Target::Lock => "Set as the lock screen wallpaper".into(),
+                        wallpaper::Target::Both => "Set on home and the lock screen".into(),
+                    },
+                    Err(e) => format!("Could not set the wallpaper: {e}"),
+                });
+                cx.notify();
+            });
+        })
+        .detach();
         cx.notify();
     }
 
@@ -464,6 +493,7 @@ impl Gallery {
             Err(e) => self.message = Some(format!("Could not delete: {e}")),
         }
         self.confirm = false;
+        self.wall = false;
         cx.notify();
     }
 
@@ -652,7 +682,23 @@ impl Gallery {
                                 .child(div().text_size(px(12.)).text_color(solid(self.look.palette.secondary)).child(dims)),
                         ),
                 ))
-                .child(self.bottom_bar().child(if self.confirm {
+                .child(self.bottom_bar().child(if self.wall {
+                    let set = |id: &'static str, text: &'static str, target: wallpaper::Target, cx: &mut Context<Self>| {
+                        self.chip(id, text, false).on_click(cx.listener(move |this, _: &ClickEvent, _, cx| this.set_wallpaper(target, cx)))
+                    };
+                    glass_group(&self.look)
+                        .size_full()
+                        .flex()
+                        .items_center()
+                        .justify_around()
+                        .child(set("wall-home", "Home", wallpaper::Target::Home, cx))
+                        .child(set("wall-lock", "Lock screen", wallpaper::Target::Lock, cx))
+                        .child(set("wall-both", "Both", wallpaper::Target::Both, cx))
+                        .child(self.chip("wall-no", "×", false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.wall = false;
+                            cx.notify();
+                        })))
+                } else if self.confirm {
                     glass_group(&self.look)
                         .size_full()
                         .flex()
@@ -681,6 +727,10 @@ impl Gallery {
                             if let Some(p) = this.viewing.and_then(|i| this.items.get(i).cloned()) {
                                 this.open_editor(p, cx);
                             }
+                        })))
+                        .child(self.chip("wall", "Wallpaper", false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
+                            this.wall = true;
+                            cx.notify();
                         })))
                         .child(self.chip("delete", "Delete", false).on_click(cx.listener(|this, _: &ClickEvent, _, cx| {
                             this.confirm = true;

@@ -36,6 +36,10 @@ import json, os, sys
 p = sys.argv[1]; d = json.load(open(p))
 d.setdefault("osk", {})["predictionLanguages"] = ["de", "en"]
 d["osk"]["resizeApps"] = True
+# Home clock (CMF): the old Photo with depth switch became Wallpaper: Lock photo.
+pl = d.setdefault("plugins", {})
+if pl.get("tetris_home.photo") is True and "tetris_home.wallpaper" not in pl:
+    pl["tetris_home.wallpaper"] = "lock"
 t = p + ".tmp"; json.dump(d, open(t, "w"), indent=2); os.replace(t, p)
 PY
 

@@ -1,0 +1,11 @@
+[Unit]
+Description=Start the live dot wallpaper again when Denial's settings change (tetris rice)
+PartOf=graphical-session.target
+
+[Path]
+# tetris-dots quits when Home clock (CMF) > Wallpaper is not Live dots; a change may bring them back.
+PathChanged=%h/.config/denial/settings.json
+Unit=tetris-dots.service
+
+[Install]
+WantedBy=graphical-session.target

@@ -86,11 +86,11 @@ fi
 
 # Live wallpaper (a user service; Denial pauses it under apps).
 if [ $look = cmf ] && [ -x /usr/local/bin/tetris-dots ]; then
-    install -m 644 $R/tetris-dots.service /etc/systemd/user/tetris-dots.service
+    install -m 644 $R/tetris-dots.service $R/tetris-dots.path /etc/systemd/user/
     as_tay systemctl --user daemon-reload
-    as_tay systemctl --user enable --now tetris-dots.service
+    as_tay systemctl --user enable --now tetris-dots.service tetris-dots.path
 elif [ -f /etc/systemd/user/tetris-dots.service ]; then
-    as_tay systemctl --user disable --now tetris-dots.service
+    as_tay systemctl --user disable --now tetris-dots.service tetris-dots.path
 fi
 
 # Android's Material You palette, when Android is up.

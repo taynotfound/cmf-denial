@@ -227,6 +227,14 @@ static void read_accent(void)
 	n = fread(buf, 1, sizeof buf - 1, f);
 	fclose(f);
 	buf[n] = 0;
+	/* Home clock (CMF) > Wallpaper: anything but the live dots takes this surface away, so Denial
+	 * draws its own wallpaper. tetris-dots.path starts us again when the file changes. */
+	if ((k = strstr(buf, "\"tetris_home.wallpaper\"")) && (k = strchr(k, ':'))) {
+		while (*++k == ' ')
+			;
+		if (strncmp(k, "\"dots\"", 6))
+			exit(0);
+	}
 	if ((k = strstr(buf, "\"customAccentColor\"")) && (k = strchr(k, ':'))) {
 		unsigned long argb = strtoul(k + 1, NULL, 10);
 		acc_to[0] = ((argb >> 16) & 255) / 255.0f;
@@ -294,6 +302,7 @@ int main(void)
 	struct wp_fractional_scale_v1 *fraction;
 	double start, next = 0;
 
+	read_accent(); /* exits at once when the home wallpaper is not the dots */
 	if (!display)
 		die("no Wayland display");
 	wl_registry_add_listener(wl_display_get_registry(display), &registry_listener, NULL);

@@ -48,8 +48,35 @@ const tetrisHomeGrid = SwitchOption('tetris_home.grid');
 const tetrisHomeSize = SliderOption('tetris_home.size', initial: 100, min: 50, max: 100, step: 5, unit: ' %');
 const tetrisHomeWeather = SwitchOption('tetris_home.weather', initial: true);
 const tetrisHomeMedia = SwitchOption('tetris_home.media', initial: true);
-const tetrisHomePhoto = SwitchOption('tetris_home.photo', initial: false);
+/// Home's wallpaper: the live dots (tetris-dots), the lock screen's photo with depth, or Denial's own picture
+/// (Settings > Wallpaper; tetris-dots quits so the shell draws it).
+const tetrisHomeWallpaper = ChoiceOption('tetris_home.wallpaper', initial: 'dots');
+bool _homeLockPhoto(WidgetRef ref) => tetrisHomeWallpaper.watch(ref) == 'lock';
 const tetrisHomeWidget = ChoiceOption('tetris_home.widget', initial: 'month');
+
+/// Home's widgets under the clock, top to bottom, comma separated ('-' for none). Empty until the home editor
+/// saves it: then the older Widget choice and Now playing switch say what shows.
+const tetrisHomeWidgets = TextOption('tetris_home.widgets');
+const _widgetNames = {
+  'month': 'Month',
+  'day': 'Day',
+  'year': 'Year',
+  'battery': 'Battery',
+  'music': 'Visualiser',
+  'nowplaying': 'Now playing',
+};
+
+List<String> _homeWidgets(WidgetRef ref) {
+  final saved = tetrisHomeWidgets.watch(ref);
+  if (saved.isEmpty) {
+    final one = tetrisHomeWidget.watch(ref);
+    return [if (one != 'none') one, if (tetrisHomeMedia.watch(ref)) 'nowplaying'];
+  }
+  return [for (final k in saved.split(',')) if (_widgetNames.containsKey(k)) k];
+}
+
+void _saveHomeWidgets(WidgetRef ref, List<String> kinds) =>
+    tetrisHomeWidgets.save(ref, kinds.isEmpty ? '-' : kinds.join(','));
 const tetrisLockWeather = SwitchOption('tetris_lock.weather', initial: true);
 const tetrisAnimations = SwitchOption('tetris_style.animations', initial: true);
 const tetrisNotifyFx = SwitchOption('tetris_style.notify_fx', initial: true);
@@ -332,9 +359,11 @@ final class TetrisHomeClockSettings implements ShellSettingsPage {
       description: 'An animated dot icon and the temperature. Needs Settings → Weather on',
     ),
     SettingsRow(
-      tetrisHomePhoto,
-      label: 'Photo with depth',
-      description: 'The lock screen photo behind home too, its subject in front of the clock (Depth effect on)',
+      tetrisHomeWallpaper,
+      label: 'Wallpaper',
+      description: 'Live dots; the lock screen photo, its subject in front of the clock (Depth effect on); '
+          'or the picture chosen in Settings > Wallpaper and style > Wallpaper',
+      choices: {'dots': 'Live dots', 'lock': 'Lock photo', 'picture': 'Picture'},
     ),
     SettingsRow(
       tetrisHomeWidget,
@@ -369,17 +398,18 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
     weather: tetrisHomeWeather.watch(ref) ? _shown(clock.weather) : null,
     animate: tetrisAnimations.watch(ref),  unread: _unread(ref),
   );
-  final depth = tetrisHomePhoto.watch(ref) && tetrisLockDepth.watch(ref);
+  final depth = _homeLockPhoto(ref) && tetrisLockDepth.watch(ref);
   final withDepth = depth ? Stack(children: [Positioned.fill(child: face), const Positioned.fill(child: _HomeSubject())]) : face;
   final accent = _accentOf(ref);
-  final widget = tetrisHomeWidget.watch(ref);
-  final media = tetrisHomeMedia.watch(ref);
-  if (widget == 'none' && !media) return withDepth;
+  final widgets = _homeWidgets(ref);
+  if (widgets.isEmpty) return withDepth;
   return Column(
     children: [
       Expanded(child: withDepth),
-      if (widget != 'none') _TetrisHomeWidget(kind: widget, accent: accent, animate: tetrisAnimations.watch(ref)),
-      if (media) _TetrisNowPlaying(accent: accent),
+      for (final kind in widgets)
+        kind == 'nowplaying'
+            ? _TetrisNowPlaying(key: ValueKey(kind), accent: accent)
+            : _TetrisHomeWidget(key: ValueKey(kind), kind: kind, accent: accent, animate: tetrisAnimations.watch(ref)),
     ],
   );
 }
@@ -400,7 +430,7 @@ Timer _burst(Duration period, void Function(Timer) tick) {
 /// The dot widget under the home clock (Home clock (CMF) → Widget). Each cell of [_WidgetDots] is
 /// 0 none, 1 faint, 2 dim, 3 white, 4 accent.
 class _TetrisHomeWidget extends ConsumerStatefulWidget {
-  const _TetrisHomeWidget({required this.kind, required this.accent, required this.animate});
+  const _TetrisHomeWidget({super.key, required this.kind, required this.accent, required this.animate});
 
   final String kind;
   final Color accent;
@@ -639,7 +669,7 @@ class TetrisDotLine extends StatelessWidget {
 }
 
 class _TetrisNowPlaying extends ConsumerWidget {
-  const _TetrisNowPlaying({required this.accent});
+  const _TetrisNowPlaying({super.key, required this.accent});
 
   final Color accent;
 
@@ -2113,7 +2143,7 @@ class _TetrisHomePhotoState extends ConsumerState<TetrisHomePhoto> {
 
   @override
   Widget build(BuildContext context) {
-    if (!tetrisHomePhoto.watch(ref)) return const SizedBox.shrink();
+    if (!_homeLockPhoto(ref)) return const SizedBox.shrink();
     _HomePhoto.load(ref.watch(wallpaperDepthProvider));
     final photo = _HomePhoto.photo;
     if (photo == null) return const SizedBox.shrink();
@@ -2168,7 +2198,10 @@ class _HomeSubjectState extends ConsumerState<_HomeSubject> {
   Widget build(BuildContext context) {
     _HomePhoto.load(ref.watch(wallpaperDepthProvider));
     final photo = _HomePhoto.photo, mask = _HomePhoto.mask;
-    if (photo == null || mask == null) return const SizedBox.shrink();
+    // Home's edit mode shows pages small (in a FittedBox) over the full-size photo: nowhere it lines up.
+    if (photo == null || mask == null || context.findAncestorWidgetOfExactType<FittedBox>() != null) {
+      return const SizedBox.shrink();
+    }
     final box = IgnorePointer(child: _SubjectBox(photo, mask, MediaQuery.sizeOf(context), null));
     // A page swipe would carry a copy of the subject along with the clock: hide it until the page settles.
     final moving = Scrollable.maybeOf(context, axis: Axis.horizontal)?.position.isScrollingNotifier;
@@ -3552,4 +3585,123 @@ class _ShotDevelopPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ShotDevelopPainter old) => old.t != t || old.shown != shown || old.accent != accent;
+}
+
+
+/// In home's edit mode (long press on home), above Done: Wallpaper and widgets. Closed it is one button; open,
+/// the wallpaper choice and the widget list, each widget with up, down and remove.
+class TetrisHomeEditorPanel extends ConsumerStatefulWidget {
+  const TetrisHomeEditorPanel({super.key});
+
+  @override
+  ConsumerState<TetrisHomeEditorPanel> createState() => _TetrisHomeEditorPanelState();
+}
+
+class _TetrisHomeEditorPanelState extends ConsumerState<TetrisHomeEditorPanel> {
+  bool _open = false;
+
+  static const _dim = Color(0x33FFFFFF);
+  static const _white = Color(0xFFFFFFFF);
+
+  Widget _chip(String text, {bool on = false, VoidCallback? onTap, double height = 40}) {
+    final accent = _accentOf(ref);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap == null
+          ? null
+          : () {
+              ref.read(hapticsServiceProvider).play(HapticKind.click);
+              onTap();
+            },
+      child: Container(
+        height: height,
+        padding: const EdgeInsets.symmetric(horizontal: 14),
+        alignment: Alignment.center,
+        decoration: BoxDecoration(color: on ? accent : _dim, borderRadius: BorderRadius.circular(height / 2)),
+        child: Text(text,
+            style: TextStyle(
+                color: on ? const Color(0xFF000000) : (onTap == null ? const Color(0x66FFFFFF) : _white),
+                fontSize: 14,
+                fontWeight: FontWeight.w600)),
+      ),
+    );
+  }
+
+  Widget _title(String text) => Padding(
+        padding: const EdgeInsets.only(top: 12, bottom: 8),
+        child: Text(text, style: const TextStyle(color: Color(0xB3FFFFFF), fontSize: 13, fontWeight: FontWeight.w600)),
+      );
+
+  @override
+  Widget build(BuildContext context) {
+    if (!_open) {
+      return Padding(
+        padding: const EdgeInsets.only(top: 10),
+        child: _chip('Wallpaper and widgets', height: 48, onTap: () => setState(() => _open = true)),
+      );
+    }
+    final wall = tetrisHomeWallpaper.watch(ref);
+    final widgets = _homeWidgets(ref);
+    final missing = [for (final k in _widgetNames.keys) if (!widgets.contains(k)) k];
+    void move(int i, int by) {
+      final l = [...widgets];
+      final k = l.removeAt(i);
+      l.insert(i + by, k);
+      _saveHomeWidgets(ref, l);
+    }
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _title('Wallpaper'),
+        Row(children: [
+          for (final (v, t) in const [('dots', 'Live dots'), ('lock', 'Lock photo'), ('picture', 'Picture')]) ...[
+            Expanded(child: _chip(t, on: wall == v, onTap: () => tetrisHomeWallpaper.save(ref, v))),
+            if (v != 'picture') const SizedBox(width: 6),
+          ],
+        ]),
+        const SizedBox(height: 6),
+        Row(children: [
+          Expanded(
+              child: _chip('Choose a picture',
+                  onTap: () => ref.read(denialBridgeProvider).launchApplication(['denial-settings', 'wallpapers']))),
+          const SizedBox(width: 6),
+          Expanded(child: _chip('From Gallery', onTap: () => ref.read(denialBridgeProvider).launchApplication(['tetris-gallery']))),
+        ]),
+        _title('Widgets under the clock'),
+        for (final (i, k) in widgets.indexed)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 6),
+            child: Row(children: [
+              Expanded(
+                  child: Text(_widgetNames[k]!, style: const TextStyle(color: _white, fontSize: 15, fontWeight: FontWeight.w500))),
+              _chip('↑', onTap: i > 0 ? () => move(i, -1) : null, height: 36),
+              const SizedBox(width: 6),
+              _chip('↓', onTap: i < widgets.length - 1 ? () => move(i, 1) : null, height: 36),
+              const SizedBox(width: 6),
+              _chip('×', onTap: () => _saveHomeWidgets(ref, [...widgets]..removeAt(i)), height: 36),
+            ]),
+          ),
+        if (widgets.isEmpty)
+          const Padding(
+            padding: EdgeInsets.only(bottom: 6),
+            child: Text('None', style: TextStyle(color: Color(0x80FFFFFF), fontSize: 14)),
+          ),
+        if (missing.isNotEmpty)
+          Wrap(spacing: 6, runSpacing: 6, children: [
+            for (final k in missing)
+              IntrinsicWidth(child: _chip('+ ${_widgetNames[k]}', onTap: () => _saveHomeWidgets(ref, [...widgets, k]), height: 36)),
+          ]),
+        const SizedBox(height: 10),
+        Row(children: [
+          Expanded(
+              child: _chip('More home settings',
+                  onTap: () => ref.read(denialBridgeProvider).launchApplication(['denial-settings', 'plugins']))),
+          const SizedBox(width: 6),
+          Expanded(child: _chip('Close', onTap: () => setState(() => _open = false))),
+        ]),
+      ],
+    );
+  }
 }

@@ -14,6 +14,8 @@ TILE = '<rect x="8" y="8" width="240" height="240" rx="60" fill="#161618" stroke
 # Installed but off the grid: bring-up tools, and desktop Firefox (too heavy for this CPU;
 # Firefox for Android takes its place and its icon).
 HIDE = ("cmake-gui", "qv4l2", "qvidcap", "firefox")
+# Icons whose glyph is the white part, on a gradient that the main-colour rule takes for glyph (Steam).
+WHITE_GLYPH = ("steam",)
 NAMES = {"com.android.settings": "Android settings", "com.android.documentsui": "Android files"}
 
 
@@ -109,14 +111,17 @@ def glyph_mask(w, h, px):
     return [p[3] for p in px]
 
 
-def themed(src, out):
-    # src (PNG or SVG) as a light glyph on the look's tile, at out.
+def themed(src, out, white=False):
+    # src (PNG or SVG) as a light glyph on the look's tile, at out. white: the glyph is src's white part.
     tmp = out + ".src.png"
     if src.endswith(".svg"):
         subprocess.run(["rsvg-convert", "-w", "192", "-h", "192", "-o", tmp, src], check=True)
         src = tmp
     img = read_png(src)
-    mask = img and glyph_mask(*img)
+    if white and img:
+        mask = [255 if a >= 64 and min(r, g, b) >= 170 else 0 for r, g, b, a in img[2]]
+    else:
+        mask = img and glyph_mask(*img)
     if not mask:
         return False
     w, h, _ = img
@@ -212,7 +217,7 @@ def plain_icon(name, src):
     out = os.path.join(AUTO, name + ".png")
     if not os.path.exists(out) or os.path.getmtime(out) < os.path.getmtime(src):
         os.makedirs(AUTO, exist_ok=True)
-        if not themed(src, out):
+        if not themed(src, out, name in WHITE_GLYPH):
             return None
     return out
 
