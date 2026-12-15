@@ -212,6 +212,12 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    S (the selection or the word at the cursor, again to take off), list and check item (every selected line).
    Enter in a list starts the next item, Enter on an empty item ends the list; Back from writing shows the note
    formatted. Seen: all of it, on a test note (removed).
+16. **Torch tile (2026-12-15):** a Torch tile in quick settings (CMF Styles' `TetrisTorchTile`, put first among the
+   plugin tiles by fork.py), through `tetris-torch` (a root helper started by `tetris-torch.socket`, open to local
+   users) that holds the flash chip's HWEN (GPIO 151 and 155) and sets torch mode over I2C (bus 6, 0x63, LM3644
+   registers). The tile greys out ("Unavailable") when the helper can't be reached. Seen: the tile on and off in
+   quick settings, the chip's enable register following it (0x8b on, 0x80 off). Not seen: the light itself (no
+   camera on the back to look with); the brightness is fixed (code 0x30 on both outputs).
 
 ### Phase 8: Track B and the official image (2)
 

@@ -1,0 +1,12 @@
+# The torch quick tile's way to the flash LED (tetris-torch). Anyone at the phone may switch
+# the torch, so the socket is open to every local user.
+[Unit]
+Description=Torch requests for the flash LED
+
+[Socket]
+ListenStream=/run/tetris-torch.sock
+SocketMode=0666
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

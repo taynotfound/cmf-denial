@@ -32,6 +32,21 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Torch tile (no new image)
+
+- Stock DT (`vault/phone/lk.dtb`): `lm3644@63` under `i2c6` (11e01000), pinctrl hwen-high/low on pinmux 0x9b00
+  (GPIO 155) and 0x9700 (GPIO 151). No flash LED driver in our kernel; none needed.
+- Observed: with both GPIOs held high (`gpioset -c gpiochip0 151=1 155=1`), `i2cget -y 6 0x63` answers; ID register
+  0x0C reads 0x3a (not TI's 0x02/0x04: a pin-compatible part, guess). Writing 0x05/0x06 (torch code) and 0x01=0x8b
+  (both LEDs, torch) is taken back as written; flags 0x0A/0x0B stay 0. `i2cdetect -r` does not list the chip.
+- `devices/tetris/rootfs`: `usr/local/bin/tetris-torch`, `tetris-torch.socket` (+ sockets.target.wants) and
+  `.service`; installed by copying those files only. Tile in `tetris_lock.dart`, registered by fork.py (kb66).
+- Seen: tile toggles the chip (0x8b/0x80) and shows on/off. One VNC tap right after opening the shade did nothing
+  (a test artifact, guess). Not seen: the LED lit, by eye.
+- GPU note (from the user, 2026-12-15): Wayland apps send no frame deadlines, so on msm the GPU clock stays low for
+  GPUI apps. This phone runs panthor with devfreq `simple_ondemand` (265 to 1047 MHz); whether panthor uses
+  deadlines is not checked (our kernel source is not on this machine).
+
 ### 2026-12-15: Notes formatting (no new image)
 
 - `devices/tetris/notes/app/src/md.rs`: format bar edits, list continuation, Markdown to blocks; self-test.

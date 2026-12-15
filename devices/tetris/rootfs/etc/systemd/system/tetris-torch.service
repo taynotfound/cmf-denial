@@ -1,0 +1,6 @@
+[Unit]
+Description=Torch on the flash LED
+Requires=tetris-torch.socket
+
+[Service]
+ExecStart=/usr/local/bin/tetris-torch

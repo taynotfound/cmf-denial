@@ -10,7 +10,7 @@ import 'dart:ui' as ui;
 import 'dart:math' as math;
 
 import 'package:flutter/animation.dart';
-import 'package:flutter/material.dart' show InputDecoration, Material, MaterialType, TextField;
+import 'package:flutter/material.dart' show Icons, InputDecoration, Material, MaterialType, TextField;
 import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
@@ -21,6 +21,7 @@ import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo, HomeWe
 import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock;
 import 'package:denial_flutter_sdk/input.dart' show ShellInputRegion;
 import 'package:denial_flutter_sdk/plugin_settings.dart';
+import 'package:denial_flutter_sdk/dashboard.dart' show ShellQuickTile, QuickTileState;
 import 'package:denial_flutter_sdk/system_services.dart' show HapticKind, hapticsServiceProvider, mediaPlaybackProvider, mediaPlayerServiceProvider;
 import 'package:denial_flutter_sdk/state.dart' show batteryProvider, denialBridgeProvider, desktopNotificationsProvider;
 import 'package:denial_flutter_sdk/platform.dart' show DenialShellAction;
@@ -3870,4 +3871,57 @@ class _DotBuildScope extends InheritedWidget {
   @override
   bool updateShouldNotify(_DotBuildScope old) => old.state != state;
 
+}
+
+/// The torch: the rear flash LED, through tetris-torch's socket (a root helper; the chip is on
+/// I2C). Null while the helper can't be reached, which leaves the tile greyed out.
+final _torchProvider = NotifierProvider<_Torch, bool?>(_Torch.new);
+
+class _Torch extends Notifier<bool?> {
+  @override
+  bool? build() {
+    unawaited(_ask('state'));
+    return false;
+  }
+
+  Future<void> _ask(String word) async {
+    try {
+      final socket = await Socket.connect(
+        InternetAddress('/run/tetris-torch.sock', type: InternetAddressType.unix),
+        0,
+        timeout: const Duration(seconds: 2),
+      );
+      socket.write('$word\n');
+      await socket.flush();
+      final reply = await utf8.decoder.bind(socket).join().timeout(const Duration(seconds: 3));
+      socket.destroy();
+      state = reply.trim() == 'on';
+    } catch (_) {
+      state = null;
+    }
+  }
+
+  void toggle() => unawaited(_ask(state == true ? 'off' : 'on'));
+}
+
+final class TetrisTorchTile implements ShellQuickTile {
+  const TetrisTorchTile();
+
+  @override
+  String get id => 'tetris_lock.torch';
+
+  @override
+  QuickTileState? watch(BuildContext context, WidgetRef ref) {
+    final on = ref.watch(_torchProvider);
+    return QuickTileState(
+      icon: on == true ? Icons.flashlight_on_rounded : Icons.flashlight_off_rounded,
+      title: 'Torch',
+      subtitle: on == null ? 'Unavailable' : (on ? 'On' : 'Off'),
+      active: on == true,
+      enabled: on != null,
+    );
+  }
+
+  @override
+  void activate(WidgetRef ref) => ref.read(_torchProvider.notifier).toggle();
 }

@@ -1,0 +1,71 @@
+#!/usr/bin/python3
+# tetris-torch: the rear flash LED as a torch, for the CMF Styles quick tile. Root, started by
+# tetris-torch.socket; each connection sends one line ("on", "off" or "state") and reads back
+# "on" or "off". The flash chip answers as TI's LM3644 does (the stock DT's lm3644@63 on i2c-6;
+# its ID register reads 0x3a, a pin-compatible part): HWEN on GPIO 151 and 155 (pinmux 0x9700
+# and 0x9b00 in the stock DT) is held high by gpioset while the torch is on.
+import socket
+import subprocess
+import time
+
+BUS, CHIP = "6", "0x63"
+# Torch current code for both LED outputs: about 70 mA each on an LM3644 (0.98 + 1.4 mA a step).
+LEVEL = "0x30"
+hold = None
+
+
+def i2c(reg, value):
+    subprocess.run(["i2cset", "-y", BUS, CHIP, reg, value], check=True, timeout=2)
+
+
+def on():
+    global hold
+    if hold is not None:
+        return
+    hold = subprocess.Popen(["gpioset", "-c", "gpiochip0", "151=1", "155=1"])
+    time.sleep(0.05)
+    try:
+        i2c("0x05", LEVEL)
+        i2c("0x06", LEVEL)
+        i2c("0x01", "0x8b")  # both LEDs, torch mode, TX input kept on
+    except Exception:
+        off()
+        raise
+
+
+def off():
+    global hold
+    try:
+        i2c("0x01", "0x80")  # standby
+    except Exception:
+        pass
+    if hold is not None:
+        hold.terminate()
+        hold.wait(timeout=2)
+        hold = None
+
+
+def main():
+    listener = socket.socket(fileno=3)  # from systemd
+    try:
+        while True:
+            conn, _ = listener.accept()
+            with conn:
+                conn.settimeout(2)
+                try:
+                    word = conn.recv(64).decode(errors="replace").strip()
+                    if word == "on":
+                        on()
+                    elif word == "off":
+                        off()
+                except Exception:
+                    pass
+                try:
+                    conn.sendall(b"on\n" if hold is not None else b"off\n")
+                except OSError:
+                    pass
+    finally:
+        off()
+
+
+main()

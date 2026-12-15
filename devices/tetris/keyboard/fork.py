@@ -91,6 +91,14 @@ patch("lib/src/core/denial_shell.dart",
       (re.escape("pages: settingsPages,"),
        "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisStyleSettings(), const TetrisLockSettings(), const TetrisHomeClockSettings(), const TetrisTestsSettings(), ...settingsPages],"))
 
+# Our quick tiles, before the ones plugins bring.
+patch("lib/src/features/default_shell/default_shell_app.dart",
+      (re.escape("import '../../core/denial_shell.dart';\n"),
+       "import '../../core/denial_shell.dart';\n"
+       "import '../../widgets/lock/tetris_lock.dart' show TetrisTorchTile;\n"),
+      (re.escape("quickTilesProvider.overrideWithValue(quickTiles),"),
+       "quickTilesProvider.overrideWithValue([const TetrisTorchTile(), ...quickTiles]),"))
+
 # The keyboard layer puts the chosen height where the metrics read it, and lays the panel out
 # again when it changes.
 patch("lib/src/widgets/edge_panel_layer.dart",
