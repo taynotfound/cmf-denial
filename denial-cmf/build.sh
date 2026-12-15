@@ -103,6 +103,8 @@ git clone -q --depth 1 https://github.com/denialwm/phonewave.git "$WORK/phonewav
 git -C "$WORK/phonewave" -c user.name=cmf-denial -c user.email=cmf-denial@users.noreply.github.com \
     am -q "$HERE"/phonewave/*.patch
 echo "phonewave $(git -C "$WORK/phonewave" rev-parse --short HEAD~1), upstream wallpaper-depth $depth"
+# No toolchain file there: rustup (as on CI) needs a default.
+{ ! command -v rustup >/dev/null || rustup default stable >/dev/null; }
 (cd "$WORK/phonewave/services/wallpaper/wallpaper-depth" && cargo build --release --locked)
 install -m755 "$WORK/phonewave/services/wallpaper/wallpaper-depth/target/release/wallpaper-depth" \
     "$WORK/wallpaper-depth/usr/bin/wallpaper-depth"
