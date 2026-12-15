@@ -1806,6 +1806,34 @@ Seen on the phone:
   PipeWire sink. Ringtone, Alarm and Calls sliders only affect Android so far; calls-manager and a future alarm app
   should read `tetris_vol.*`.
 
+### 2026-12-15: alarms, alarm sounds, two shell freezes on a screen turn (no new image)
+
+- Clock alarms: `tetris-clock.service` (root, `devices/tetris/clock/tetris-clock-helper.py`) reads
+  `~tay/.config/tetris-clock/alarms.json`, arms the next alarm on a `CLOCK_REALTIME_ALARM` timerfd, and when it fires holds
+  a sleep inhibitor, wakes the screen, vibrates and loops the sound at the Alarm volume (it raises the speaker itself and
+  puts it back after). `ringing.json` in `/run/user/1000/tetris-clock` makes the shell show a full-screen ring with
+  Snooze and Stop. Sounds: dots, rise, bells, classic, gentle, and the tunes sunrise, groove, chip (about 30 s each);
+  `own:FILE` plays a file from `~/Music/Alarms`.
+- Seen on the phone: test rings start, show the overlay, Stop ends them; speaker 0.90 while ringing and 0.10 after;
+  groove plays through the ring path. Not seen: an alarm waking the phone from real suspend. The Clock app (GPUI, to
+  edit alarms) is not written yet: `devices/tetris/clock/app/` holds only its Cargo.toml and desktop entry.
+- Freeze 1, Camera turn: "output rotation did not finish ... elapsed=2.88s", then no frames. A new turn started while the
+  previous one was still animating. `denial-cmf` patch 0004 makes a turn wait (CI run 49566222958, denial 0.7.3-1.12).
+- Freeze 2, same steps after 0004: deniald's `io.flutter.ui` thread at 100 % CPU. gdb plus a symbolised rebuild of the
+  same libapp.so (gen_snapshot `--save-debugging-info`, byte-identical) put it in `HomeGridLayout.reflowSlots`: in
+  landscape home has two rows and the bottom row takes single rows only, so a home widget two rows tall fits no cell and
+  the search never ended. Patch 0005 shrinks such an item, or leaves it out of that layout (CI run 49569865991).
+  Its new unit test was not run here (no Flutter on the PC). Installed as denial 0.7.3-1.13 and Denial restarted
+  (user OK); a Camera turn under it is not tested yet.
+- Clock app (`devices/tetris/clock/app`, GPUI, built in denial-apps' Settings workspace by `tools/install-clock.sh`):
+  tabs Alarms (list with switches, editor for time, days, sound, Try it, Delete; snooze length), World (local time and
+  cities from a list of 20, jiff with the system tzdata), Timer (presets, steps, sound; the helper rings it, so it
+  ends on time with the app closed: `{"timer": S}`, `{"timer_cancel": true}`, `timer.json`) and Stopwatch (laps).
+  Seen on the phone: every tab draws; an alarm edited by taps saved 06:05 Mon+Fri Groove and the helper planned it;
+  stopwatch laps; a 5 s helper timer rang as "Timer" and cleared `timer.json`. Not seen: the in-app Timer Start button
+  end to end, the launcher icon (`org.denialwm.Clock.png`, 512 px, hicolor).
+- To do (user): the screenshot animation is missing.
+
 ## Test images
 
 | Image | Date | Kernel / source | Flashed to | Result |

@@ -140,6 +140,10 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    HBM outside fingerprint use.
 6. **Denial (5 of 6):** Settings pages: main list, Display, Wi-Fi and Bluetooth looked at (fine); the rest set aside by the user (2026-12-15). The saturation freeze is fixed in our
    patch fork `[cmf-denial]` (seen 2026-12-15).
+7. **Clock (2026-12-15):** our app with Alarms, World, Timer and Stopwatch tabs, rung by `tetris-clock.service`
+   (`tools/install-clock.sh`); alarm sounds include three tunes and own files from `~/Music/Alarms`. All tabs seen on
+   the phone. Open: an alarm waking the phone from real suspend (not seen), alarm labels (no text field yet).
+8. **Open (user, 2026-12-15):** the screenshot animation is missing: taking a screenshot shows nothing yet.
 
 ### Phase 8: Track B and the official image (2)
 

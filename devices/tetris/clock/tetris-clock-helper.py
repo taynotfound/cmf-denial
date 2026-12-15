@@ -14,6 +14,8 @@ back afterwards, so an alarm is loud even with the media volume low), the vibrat
 /run/user/1000/tetris-clock/ringing.json tells the shell to show Stop and Snooze.
 Socket /run/user/1000/tetris-clock/sock (tay only), one JSON line, answers "ok":
   {"stop": true} | {"snooze": true} | {"reload": true} | {"test": SECONDS}
+  {"timer": SECONDS, "sound": ...} starts the Clock app's timer (one at a time), {"timer_cancel": true} drops it;
+  /run/user/1000/tetris-clock/timer.json {"at": EPOCH} says when it ends, so the app shows it after a restart.
 """
 import datetime, fcntl, json, os, pwd, select, socket, struct, subprocess, threading, time
 
@@ -181,6 +183,21 @@ class Ring:
             pass
 
 
+
+def write_timer(at):
+    """timer.json for the Clock app: when the running timer ends, or no file while none runs."""
+    path = f"{RUN}/timer.json"
+    if at is None:
+        try:
+            os.remove(path)
+        except FileNotFoundError:
+            pass
+        return
+    os.makedirs(RUN, exist_ok=True)
+    with open(path + ".tmp", "w") as f:
+        json.dump({"at": at.timestamp()}, f)
+    os.replace(path + ".tmp", path)
+
 def main():
     os.makedirs(RUN, exist_ok=True)
     os.chown(RUN, PW.pw_uid, PW.pw_gid)
@@ -194,12 +211,15 @@ def main():
     os.chown(f"{RUN}/sock", PW.pw_uid, PW.pw_gid)
     os.chmod(f"{RUN}/sock", 0o600)
     server.listen(4)
+    write_timer(None)  # a timer does not outlive the helper
     timer = os.timerfd_create(CLOCK_REALTIME_ALARM, flags=os.TFD_NONBLOCK | os.TFD_CLOEXEC)
 
     ring = None
     snooze_until = None
     test_at = None
     test_sound = None
+    timer_at = None
+    timer_sound = None
     last_fired = None  # (alarm id, minute) already rung, so a minute rings once
     seen_mtime = -1  # plans on the first round
     target = None  # (when, alarm)
@@ -216,7 +236,8 @@ def main():
             if at and (best is None or at < best[0]):
                 best = (at, alarm)
         for extra, alarm in ((snooze_until, {"id": "snooze", "label": "Snoozed"}),
-                             (test_at, {"id": "test", "label": "Test alarm", "sound": test_sound})):
+                             (test_at, {"id": "test", "label": "Test alarm", "sound": test_sound}),
+                             (timer_at, {"id": "timer", "label": "Timer", "sound": timer_sound})):
             if extra and (best is None or extra < best[0]):
                 best = (extra, alarm)
         target = best
@@ -248,6 +269,9 @@ def main():
                     snooze_until = None
                 elif alarm.get("id") == "test":
                     test_at = None
+                elif alarm.get("id") == "timer":
+                    timer_at = None
+                    write_timer(None)
                 else:
                     last_fired = (alarm.get("id"), at.strftime("%Y%m%d%H%M"))
                     if not alarm.get("days"):
@@ -288,6 +312,13 @@ def main():
                 elif isinstance(req.get("test"), int) and 1 <= req["test"] <= 3600:
                     test_at = datetime.datetime.now().astimezone() + datetime.timedelta(seconds=req["test"])
                     test_sound = req.get("sound")
+                elif isinstance(req.get("timer"), int) and 1 <= req["timer"] <= 86400:
+                    timer_at = datetime.datetime.now().astimezone() + datetime.timedelta(seconds=req["timer"])
+                    timer_sound = req.get("sound")
+                    write_timer(timer_at)
+                elif req.get("timer_cancel"):
+                    timer_at = None
+                    write_timer(None)
                 elif not req.get("reload"):
                     out = "fail"
                 print("request:", ",".join(sorted(req)), out, flush=True)

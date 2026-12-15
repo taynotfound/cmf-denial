@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Clock
+Comment=Alarms
+Exec=tetris-clock
+Icon=org.denialwm.Clock
+StartupWMClass=dev.tetris.Clock
+Categories=Utility;Clock;
