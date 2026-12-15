@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Calculator
+Comment=Sums, with the answer as you type
+Exec=tetris-calculator
+Icon=org.denialwm.Calculator
+StartupWMClass=dev.tetris.Calculator
+Categories=Utility;Calculator;

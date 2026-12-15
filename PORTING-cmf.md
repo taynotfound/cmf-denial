@@ -32,6 +32,17 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Calculator; drawer icons build on their own dots (no new image)
+
+- Calculator: new GPUI app `tetris-calculator` (`devices/tetris/calculator/app`, installed by
+  `tools/install-calculator.sh`, which builds it in the denial-apps Settings workspace and runs `--selftest` on the
+  phone first). Seen on the phone: it opens, the dot icon is made by icons.py, 12+3×4 gives 24 live and after =.
+  Not tried on the phone yet: parentheses, ±, the ÷ 0 message (covered by the self-test only).
+- Drawer build animation: masks now on the icon's real dot grid (bold or fine), tile and name fade in; tint applied
+  with `ImageFiltered` under the mask (`ColorFiltered` there was dropped: icons orange until the end). Seen in a
+  wf-recorder video: whole dots, accent colour throughout.
+- Commits: see git log after a695a2d/f9aafe0.
+
 ### 2026-12-15: one wallpaper setting, home editor panel, Set as wallpaper (no new image)
 
 Audit in `docs/AUDIT-2026-12-15.md`. Changes:

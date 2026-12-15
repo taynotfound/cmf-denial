@@ -174,6 +174,15 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    output's logical size at scale 1.25): the dots build each icon, about 25 frames a second, as fast as the drawer's
    slide. The first version clipped every tile with about 500 circles per frame and ran at about 12; now 32 dot masks
    are drawn once and shared by all tiles.
+   Then the masks sat on a 23×23 grid of their own, so dots were cut in half and the tile showed as ragged dots;
+   now each mask frame is the icon's own dot grid (icons.py's bold or fine, by Icons (CMF) › Dot grid): the tile
+   fades in, its dots pop in whole, the name fades in. The icon colour (Icon colour › accent) is applied as an image
+   filter while the mask is on (a colour filter layer there was dropped and the icons showed orange until the end),
+   and new icons start from the last colour. Seen in a recording 2026-12-15: whole dots, accent tint the whole way.
+13. **Calculator (2026-12-15):** `tetris-calculator` (GPUI, `devices/tetris/calculator/`, `tools/install-calculator.sh`):
+   keypad, the answer under the sum as you type, = moves the sum up; parentheses, percent of the number before
+   (200 + 10 % = 220), ±; ÷ 0 says "Can't divide by 0". Self-test of the parser on the phone. Seen: opens with its dot
+   icon in the drawer; 12 + 3 × 4 shows 24 while typing and after =.
 
 ### Phase 8: Track B and the official image (2)
 

@@ -1856,6 +1856,10 @@ class TetrisIconTint extends ConsumerStatefulWidget {
 }
 
 class _TetrisIconTintState extends ConsumerState<TetrisIconTint> {
+  // The last colour any icon took: new icons (the drawer's, each time it opens) start from it, and keep it
+  // while the photo's colour loads, instead of flashing orange and fading over.
+  static Color? _last;
+
   void _changed() {
     if (mounted) setState(() {});
   }
@@ -1874,15 +1878,23 @@ class _TetrisIconTintState extends ConsumerState<TetrisIconTint> {
 
   @override
   Widget build(BuildContext context) {
-    final to = tetrisIconTint.watch(ref) == 'orange' ? null : _themeAccent(ref);
+    final build = context.dependOnInheritedWidgetOfExactType<_DotBuildScope>()?.state;
+    final icon = build == null
+        ? widget.child
+        : AnimatedBuilder(animation: build._t, child: widget.child, builder: (_, child) => build.masked(child!));
+    var to = tetrisIconTint.watch(ref) == 'orange' ? null : _themeAccent(ref);
+    final loading = tetrisAccentMode.watch(ref) == 'wallpaper' && ref.watch(_photoTintProvider).value == null;
+    if (to != null && loading && _last != null) to = _last;
+    final from = _last ?? to;
+    _last = to;
     // The icons are drawn orange: nothing to do for orange.
-    if (to == null || to == _accents['orange']) return widget.child;
+    if (to == null || to == _accents['orange']) return icon;
     // A new photo fades the icons over to its colour.
     return TweenAnimationBuilder<Color?>(
-      tween: ColorTween(end: to),
+      tween: ColorTween(begin: from, end: to),
       duration: const Duration(milliseconds: 900),
       curve: Curves.easeInOut,
-      child: widget.child,
+      child: icon,
       builder: (context, c, child) {
         final a = c ?? to!;
         List<double> row(double ac, double lift) {
@@ -1890,15 +1902,16 @@ class _TetrisIconTintState extends ConsumerState<TetrisIconTint> {
           return [ac * k, 0.0, (1 - ac) * k, 0.0, lift * 255];
         }
 
-        return ColorFiltered(
-          colorFilter: ColorFilter.matrix([
-            ...row(a.r, a.r * 0.14),
-            ...row(a.g, a.g * 0.14),
-            ...row(a.b, a.b * 0.14),
-            0.0, 0.0, 0.0, 1.0, 0.0,
-          ]),
-          child: child,
-        );
+        final filter = ColorFilter.matrix([
+          ...row(a.r, a.r * 0.14),
+          ...row(a.g, a.g * 0.14),
+          ...row(a.b, a.b * 0.14),
+          0.0, 0.0, 0.0, 1.0, 0.0,
+        ]);
+        // Next to the drawer's dot mask a colour filter layer was dropped (the icons stayed orange while
+        // building); as an image filter it holds.
+        if (build != null) return ImageFiltered(imageFilter: filter, child: child);
+        return ColorFiltered(colorFilter: filter, child: child);
       },
     );
   }
@@ -3735,43 +3748,52 @@ class _TetrisDotBuildState extends ConsumerState<TetrisDotBuild> with SingleTick
   double _delay = 0;
 
   // A tile's own build takes this share of the animation; the rest is the wave's delay down the screen.
-  static const _own = 0.7;
+  static const _own = 0.72;
   static const _frames = 32;
 
   // The dot masks, drawn once and shared by every tile (all tiles are one size): a clip of hundreds of
   // circles on every tile and frame made the drawer stutter (about 12 frames a second).
   static List<ui.Image>? _masks;
-  static Size? _maskSize;
+  static String? _maskKey;
   static double _maskScale = 1;
 
-  void _makeMasks(Size size, double scale) {
-    if (_maskSize == size && _maskScale == scale && _masks != null) return;
+  // icons.py's dot grids on a 256 px icon: cell, first pixel, cells across, dot radius.
+  static const _grids = {'bold': (11.0, 34.0, 17, 3.6), 'fine': (8.0, 36.0, 23, 2.6)};
+
+  /// Each frame: the icon's tile fading in, and on it the icon's own dots (icons.py's grid, so each one is
+  /// whole) popping in, scattered, top rows first; the name fades in after.
+  void _makeMasks(Size size, double scale, String grid) {
+    final key = '$size $scale $grid';
+    if (_maskKey == key && _masks != null) return;
     for (final m in _masks ?? const <ui.Image>[]) {
       m.dispose();
     }
-    final r = widget.icon(size);
-    final pitch = r.width * 11 / 256;
-    final first = r.left + r.width * 39.5 / 256, top = r.top + r.width * 39.5 / 256;
-    final white = Paint()..color = const Color(0xFFFFFFFF);
+    final r = Offset.zero & size; // the icon's own box
+    final px = r.width / 256;
+    final (cell, first, n, radius) = _grids[grid] ?? _grids['bold']!;
+    final tile = RRect.fromRectAndRadius(r.deflate(8 * px), Radius.circular(60 * px));
     _masks = [
       for (var k = 0; k < _frames; k++)
         () {
           final u = k / (_frames - 1) * _own; // this tile's time
           final recorder = ui.PictureRecorder();
           final canvas = Canvas(recorder)..scale(scale);
-          for (var cy = -3; cy <= 19; cy++) {
-            for (var cx = -3; cx <= 19; cx++) {
+          final fade = (u / 0.3).clamp(0.0, 1.0);
+          canvas.drawRRect(tile, Paint()..color = Color.fromRGBO(255, 255, 255, Curves.easeOut.transform(fade)));
+          final dot = Paint()..color = const Color(0xFFFFFFFF);
+          for (var cy = 0; cy < n; cy++) {
+            for (var cx = 0; cx < n; cx++) {
               final noise = ((cx * 73856093) ^ (cy * 19349663)) % 1000 / 1000;
-              final p = ((u - noise * 0.25 - (cy + 3) / 23 * 0.15) / 0.3).clamp(0.0, 1.0);
+              final p = ((u - 0.08 - noise * 0.3 - cy / n * 0.14) / 0.2).clamp(0.0, 1.0);
               if (p == 0) continue;
-              canvas.drawCircle(Offset(first + cx * pitch, top + cy * pitch), pitch * 0.75 * Curves.easeOutBack.transform(p), white);
+              canvas.drawCircle(Offset(r.left + (first + (cx + 0.5) * cell) * px, r.top + (first + (cy + 0.5) * cell) * px),
+                  (radius + 1) * px * Curves.easeOutBack.transform(p), dot);
             }
           }
-          if (u > 0.55) canvas.drawRect(Rect.fromLTRB(0, r.bottom, size.width, size.height), white);
           return recorder.endRecording().toImageSync((size.width * scale).ceil(), (size.height * scale).ceil());
         }(),
     ];
-    _maskSize = size;
+    _maskKey = key;
     _maskScale = scale;
   }
 
@@ -3779,7 +3801,7 @@ class _TetrisDotBuildState extends ConsumerState<TetrisDotBuild> with SingleTick
     if (!mounted || !tetrisDrawerBuild.read(ref.read(shellSettingsProvider))) return;
     final box = context.findRenderObject();
     if (box is! RenderBox || !box.hasSize) return;
-    _makeMasks(box.size, MediaQuery.devicePixelRatioOf(context));
+    _makeMasks(widget.icon(box.size).size, MediaQuery.devicePixelRatioOf(context), tetrisDotIconGrid.read(ref.read(shellSettingsProvider)));
     final screen = MediaQuery.sizeOf(context);
     final at = box.localToGlobal(Offset.zero);
     _delay = screen.height > 0
@@ -3802,26 +3824,37 @@ class _TetrisDotBuildState extends ConsumerState<TetrisDotBuild> with SingleTick
     super.dispose();
   }
 
+  /// [icon] with this tile's dot mask at the animation's current point.
+  Widget masked(Widget icon) {
+    final u = _t.value - _delay;
+    final masks = _masks;
+    if (_t.isCompleted || u >= _own || masks == null) return icon;
+    if (u <= 0) return Opacity(opacity: 0, child: icon);
+    final mask = masks[(u / _own * (_frames - 1)).round()];
+    return ShaderMask(
+      blendMode: BlendMode.dstIn,
+      shaderCallback: (b) => ImageShader(
+        mask,
+        TileMode.decal,
+        TileMode.decal,
+        (Matrix4.translationValues(b.left, b.top, 0)..multiply(Matrix4.diagonal3Values(1 / _maskScale, 1 / _maskScale, 1))).storage,
+      ),
+      child: icon,
+    );
+  }
+
+  // The icon under it (TetrisIconTint) puts the mask on: inside the tint, as a colour filter inside a mask layer
+  // was dropped for some icons.
   @override
-  Widget build(BuildContext context) => AnimatedBuilder(
-        animation: _t,
-        child: widget.child,
-        builder: (context, child) {
-          final u = _t.value - _delay;
-          final masks = _masks;
-          if (_t.isCompleted || u >= _own || masks == null) return child!;
-          if (u <= 0) return Opacity(opacity: 0, child: child);
-          final mask = masks[(u / _own * (_frames - 1)).round()];
-          return ShaderMask(
-            blendMode: BlendMode.dstIn,
-            shaderCallback: (b) => ImageShader(
-              mask,
-              TileMode.decal,
-              TileMode.decal,
-              (Matrix4.translationValues(b.left, b.top, 0)..multiply(Matrix4.diagonal3Values(1 / _maskScale, 1 / _maskScale, 1))).storage,
-            ),
-            child: child,
-          );
-        },
-      );
+  Widget build(BuildContext context) => _DotBuildScope(state: this, child: widget.child);
+}
+
+class _DotBuildScope extends InheritedWidget {
+  const _DotBuildScope({required this.state, required super.child});
+
+  final _TetrisDotBuildState state;
+
+  @override
+  bool updateShouldNotify(_DotBuildScope old) => old.state != state;
+
 }
