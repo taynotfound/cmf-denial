@@ -190,6 +190,15 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    fetches now; top bar (location icon, city, Denial's Retry icon) like the Clock's, a high/low range bar per day.
    Seen: Göttingen live, 24 hours scroll sideways, 7 days, page scrolls; in a test home Berlin (geocoded, not in
    weatherd's cache) in °F and mph, and "Set a city in Settings › Weather" with no city.
+   Then (same day): Places (the top bar's city opens a list; search adds cities through Open-Meteo geocoding, saved
+   to `~/.config/tetris-weather/places.json`, each with its own cached forecast, an X removes one), page dots in the
+   top bar, a sideways swipe on the big part between places; a dot-matrix temperature and a moving glyph (rain falls,
+   rays twinkle), each switchable in Style (CMF); UV and rain today; a Rain island (24 dot columns of the chance per
+   hour, brighter where 0.1 mm or more is expected, a line on when and how much); today's rain chance counts only the
+   hours to come (the daily maximum counted the night before); the week shows chances from 5%. Dot grids are painted
+   on one canvas each, and the glyph redraws only when its frame changes (0% CPU with a cloud, was 35%).
+   Seen: Places, search with Denial's keyboard (it opens on focus), adding Tokyo, its forecast, the Rain island.
+   Not seen: the swipe with a finger (the VNC pointer is not a touch), the two Style switches in Settings.
 
 ### Phase 8: Track B and the official image (2)
 

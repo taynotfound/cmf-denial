@@ -82,6 +82,9 @@ const tetrisAnimations = SwitchOption('tetris_style.animations', initial: true);
 const tetrisNotifyFx = SwitchOption('tetris_style.notify_fx', initial: true);
 const tetrisUnreadDots = SwitchOption('tetris_style.unread_dots', initial: true);
 const tetrisDrawerBuild = SwitchOption('tetris_style.drawer_build', initial: true);
+/// Read by the Weather app (devices/tetris/weather) when it opens.
+const tetrisWeatherDotDigits = SwitchOption('tetris_weather.dot_digits', initial: true);
+const tetrisWeatherAnimate = SwitchOption('tetris_weather.animate', initial: true);
 const tetrisUnlockFx = SwitchOption('tetris_style.unlock_fx', initial: true);
 const tetrisLaunchFx = SwitchOption('tetris_style.launch_fx', initial: true);
 const tetrisTileFx = SwitchOption('tetris_style.tile_fx', initial: true);
@@ -269,6 +272,16 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisDrawerBuild,
       label: 'Icons build from dots',
       description: 'Opening the app drawer, each icon fills in dot by dot, top to bottom',
+    ),
+    SettingsRow(
+      tetrisWeatherDotDigits,
+      label: 'Weather: dot-matrix temperature',
+      description: 'The Weather app shows the temperature in dots; off: in the font',
+    ),
+    SettingsRow(
+      tetrisWeatherAnimate,
+      label: 'Weather: moving weather',
+      description: 'Rain falls, snow drifts, the sun\'s rays twinkle and lightning flashes in the Weather app',
     ),
     SettingsRow(
       tetrisUnreadDots,
