@@ -27,9 +27,54 @@ Open: Android's wake alarms (each wake lights the display), the sleep floor (abo
 started 14:52 on `tetris-0054`.
 Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_ed25519` (key installed by hand). The
 root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor.
-Also open: deniald 0.7.3 stops saving settings after an outside edit to `settings.json` (log entry 2026-12-15).
+Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-12-15): upstream's release plus our
+patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-15: patch fork of Denial (`[cmf-denial]`); settings saving and the saturation freeze fixed (no new image)
+
+**The fork** (`denial-cmf/`, workflow `.github/workflows/denial-cmf.yml`). `build.sh` reads the version from
+packages.denialwm.org (denial 0.7.3-1), checks upstream's package signatures with `denial-repo-key.asc`, clones the
+same tag, applies `denial-cmf/patches/` with `git am`, builds deniald (`cargo build --release --locked --features
+flutter --bin deniald`, 5 min on `ubuntu-24.04-arm`), and repacks `denial` and `denial-plugin-manager` (it holds the
+plugin build kit) under upstream's names with pkgrel `1.RUN` and `provides` of upstream's exact version. Patched kit
+files get new sha256 sums in `kit.json`. CI publishes to release `denial-repo` daily (05:17 UTC, skipped when
+upstream version and patches are unchanged) and on pushes. Patches are made in `refs/denial` (branch `cmf` from
+`v0.7.3`) with `git format-patch v0.7.3..cmf`.
+- CI runs 49509903691 (pacman Landlock sandbox fails in the container: `DisableSandbox`), 49510134185 (kit is in
+  `denial-plugin-manager`), 49511448942 (pipefail in `ls`), 49512655301 (repo-add's db link), 49514075252: success,
+  `denial-0.7.3-1.5` and `denial-plugin-manager-0.7.3-1.5`.
+- Phone: `[cmf-denial]` (SigLevel Optional TrustAll; release assets are unsigned) above the `Include` of
+  `/etc/pacman.d/denial.conf` in `/etc/pacman.conf` (old file `/root/pacman.conf.before-cmf`). Installed 0.7.3-1.5,
+  `tools/install-keyboard.sh` rebuilt `tetris_desktop` from the patched kit ("Your plugins are running"),
+  `denial.service` restarted.
+
+**Patches and what was seen on the phone:**
+1. Settings saving (reported upstream as denialwm/denial#428, unit test added): the worker accepts the file if it
+   holds either its own last write or what deniald last read in. Seen: file edited from outside (opacity 0.9), then a
+   `settings.document.apply` (0.7): the file read 0.7, no "skipped background settings write" lines.
+2. Saturation freeze: while an output rebuild waits for frames in flight, the repeated rescans no longer ask Flutter
+   for another frame (`topology_draining` in `reconfiguration.rs`). Seen: dragging the shade's saturation bar up and
+   down 7 times gave 1 rescan and "restarted Flutter with reconfigured native output pools generation=2"; the screen
+   stayed live (the shade closes on that restart). Before: about 360 rescans a second and a frozen screen.
+3. Home editor switch "New apps on home" (shown when the app drawer is on). Seen: the switch shows, turned off it
+   saves `"newAppsToHome": false` in `~/.config/denia-home/layout.json`. Not seen: a newly installed app staying out
+   of home. The switch is left off.
+
+**Lock-screen depth (wallpaper subject over the clock).** Denial has it (`_LockDepthForeground`), fed by
+`wallpaper-depth mask` (phonewave) for a still `file` wallpaper. Our wallpaper is `tetris-dots.png` (no subject).
+On a camera photo: "Error: no Vulkan GPU", with and without `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER=1`; the Vulkan loader
+finds `panfrost_icd.json`. Read in phonewave `services/wallpaper/wallpaper-depth/src/gpu.rs` and wgpu-hal
+`vulkan/adapter.rs`: wallpaper-depth builds its instance with default flags, and wgpu hides an adapter whose
+conformance version is 0 unless `ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER` is set; `WGPU_ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER=1`
+made no difference, as expected since the env is not read. Guess, not checked: PanVK on G615 reports conformance 0,
+and a one-line patch (`flags: InstanceFlags::from_env_or_default()`) would get the GPU. Whether the models then run on
+PanVK is unknown.
+
+**Play Protect** ("device isn't Play Protect certified" in Droidloom): certification is Google's device attestation.
+We do not spoof it. The legitimate route is registering the GSF ID at google.com/android/uncertified; apps that need
+device integrity may still refuse. This belongs to Droidloom/GApps, not to Denial.
 
 ### 2026-12-15: our keyboard back on 0.7.3, taller, with Settings; controller settings; deniald stops saving settings (no new image)
 
