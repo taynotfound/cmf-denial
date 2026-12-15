@@ -32,6 +32,21 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: depth effect on the CPU (lavapipe), screen stays smooth (no new image)
+
+`wallpaper-depth` from `[cmf-denial]` (CI run 49532810481, `2026.12.09.r3-1.10`): our binary in
+`/usr/lib/wallpaper-depth/` with Mesa's lavapipe (`libvulkan_lvp.so` and an ICD file from Arch Linux ARM's
+`vulkan-swrast`, private to it, so no conflict with `mesa-denial`); `/usr/bin/wallpaper-depth` is
+`denial-cmf/wallpaper-depth.sh`: only the lavapipe ICD, `PAN_I_WANT_A_BROKEN_VULKAN_DRIVER` unset,
+`WALLPAPER_DEPTH_CPU=1` (patch 0002 picks the CPU device), 4 threads, `chrt -i 0 nice -n 19`.
+
+Seen on the phone: `wallpaper-depth mask` on a camera photo finished, rc 0, 142 s ("gpu": "llvmpipe"), mask
+written. Load about 3, screenshots during the run showed the clock moving; no freeze. First run failed because the
+binary looks for models beside itself; the wrapper sets `WALLPAPER_DEPTH_MODELS`.
+Settings → Lock screen (CMF) → "Depth effect" (default on) hides the subject layer when off (patched
+`_LockDepthForeground`); built, not toggled yet. Not seen yet: the subject over the clock on the lock screen
+(needs a photo wallpaper chosen by the user).
+
 ### 2026-12-15: depth effect: wallpaper-depth finds PanVK, then freezes the screen (no new image)
 
 Patch `denial-cmf/phonewave/0001-...patch`: `InstanceFlags::ALLOW_UNDERLYING_NONCOMPLIANT_ADAPTER` in `gpu.rs`

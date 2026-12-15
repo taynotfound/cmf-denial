@@ -189,4 +189,9 @@ patch("lib/src/widgets/shade/status_bar.dart",
        "    return TetrisDotText(_cachedDate!, height: ShadeHeaderClock.dateFontSize * 0.8, color: widget.color, stock: Text(\n      _cachedDate!,"),
       (re.escape("        fontWeight: FontWeight.w500,\n      ),\n    );\n  }\n}\n\nclass _StatusCluster"),
        "        fontWeight: FontWeight.w500,\n      ),\n    ));\n  }\n}\n\nclass _StatusCluster"))
+# Depth effect on or off (Settings → Lock screen (CMF)); Denial draws the subject whenever a mask exists.
+patch(f"{lockdir}/lock_screen_background.dart",
+      (re.escape("    // A new mask may be for this wallpaper: read the cache again.\n    final masks = ref.watch(wallpaperDepthProvider);\n"),
+       "    // A new mask may be for this wallpaper: read the cache again.\n    final masks = ref.watch(wallpaperDepthProvider);\n"
+       "    if (!tetrisLockDepth.watch(ref)) return const SizedBox.shrink();\n"))
 print("forked:", d)

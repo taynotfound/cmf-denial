@@ -18,6 +18,9 @@ const tetrisLockLayout = ChoiceOption('tetris_lock.layout', initial: 'stacked');
 const tetrisLockAlign = ChoiceOption('tetris_lock.align', initial: 'center');
 const tetrisLockAccent = ChoiceOption('tetris_lock.accent', initial: 'orange');
 const tetrisLockGrid = SwitchOption('tetris_lock.grid');
+
+/// The photo wallpaper's subject over the clock (a mask wallpaper-depth cuts on the CPU).
+const tetrisLockDepth = SwitchOption('tetris_lock.depth', initial: true);
 const tetrisLockSize = SliderOption('tetris_lock.size', initial: 100, min: 60, max: 100, step: 5, unit: ' %');
 
 const tetrisHomeFace = SwitchOption('tetris_home.face', initial: true);
@@ -64,6 +67,11 @@ final class TetrisLockSettings implements ShellSettingsPage {
       choices: {'center': 'Centred', 'left': 'Left'},
     ),
     SettingsRow(tetrisLockGrid, label: 'Unlit dots', description: 'The whole matrix faintly, as on a real panel'),
+    SettingsRow(
+      tetrisLockDepth,
+      label: 'Depth effect',
+      description: 'A photo wallpaper\'s subject in front of the clock. Cut out once per photo, in the background',
+    ),
     SettingsRow(tetrisLockSize, label: 'Size', description: 'Of the time'),
   ];
 }
