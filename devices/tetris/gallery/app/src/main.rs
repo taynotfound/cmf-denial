@@ -7,6 +7,7 @@
 //! editor (the screenshot preview's Edit button).
 
 mod edit;
+mod instance;
 mod paint;
 mod wallpaper;
 
@@ -339,15 +340,26 @@ impl Gallery {
             message: None,
             text_input: None,
         };
+        g.start(start, cx);
+        g
+    }
+
+    /// What a start asks for: the grid, a picture, or a picture in the editor.
+    fn start(&mut self, start: Start, cx: &mut Context<Self>) {
         match start {
-            Start::Grid => g.show(Album::Screenshots, cx),
-            Start::View(p) => g.view_path(&p, cx),
+            Start::Grid => {
+                if self.editor.is_none() && self.viewing.is_none() {
+                    self.show(Album::Screenshots, cx)
+                }
+            }
+            // An edit in progress is not thrown away: the window only comes to the front.
+            Start::View(_) | Start::Edit(_) if self.editor.is_some() => {}
+            Start::View(p) => self.view_path(&p, cx),
             Start::Edit(p) => {
-                g.view_path(&p, cx);
-                g.open_editor(p, cx);
+                self.view_path(&p, cx);
+                self.open_editor(p, cx);
             }
         }
-        g
     }
 
     fn show(&mut self, album: Album, cx: &mut Context<Self>) {
@@ -788,15 +800,29 @@ enum Start {
     Edit(PathBuf),
 }
 
+/// What the arguments ask for. Files are made absolute: a later start may come from another directory.
+fn parse(args: &[String]) -> Start {
+    let abs = |f: &str| std::path::absolute(f).unwrap_or_else(|_| PathBuf::from(f));
+    match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["--edit", file] => Start::Edit(abs(file)),
+        [file] if !file.starts_with("--") => Start::View(abs(file)),
+        _ => Start::Grid,
+    }
+}
+
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let start = match args.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["--selftest"] => return selftest(),
-        ["--edit", file] => Start::Edit(PathBuf::from(file)),
-        [file] if !file.starts_with("--") => Start::View(PathBuf::from(file)),
-        _ => Start::Grid,
+    if args == ["--selftest"] {
+        return selftest();
+    }
+    let abs: Vec<String> = match parse(&args) {
+        Start::Grid => vec![],
+        Start::View(p) => vec![p.to_string_lossy().into_owned()],
+        Start::Edit(p) => vec!["--edit".into(), p.to_string_lossy().into_owned()],
     };
-    let start = std::cell::Cell::new(Some(start));
+    let (opener, opens) = async_channel::unbounded();
+    let Some(bus) = instance::claim(&abs, opener) else { return };
+    let start = std::cell::Cell::new(Some(parse(&args)));
     application().with_assets(denial_look_gpui::Assets).run(move |cx: &mut App| {
         denial_look_gpui::zoom_app(denial_look::Surface::Window);
         cx.bind_keys([KeyBinding::new("back", Back, None), KeyBinding::new("escape", Back, None)]);
@@ -808,14 +834,30 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_background: WindowBackgroundAppearance::Transparent,
                 titlebar: Some(TitlebarOptions { title: Some("Gallery".into()), ..Default::default() }),
-                app_id: Some("dev.tetris.Gallery".into()),
+                app_id: Some(instance::NAME.into()),
                 ..Default::default()
             },
             |window, cx| cx.new(|cx| Gallery::new(start, window, cx)),
         );
         cx.spawn(async move |cx| {
+            // The bus name is held for as long as this connection lives.
+            let _bus = bus;
             let Ok(window) = open.await else { return };
             let _ = window.update(cx, |view, window, cx| window.focus(&view.focus_handle(cx), cx));
+            while let Ok((args, token)) = opens.recv().await {
+                let shown = window.update(cx, |view, window, cx| {
+                    view.start(parse(&args), cx);
+                    if token.is_empty() {
+                        window.activate_window();
+                    } else {
+                        window.activate_window_with_token(token);
+                    }
+                    window.focus(&view.focus_handle(cx), cx);
+                });
+                if shown.is_err() {
+                    return;
+                }
+            }
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();

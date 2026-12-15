@@ -32,6 +32,15 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: one Gallery window (no new image)
+
+- `tetris-gallery` now runs once: the first owns `dev.tetris.Gallery` on the session bus (`gallery/app/src/
+  instance.rs`, Calls' pattern), a later start (screenshot preview, launcher) sends its arguments, made absolute,
+  and its activation token, then exits. The running window shows the file and is raised. An open editor is kept:
+  the window only comes forward.
+- Observed: Gallery open on the grid, then `tetris-gallery /tmp/gtest.png`: one process, the window shows the
+  test picture. Not seen: raising it from behind another app, the screenshot preview's own tap.
+
 ### 2026-12-15: Contacts app (no new image)
 
 - `devices/tetris/contacts/app` (`tetris-contacts`, `tools/install-contacts.sh`; self-test passes on the phone).
