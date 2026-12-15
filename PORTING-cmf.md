@@ -32,6 +32,14 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: quick settings tile animations (no new image)
+
+Built and installed; the shade opens and tiles toggle as before (rotation off and on again). Not seen
+by eye: tiles squeeze to 0.94 under the finger and spring back, and 14 accent and white dots spark
+from the tap point when a tile turns on (on top of Denial's pour). `quick_settings_tiles.dart` patch in
+fork.py; Settings → Style (CMF) → "Quick settings tiles". No shade-edge effect: the shade's parts
+scale in (ColorOS reveal), there is no moving edge to follow.
+
 ### 2026-12-15: unlock and app launch animations (no new image)
 
 Built and installed, no errors in the shell log; not seen by eye (each lasts under 0.7 s, screenshots

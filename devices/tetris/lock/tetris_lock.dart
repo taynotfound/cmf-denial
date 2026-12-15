@@ -40,6 +40,7 @@ const tetrisNotifyFx = SwitchOption('tetris_style.notify_fx', initial: true);
 const tetrisUnreadDots = SwitchOption('tetris_style.unread_dots', initial: true);
 const tetrisUnlockFx = SwitchOption('tetris_style.unlock_fx', initial: true);
 const tetrisLaunchFx = SwitchOption('tetris_style.launch_fx', initial: true);
+const tetrisTileFx = SwitchOption('tetris_style.tile_fx', initial: true);
 
 /// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
 const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
@@ -147,6 +148,11 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisLaunchFx,
       label: 'App launch',
       description: 'Icons squeeze under your finger and spring back; a ring of dots bursts as an app opens',
+    ),
+    SettingsRow(
+      tetrisTileFx,
+      label: 'Quick settings tiles',
+      description: 'Tiles give under your finger; dots spark from where you tapped when one turns on',
     ),
     SettingsRow(
       tetrisDotIcons,
@@ -1106,6 +1112,102 @@ class _BurstPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BurstPainter old) => old.accent != accent;
+}
+
+/// A quick settings tile: squeezes a little under the finger and springs back; turning on sends dots
+/// out of [tapAt] (a share of the tile's width, 0.5 when not tapped).
+class TetrisTileFx extends ConsumerStatefulWidget {
+  const TetrisTileFx({super.key, required this.active, required this.tapAt, required this.child});
+
+  final bool active;
+  final double Function() tapAt;
+  final Widget child;
+
+  @override
+  ConsumerState<TetrisTileFx> createState() => _TetrisTileFxState();
+}
+
+class _TetrisTileFxState extends ConsumerState<TetrisTileFx> with SingleTickerProviderStateMixin {
+  late final _spark = AnimationController(vsync: this, duration: const Duration(milliseconds: 700), value: 1);
+  bool _down = false;
+  bool _on = true;
+  double _at = 0.5;
+
+  @override
+  void didUpdateWidget(TetrisTileFx old) {
+    super.didUpdateWidget(old);
+    if (widget.active && !old.active && _on) {
+      _at = widget.tapAt();
+      _spark.forward(from: 0);
+    }
+  }
+
+  @override
+  void dispose() {
+    _spark.dispose();
+    super.dispose();
+  }
+
+  void _set(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    _on = tetrisTileFx.watch(ref);
+    if (!_on) return widget.child;
+    final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _down ? 0.94 : 1,
+        duration: Duration(milliseconds: _down ? 100 : 480),
+        curve: _down ? Curves.easeOutCubic : Curves.elasticOut,
+        child: Stack(
+          clipBehavior: Clip.none,
+          children: [
+            widget.child,
+            Positioned.fill(
+              child: IgnorePointer(
+                child: CustomPaint(painter: _SparkPainter(_spark, accent, () => _at)),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SparkPainter extends CustomPainter {
+  _SparkPainter(this.t, this.accent, this.at) : super(repaint: t);
+
+  final Animation<double> t;
+  final Color accent;
+  final double Function() at;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = t.value;
+    if (v >= 1) return;
+    final c = Offset(size.width * at(), size.height / 2);
+    final out = Curves.easeOutCubic.transform(v);
+    final dot = Paint();
+    const n = 14;
+    for (var i = 0; i < n; i++) {
+      // Uneven angles and reaches, fixed per dot, so it reads as sparks rather than a ring.
+      final a = 2 * math.pi * i / n + (i * 37 % 11) / 11 * 0.5;
+      final reach = size.height * (0.55 + (i * 53 % 7) / 7 * 0.6);
+      final p = c + Offset(math.cos(a), math.sin(a)) * reach * out;
+      dot.color = (i.isEven ? accent : const Color(0xFFFFFFFF)).withValues(alpha: (1 - v) * (1 - v));
+      canvas.drawCircle(p, 3.2 * (1 - v * 0.5), dot);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SparkPainter old) => old.accent != accent;
 }
 
 /// The status battery; while charging its empty cells fill one by one, over and over, up to full.

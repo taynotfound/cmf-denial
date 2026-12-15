@@ -257,4 +257,14 @@ patch("lib/src/widgets/app_flight_layer.dart",
        "              if (flight.label != null && flight.hasIcon)\n"
        "                TetrisLaunchBurst(key: ObjectKey(flight), at: flight.anchor),\n"))
 
+# Quick settings tiles: a spring press, and accent dots spark out of the tap point when one turns on.
+patch("lib/src/widgets/shade/quick_settings_tiles.dart",
+      (re.escape("import 'shade_reference_geometry.dart';\n"),
+       "import 'shade_reference_geometry.dart';\nimport '../lock/tetris_lock.dart' show TetrisTileFx;\n"),
+      (re.escape("          child: RepaintBoundary(\n            child: widget.wide\n"
+                 "                ? _buildWide(off, on, radius)\n                : _buildSmall(off, on, radius),\n          ),\n"),
+       "          child: TetrisTileFx(\n            active: widget.active,\n            tapAt: () => _tapAt,\n"
+       "            child: RepaintBoundary(\n            child: widget.wide\n"
+       "                ? _buildWide(off, on, radius)\n                : _buildSmall(off, on, radius),\n          )),\n"))
+
 print("forked:", d)
