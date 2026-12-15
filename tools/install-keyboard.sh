@@ -14,6 +14,7 @@ SCP=(scp -q -i "$TOP/vault/keys/tetris_ed25519" -o BatchMode=yes)
 
 "${SSH[@]}" 'rm -rf /root/keyboard && mkdir -p /root/keyboard'
 "${SCP[@]}" "$SRC/tetris_keyboard.dart" "$SRC/fork.py" "$TOP/devices/tetris/pad/tetris_pad_settings.dart" \
+    "$TOP/devices/tetris/lock/tetris_lock.dart" \
     "$HOST:/root/keyboard/"
 "${SSH[@]}" sh -s <<'PHONE'
 set -e
@@ -25,7 +26,7 @@ as_tay denial-plugins prepare >/dev/null
 K=$(ls -dt $H/.local/state/denial/plugins/build-kits/*/runtime | head -1)
 rm -rf $P && mkdir -p $(dirname $P)
 cp -r $K/plugins/denial_desktop $P
-python3 -I /root/keyboard/fork.py $P $K /root/keyboard/tetris_keyboard.dart /root/keyboard/tetris_pad_settings.dart
+python3 -I /root/keyboard/fork.py $P $K /root/keyboard/tetris_keyboard.dart /root/keyboard/tetris_pad_settings.dart /root/keyboard/tetris_lock.dart
 chown -R tay:tay $H/.local/share/tetris-keyboard
 
 # Suggestions in German and English (deniald reloads the file).

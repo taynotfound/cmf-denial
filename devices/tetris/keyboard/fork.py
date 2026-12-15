@@ -1,12 +1,12 @@
-# fork.py DIR RUNTIME KEYBOARD PAD: turn DIR, a copy of the plugin kit's denial_desktop, into
+# fork.py DIR RUNTIME KEYBOARD PAD LOCK: turn DIR, a copy of the plugin kit's denial_desktop, into
 # tetris_desktop: Denial's reference desktop with our keyboard (KEYBOARD, tetris_keyboard.dart)
 # in place of the stock panel, an opaque keyboard sheet (no blur of the app behind it), the
 # keyboard's height from its Settings page, and the game controller's page (PAD,
-# tetris_pad_settings.dart). Every change must match exactly once, so a Denial update that moves the
+# tetris_pad_settings.dart), and the CMF lock screen (LOCK, tetris_lock.dart). Every change must match exactly once, so a Denial update that moves the
 # code stops here instead of building something half-patched.
 import os, re, shutil, sys
 
-d, runtime, keyboard, pad = sys.argv[1:5]
+d, runtime, keyboard, pad, lock = sys.argv[1:6]
 lib = os.path.join(d, "lib")
 
 
@@ -86,9 +86,10 @@ patch("lib/src/core/denial_shell.dart",
       (re.escape("import '../widgets/fingerprint_mark.dart';\n"),
        "import '../widgets/fingerprint_mark.dart';\n"
        "import '../widgets/osk/tetris_keyboard.dart' show TetrisKeyboardSettings;\n"
-       "import '../widgets/osk/tetris_pad_settings.dart' show TetrisPadSettings;\n"),
+       "import '../widgets/osk/tetris_pad_settings.dart' show TetrisPadSettings;\n"
+       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings;\n"),
       (re.escape("pages: settingsPages,"),
-       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), ...settingsPages],"))
+       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisLockSettings(), ...settingsPages],"))
 
 # The keyboard layer puts the chosen height where the metrics read it, and lays the panel out
 # again when it changes.
@@ -116,4 +117,25 @@ patch("lib/src/state/reference_shell_metrics.dart",
        "  static (double, double) oskShares = (0.33, 0.40);\n"),
       (re.escape("final share = landscape ? 0.40 : 0.30;\n    final keys = (viewSize.height * share).clamp(0.0, edgePanelKeysMaxHeight);"),
        "final share = landscape ? oskShares.$2 : oskShares.$1;\n    final keys = viewSize.height * share;"))
+# The CMF lock screen: our face in the clock block (time, date and status layers alike, so the
+# wallpaper's subject still goes over the time), and our lock glyph.
+lockdir = "lib/src/widgets/lock"
+shutil.copy(lock, os.path.join(d, lockdir, "tetris_lock.dart"))
+patch(f"{lockdir}/lock_screen_layer.dart",
+      (re.escape("import '../burn_in_shift.dart';\n"), "import '../burn_in_shift.dart';\nimport 'tetris_lock.dart';\n"))
+patch(f"{lockdir}/lock_screen_background.dart",
+      (re.escape("      HomeClockPart.status,\n    },\n  });\n\n  final HomeClockInfo clock;\n"),
+       "      HomeClockPart.status,\n    },\n    this.face,\n  });\n\n  /// Our face in place of HomeClockWidget.\n"
+       "  final Widget? face;\n  final HomeClockInfo clock;\n"),
+      (re.escape("child: RepaintBoundary(\n            child: HomeClockWidget("),
+       "child: RepaintBoundary(\n            child: face ?? HomeClockWidget("),
+      (re.escape("        child: Icon(\n          Icons.lock_rounded,\n          size: _size,\n          color: ShellMediaColors.lightForeground,\n        ),\n"),
+       "        child: TetrisLockGlyph(\n          size: _size,\n          stock: Icon(\n            Icons.lock_rounded,\n"
+       "            size: _size,\n            color: ShellMediaColors.lightForeground,\n          ),\n        ),\n"))
+patch(f"{lockdir}/lock_screen_pane.dart",
+      (re.escape("    return _LockClockBlock(\n      clock: HomeClockInfo(\n        now: now,\n        locale: locale,\n"
+                 "        power: power,\n        weather: weather,\n      ),\n"),
+       "    final info = HomeClockInfo(now: now, locale: locale, power: power, weather: weather);\n"
+       "    return _LockClockBlock(\n      face: desktop || tablet ? null : tetrisLockFaceFor(ref, info, parts, showSystemStatus),\n"
+       "      clock: info,\n"))
 print("forked:", d)

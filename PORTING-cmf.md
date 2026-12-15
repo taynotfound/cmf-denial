@@ -32,6 +32,18 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: our own lock screen, a dot-matrix face (no new image)
+
+`devices/tetris/lock/tetris_lock.dart`, copied into `tetris_desktop` by `tools/install-keyboard.sh`; `fork.py` puts it
+in place of `HomeClockWidget` in the mobile lock screen's clock block (desktop and tablet keep Denial's) and swaps
+the lock glyph. It is drawn in Denial's three layers (time, date, status), so the depth effect still puts the
+wallpaper's subject over the time once `wallpaper-depth` works. Face: date and battery in a 5x7 dot font, the time
+stacked HH over MM with the unlit dots faintly shown, accent for the date mark, charging bolt and a low battery.
+Settings → Plugins → "Lock screen (CMF)": on/off, stacked or one line, accent (orange, red, white), unlit dots,
+size 60-100 %. Seen on the phone: it builds (`denial-plugins apply`) and shows as described; the battery fills
+every inner row up to the level (user asked for that). Not seen yet: the settings page, the one-line layout, a low
+battery. The time is held to the clock block's height (about 234 logical px here).
+
 ### 2026-12-15: patch fork of Denial (`[cmf-denial]`); settings saving and the saturation freeze fixed (no new image)
 
 **The fork** (`denial-cmf/`, workflow `.github/workflows/denial-cmf.yml`). `build.sh` reads the version from
