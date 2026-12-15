@@ -4,6 +4,8 @@
 - Copies the app's list of notifications that take a reply to /run/user/1000/tetris-reply/replyable.json.
 - Listens on /run/user/1000/tetris-reply/sock (owner tay, 0600). One JSON line per connection:
   {"key": ..., "text": ...} answers that notification; {"test": true} posts a test notification.
+  {"ringer": "NORMAL"|"VIBRATE"|"SILENT"} sets Android's ringer mode; {"volume": [STREAM, 0..1]} sets an
+  Android stream (0 call, 2 ring, 4 alarm, 5 notification) to that share of its maximum.
   The reply line is "ok" or "fail CODE".
 """
 import json, os, socketserver, subprocess, threading, time
@@ -40,6 +42,24 @@ def broadcast(*extras):
     return "fail am"
 
 
+def android_cmd(*args):
+    sp = system_server()
+    if sp is None:
+        return None
+    r = subprocess.run(["/usr/bin/nsenter", "-t", sp, "-a", "/system/bin/cmd", *args],
+                       env={"PATH": "/system/bin"}, capture_output=True, text=True, timeout=15)
+    return r.stdout if r.returncode == 0 else None
+
+
+def set_volume(stream, share):
+    out = android_cmd("audio", "get-max-volume", str(stream))
+    tail = (out or "").rsplit("->", 1)[-1].strip()  # "AudioManager.getStreamMaxVolume(5) -> 7"
+    if not tail.isdigit():
+        return "fail android"
+    index = round(share * int(tail))
+    return "ok" if android_cmd("audio", "set-volume", str(stream), str(index)) is not None else "fail android"
+
+
 def valid(s, limit):
     return isinstance(s, str) and 0 < len(s) <= limit and "\0" not in s
 
@@ -50,6 +70,11 @@ class Handler(socketserver.StreamRequestHandler):
             req = json.loads(self.rfile.readline(8192))
             if req.get("test") is True:
                 out = broadcast("--ez", "test", "true")
+            elif req.get("ringer") in ("NORMAL", "VIBRATE", "SILENT"):
+                out = "ok" if android_cmd("audio", "set-ringer-mode", req["ringer"]) is not None else "fail android"
+            elif (isinstance(req.get("volume"), list) and len(req["volume"]) == 2 and req["volume"][0] in (0, 2, 4, 5)
+                  and isinstance(req["volume"][1], (int, float)) and 0 <= req["volume"][1] <= 1):
+                out = set_volume(req["volume"][0], float(req["volume"][1]))
             elif valid(req.get("key"), 400) and valid(req.get("text"), 2000):
                 out = broadcast("--es", "key", req["key"], "--es", "text", req["text"])
             else:

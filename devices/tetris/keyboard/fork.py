@@ -317,4 +317,15 @@ patch("lib/src/state/reference_shell_controller.dart",
       (re.escape("      gesture: GestureDragPhase.idle,\n      quickSettingsVisible: false,\n      quickSettingsDragged: false,\n      quickSettingsDragActive: false,\n    );\n  }\n\n  /// Dismisses the software keyboard"),
        "      gesture: GestureDragPhase.idle,\n      quickSettingsVisible: tetrisShadeTyping && state.quickSettingsVisible,\n      quickSettingsDragged: false,\n      quickSettingsDragActive: false,\n    );\n  }\n\n  /// Dismisses the software keyboard"))
 
+# Sound mode and per-kind volumes beside the volume capsule.
+patch("lib/src/widgets/mobile_volume_hud.dart",
+      (re.escape("import 'liquid/liquid.dart';\n"),
+       "import 'liquid/liquid.dart';\nimport 'lock/tetris_lock.dart' show TetrisVolumeExtras;\n"),
+      (re.escape("      if (mounted && _pointer == null) _motion.dismiss();\n"),
+       "      if (mounted && _pointer == null && !_extrasOpen) _motion.dismiss();\n"),
+      (re.escape("  bool _atLimit = false;\n"),
+       "  bool _atLimit = false;\n  bool _extrasOpen = false;\n"),
+      (re.escape("                onPointerCancel: (event) =>\n                    _pointerUp(event, rest, Offset.zero),\n              ),\n            ),\n          ),\n        ),\n"),
+       "                onPointerCancel: (event) =>\n                    _pointerUp(event, rest, Offset.zero),\n              ),\n            ),\n          ),\n        ),\n        Positioned.fill(child: TetrisVolumeExtras(rest: rest, shown: _motion.shown, onUse: _armHide, onHold: (hold) { _extrasOpen = hold; if (hold) { _hideTimer?.cancel(); } else { _armHide(); } })),\n"))
+
 print("forked:", d)

@@ -1789,6 +1789,23 @@ Seen on the phone:
   fdt-handoff node. See `docs/RESEARCH-baseline.md`, `docs/PORT-PLAN.md`.
 - Repo created with drafts of `devices/tetris/` for perpetua and phonewave.
 
+
+### 2026-12-15: sound modes and volumes per kind of sound
+
+- A volume key shows two buttons left of Denial's capsule: the sound mode (tap cycles Sound, Vibrate, Silent) and "…",
+  which opens sliders for Notifications, Ringtone, Alarm and Calls (16 dots, orange accent). Media stays on Denial's
+  capsule. Settings: `tetris_sound.mode`, `tetris_vol.notification|ring|alarm|call` (plugin keys).
+- Our notification and charging sounds follow the mode: Sound plays them at the Notifications volume (`pw-play --volume`),
+  Vibrate buzzes twice, Silent does nothing.
+- Android (Droidloom) follows too: tetris-reply.service now also takes `{"ringer": ...}` and `{"volume": [stream, share]}`
+  and runs `cmd audio set-ringer-mode` / `set-volume` (streams 5, 2, 4, 0).
+- Seen on the phone: buttons and sheet show; tapping Notifications at 59 % saved 59 and set Android stream 5 to 4 of 7;
+  the mode button set Android to VIBRATE (stream 5 to 0) and back to NORMAL (4 again).
+- Not seen/heard: sounds at a lower volume (main volume is 0), the double buzz in Vibrate mode.
+- Limit (guess, not measured): our per-kind volume is on top of the main volume, since all our sounds share one
+  PipeWire sink. Ringtone, Alarm and Calls sliders only affect Android so far; calls-manager and a future alarm app
+  should read `tetris_vol.*`.
+
 ## Test images
 
 | Image | Date | Kernel / source | Flashed to | Result |

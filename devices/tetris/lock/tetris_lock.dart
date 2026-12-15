@@ -20,7 +20,7 @@ import 'package:denial_clock_ui/clock_face.dart' show HomeClockPart;
 import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo, HomeWeatherInfo;
 import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock;
 import 'package:denial_flutter_sdk/plugin_settings.dart';
-import 'package:denial_flutter_sdk/system_services.dart' show mediaPlaybackProvider, mediaPlayerServiceProvider;
+import 'package:denial_flutter_sdk/system_services.dart' show HapticKind, hapticsServiceProvider, mediaPlaybackProvider, mediaPlayerServiceProvider;
 import 'package:denial_flutter_sdk/state.dart' show batteryProvider, desktopNotificationsProvider;
 import 'package:denial_flutter_sdk/settings.dart' show shellSettingsProvider;
 import 'package:denial_flutter_sdk/wallpaper.dart' show wallpaperDepthProvider;
@@ -63,6 +63,12 @@ const tetrisAccentMode = ChoiceOption('tetris_style.accent', initial: 'orange');
 const tetrisStatusScrim = SwitchOption('tetris_style.status_scrim', initial: true);
 const tetrisEdgeNotify = SwitchOption('tetris_style.edge_notify', initial: true);
 const tetrisEdgeCharge = SwitchOption('tetris_style.edge_charge', initial: true);
+/// Sound mode and per-kind volumes (the volume pop-up's extra buttons). Media is Denial's own volume.
+const tetrisSoundMode = ChoiceOption('tetris_sound.mode', initial: 'ring');
+const tetrisVolNotify = SliderOption('tetris_vol.notification', initial: 80, min: 0, max: 100);
+const tetrisVolRing = SliderOption('tetris_vol.ring', initial: 80, min: 0, max: 100);
+const tetrisVolAlarm = SliderOption('tetris_vol.alarm', initial: 90, min: 0, max: 100);
+const tetrisVolCall = SliderOption('tetris_vol.call', initial: 80, min: 0, max: 100);
 const tetrisQuickReply = SwitchOption('tetris_style.quick_reply', initial: true);
 const tetrisNotifySound = ChoiceOption('tetris_sound.notify', initial: 'dots');
 const tetrisChargeSound = ChoiceOption('tetris_sound.charge', initial: 'rise');
@@ -1888,13 +1894,13 @@ class _TetrisEdgeLightsState extends ConsumerState<TetrisEdgeLights> with Ticker
       if (!fresh || !unread || state.doNotDisturb) return;
       final settings = ref.read(shellSettingsProvider);
       if (tetrisEdgeNotify.read(settings)) _pulse.forward(from: 0);
-      _play('notify', tetrisNotifySound.read(settings));
+      _alert(ref, 'notify', tetrisNotifySound.read(settings));
     });
     ref.listen(batteryProvider.select((b) => b.charging), (was, now) {
       if (was != false || !now) return;
       final settings = ref.read(shellSettingsProvider);
       if (tetrisEdgeCharge.read(settings)) _run.forward(from: 0);
-      if (!ref.read(desktopNotificationsProvider).doNotDisturb) _play('charge', tetrisChargeSound.read(settings));
+      if (!ref.read(desktopNotificationsProvider).doNotDisturb) _alert(ref, 'charge', tetrisChargeSound.read(settings));
     });
     final accent = _themeAccent(ref);
     return IgnorePointer(
@@ -1908,13 +1914,28 @@ class _TetrisEdgeLightsState extends ConsumerState<TetrisEdgeLights> with Ticker
   }
 }
 
+/// A sound in Sound mode (at the Notifications volume), two buzzes in Vibrate, nothing in Silent.
+void _alert(WidgetRef ref, String kind, String choice) {
+  final settings = ref.read(shellSettingsProvider);
+  switch (tetrisSoundMode.read(settings)) {
+    case 'ring':
+      _play(kind, choice, tetrisVolNotify.read(settings) / 100);
+    case 'vibrate':
+      final haptics = ref.read(hapticsServiceProvider);
+      haptics.play(HapticKind.heavyClick);
+      Timer(const Duration(milliseconds: 220), () => haptics.play(HapticKind.heavyClick));
+  }
+}
+
 /// Plays one of our sounds (tools/install-rice.sh puts them in ~/.local/share/tetris-rice/sounds) through PipeWire.
-void _play(String kind, String choice) {
-  if (choice == 'off') return;
+/// shortcut: [volume] is on top of the main volume (one PipeWire sink); a separate sink would make it independent.
+void _play(String kind, String choice, [double volume = 1]) {
+  if (choice == 'off' || volume <= 0) return;
   final home = Platform.environment['HOME'];
   final file = '$home/.local/share/tetris-rice/sounds/$kind-$choice.wav';
   if (home == null || !File(file).existsSync()) return;
-  Process.start('pw-play', ['--media-role', 'Notification', file], mode: ProcessStartMode.detached).ignore();
+  Process.start('pw-play', ['--media-role', 'Notification', '--volume', volume.toStringAsFixed(2), file],
+      mode: ProcessStartMode.detached).ignore();
 }
 
 class _EdgePainter extends CustomPainter {
@@ -2791,3 +2812,250 @@ class _TetrisQuickReplyState extends ConsumerState<TetrisQuickReply> {
     );
   }
 }
+
+
+/// Sends one line to tetris-reply.service (the root helper for Android); true on "ok".
+Future<bool> _helper(Map<String, Object> request) async {
+  try {
+    final socket = await Socket.connect(InternetAddress('/run/user/1000/tetris-reply/sock', type: InternetAddressType.unix), 0)
+        .timeout(const Duration(seconds: 3));
+    socket.write('${jsonEncode(request)}\n');
+    await socket.flush();
+    final answer = await utf8.decoder.bind(socket).join().timeout(const Duration(seconds: 20));
+    socket.destroy();
+    return answer.trim() == 'ok';
+  } catch (_) {
+    return false;
+  }
+}
+
+/// Beside Denial's volume capsule while it shows: the sound mode (tap cycles Sound, Vibrate, Silent) and
+/// a button that opens sliders for each kind of sound, as on Android.
+class TetrisVolumeExtras extends ConsumerStatefulWidget {
+  const TetrisVolumeExtras({super.key, required this.rest, required this.shown, required this.onUse, required this.onHold});
+
+  /// The capsule at rest; the buttons sit left of its top, the sheet left of it.
+  final Rect rest;
+  final bool shown;
+
+  /// Called on every touch, so the pop-up stays.
+  final VoidCallback onUse;
+
+  /// True while the sheet is open: the capsule stays until it closes.
+  final ValueChanged<bool> onHold;
+
+  @override
+  ConsumerState<TetrisVolumeExtras> createState() => _TetrisVolumeExtrasState();
+}
+
+class _TetrisVolumeExtrasState extends ConsumerState<TetrisVolumeExtras> {
+  bool _sheet = false;
+  Timer? _idle;
+
+  @override
+  void dispose() {
+    _idle?.cancel();
+    super.dispose();
+  }
+
+  void _sheetOpen(bool open) {
+    setState(() => _sheet = open);
+    widget.onHold(open);
+    _idle?.cancel();
+    if (open) _idle = Timer(const Duration(seconds: 6), () => mounted ? _sheetOpen(false) : null);
+  }
+
+  void _touch() {
+    widget.onUse();
+    if (_sheet) {
+      _idle?.cancel();
+      _idle = Timer(const Duration(seconds: 6), () => mounted ? _sheetOpen(false) : null);
+    }
+  }
+
+
+  @override
+  Widget build(BuildContext context) {
+    final visible = widget.shown || _sheet;
+    final accent = _accentOf(ref);
+    final mode = tetrisSoundMode.watch(ref);
+    const modes = ['ring', 'vibrate', 'silent'];
+    const names = {'ring': 'SOUND', 'vibrate': 'VIBRATE', 'silent': 'SILENT'};
+    const glyphs = {'ring': _bellGlyph, 'vibrate': _vibrateGlyph, 'silent': _silentGlyph};
+    Widget button(Widget child, VoidCallback onTap, {bool lit = false}) => GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: () {
+            onTap();
+            _touch();
+          },
+          child: Container(
+            width: 52,
+            height: 52,
+            alignment: Alignment.center,
+            decoration: BoxDecoration(
+              color: lit ? accent : const Color(0x8C000000),
+              shape: BoxShape.circle,
+              border: Border.all(color: const Color(0x24FFFFFF)),
+            ),
+            child: child,
+          ),
+        );
+    final r = widget.rest;
+    return IgnorePointer(
+      ignoring: !visible,
+      child: AnimatedOpacity(
+        opacity: visible ? 1 : 0,
+        duration: const Duration(milliseconds: 180),
+        child: Stack(
+          children: [
+            Positioned(
+              right: MediaQuery.sizeOf(context).width - r.left + 12,
+              top: r.top,
+              child: Column(
+                children: [
+                  button(
+                    CustomPaint(
+                      size: const Size(28, 28),
+                      painter: _DotPainter(glyphs[mode]!, pitch: 4, lit: mode == 'ring' ? const Color(0xFF111111) : const Color(0xFFFFFFFF)),
+                    ),
+                    () {
+                      final next = modes[(modes.indexOf(mode) + 1) % modes.length];
+                      tetrisSoundMode.save(ref, next);
+                      ref.read(hapticsServiceProvider).play(next == 'vibrate' ? HapticKind.heavyClick : HapticKind.tick);
+                      const ringer = {'ring': 'NORMAL', 'vibrate': 'VIBRATE', 'silent': 'SILENT'};
+                      _helper({'ringer': ringer[next]!});
+                    },
+                    lit: mode == 'ring',
+                  ),
+                  const SizedBox(height: 6),
+                  TetrisDotText(names[mode]!, height: 9, color: const Color(0xCCFFFFFF), stock: Text(names[mode]!)),
+                  const SizedBox(height: 14),
+                  button(
+                    TetrisDotText('...', height: 10, color: const Color(0xFFFFFFFF), stock: const Text('...')),
+                    () => _sheetOpen(!_sheet),
+                    lit: false,
+                  ),
+                ],
+              ),
+            ),
+            if (_sheet)
+              Positioned(
+                right: MediaQuery.sizeOf(context).width - r.left + 76,
+                top: r.top,
+                width: 250,
+                child: Listener(
+                  onPointerDown: (_) => _touch(),
+                  child: Container(
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+                    decoration: BoxDecoration(
+                      color: const Color(0xF2101010),
+                      borderRadius: BorderRadius.circular(24),
+                      border: Border.all(color: const Color(0x24FFFFFF)),
+                    ),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        for (final (label, option, stream) in [
+                          ('NOTIFICATIONS', tetrisVolNotify, 5),
+                          ('RINGTONE', tetrisVolRing, 2),
+                          ('ALARM', tetrisVolAlarm, 4),
+                          ('CALLS', tetrisVolCall, 0),
+                        ])
+                          _DotSlider(
+                            label: label,
+                            value: option.watch(ref) / 100,
+                            accent: accent,
+                            onChanged: (v) => option.save(ref, (v * 100).roundToDouble()),
+                            onDone: (v) {
+                              _helper({'volume': [stream, v]});
+                              if (stream == 5 && mode == 'ring') _play('notify', tetrisNotifySound.read(ref.read(shellSettingsProvider)), v);
+                            },
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A label over a row of 16 dots; drag or tap along it.
+class _DotSlider extends StatelessWidget {
+  const _DotSlider({required this.label, required this.value, required this.accent, required this.onChanged, required this.onDone});
+
+  final String label;
+  final double value;
+  final Color accent;
+  final ValueChanged<double> onChanged;
+  final ValueChanged<double> onDone;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              TetrisDotText(label, height: 9, color: const Color(0xCCFFFFFF), stock: Text(label)),
+              const Spacer(),
+              TetrisDotText('${(value * 100).round()}', height: 9, color: accent, stock: Text('${(value * 100).round()}')),
+            ],
+          ),
+          const SizedBox(height: 6),
+          LayoutBuilder(
+            builder: (context, box) {
+              double at(Offset p) => (p.dx / box.maxWidth).clamp(0.0, 1.0);
+              return GestureDetector(
+                behavior: HitTestBehavior.opaque,
+                onTapUp: (d) {
+                  onChanged(at(d.localPosition));
+                  onDone(at(d.localPosition));
+                },
+                onHorizontalDragUpdate: (d) => onChanged(at(d.localPosition)),
+                onHorizontalDragEnd: (_) => onDone(value),
+                child: SizedBox(
+                  height: 26,
+                  width: box.maxWidth,
+                  child: CustomPaint(painter: _SliderDots(value, accent)),
+                ),
+              );
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _SliderDots extends CustomPainter {
+  _SliderDots(this.value, this.accent);
+
+  final double value;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const n = 16;
+    final pitch = size.width / n;
+    final lit = (value * n).round();
+    final paint = Paint();
+    for (var i = 0; i < n; i++) {
+      paint.color = i < lit ? accent : const Color(0x33FFFFFF);
+      canvas.drawCircle(Offset((i + 0.5) * pitch, size.height / 2), pitch * (i < lit ? 0.36 : 0.28), paint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SliderDots old) => old.value != value || old.accent != accent;
+}
+
+const _bellGlyph = ['..#..', '.###.', '.###.', '.###.', '#####', '.....', '..#..'];
+const _vibrateGlyph = ['#.#.#', '#.#.#', '..#..', '#.#.#', '..#..', '#.#.#', '#.#.#'];
+const _silentGlyph = ['#.#..', '.###.', '.##..', '.#.#.', '####.', '.....', '..#.#'];
