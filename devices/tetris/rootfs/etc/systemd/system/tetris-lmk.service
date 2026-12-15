@@ -1,0 +1,14 @@
+# Closes Android's cached background apps when memory runs short (see /usr/local/bin/tetris-lmk).
+# Turn it off with: systemctl disable --now tetris-lmk
+[Unit]
+Description=Low-memory killer for Android's cached apps
+After=droidloomd.service
+
+[Service]
+ExecStart=/usr/local/bin/tetris-lmk
+Restart=always
+RestartSec=5
+OOMScoreAdjust=-900
+
+[Install]
+WantedBy=multi-user.target

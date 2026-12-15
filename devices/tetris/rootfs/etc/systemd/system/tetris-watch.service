@@ -1,0 +1,13 @@
+# Vitals once a minute and hang snapshots in /var/log/tetris (see /usr/local/bin/tetris-watch).
+# Turn it off with: systemctl disable --now tetris-watch
+[Unit]
+Description=Stability recorder (vitals, hang snapshots)
+
+[Service]
+ExecStart=/usr/local/bin/tetris-watch
+Restart=always
+RestartSec=5
+OOMScoreAdjust=-900
+
+[Install]
+WantedBy=multi-user.target

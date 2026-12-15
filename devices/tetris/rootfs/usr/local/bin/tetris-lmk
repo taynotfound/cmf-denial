@@ -1,0 +1,132 @@
+#!/usr/bin/python3
+# tetris-lmk: closes Android's cached background apps when memory runs short, the job Android's own lmkd does.
+# Droidloom answers Android's lmkd socket (droidloom-lmkd-compat) but kills nothing, and every Android process keeps
+# oom_score_adj 0, so cached apps pile up (40+ seen) until the phone thrashes. On 2026-12-15 opening an Android maps
+# app that way (swap 2.2 of 3.4 GB used, memory PSI "full" at 70 %) dead-locked the GPU driver's reclaim and froze
+# Denial. Android ranks its processes ("dumpsys activity lru"); this kills the least recently used "cch" (cached)
+# ones first, never the app in front, visible ones, services or persistent ones. Android restarts them when needed.
+# It also writes the ranks into oom_score_adj, so a kernel OOM kill picks a cached app too.
+# Turn it off with: systemctl disable --now tetris-lmk
+import os
+import re
+import select
+import signal
+import subprocess
+import sys
+import time
+
+ADB = ["runuser", "-u", "tay", "--", "adb", "-s", "10.177.0.2:5555", "shell", "dumpsys", "activity", "lru"]
+CELL = "droidloomd.service"
+TRIGGER = b"some 150000 1000000\0"  # 150 ms of memory stall within 1 s (the kernel drops the last byte)
+LOW_KB = 900 * 1024  # MemAvailable below this counts as short too
+ENOUGH_KB = 1600 * 1024
+BATCH = 4
+ADJ = {"cch": 900, "svcb": 800, "prev": 700, "home": 600, "svc": 500, "heavy": 400,
+       "bkup": 300, "prcp": 200, "vis": 100, "fg": 0, "fgs": 0, "top": 0, "pers": -800, "sys": -900}
+LINE = re.compile(r"#(\d+): (\w+).*? (\d+):(\S+)/(\S+)")
+
+
+def meminfo(key):
+    with open("/proc/meminfo") as f:
+        for line in f:
+            if line.startswith(key + ":"):
+                return int(line.split()[1])
+    return 0
+
+
+def stalled():
+    with open("/proc/pressure/memory") as f:
+        return float(f.readline().split()[1].split("=")[1])  # some avg10, percent
+
+
+def android_pids():
+    """Android pid -> host pid, for processes in the Droidloom cell only."""
+    out = {}
+    for pid in filter(str.isdigit, os.listdir("/proc")):
+        try:
+            with open(f"/proc/{pid}/cgroup") as f:
+                if CELL not in f.read():
+                    continue
+            with open(f"/proc/{pid}/status") as f:
+                ns = next(l for l in f if l.startswith("NSpid:")).split()[1:]
+        except (OSError, StopIteration):
+            continue
+        if len(ns) >= 2:
+            out[int(ns[-1])] = int(pid)
+    return out
+
+
+def ranked():
+    """[(rank, state, host pid, name)], least recently used first."""
+    try:
+        text = subprocess.run(ADB, capture_output=True, text=True, timeout=10).stdout
+    except (OSError, subprocess.TimeoutExpired):
+        return []
+    pids = android_pids()
+    procs = []
+    for m in LINE.finditer(text):
+        rank, state, apid, name = int(m[1]), m[2], int(m[3]), m[4]
+        if apid in pids:
+            procs.append((rank, state, pids[apid], name))
+    return sorted(procs)
+
+
+def set_adj(procs):
+    for _, state, pid, _ in procs:
+        try:
+            with open(f"/proc/{pid}/oom_score_adj", "w") as f:
+                f.write(str(ADJ.get(state, 0)))
+        except OSError:
+            pass
+
+
+def reclaim(dry=False):
+    procs = ranked()
+    if not dry:
+        set_adj(procs)
+    killed = 0
+    for _, state, pid, name in procs:
+        if state != "cch":
+            continue
+        if killed >= BATCH or (not dry and meminfo("MemAvailable") > ENOUGH_KB and stalled() < 5):
+            break
+        print(f"{'would close' if dry else 'closing'} cached {name} (pid {pid})", flush=True)
+        if not dry:
+            try:
+                os.kill(pid, signal.SIGKILL)
+            except OSError:
+                continue
+            time.sleep(0.3)
+        killed += 1
+    return killed
+
+
+def main():
+    if "--dry-run" in sys.argv:
+        procs = ranked()
+        print(f"{len(procs)} Android processes ranked, {sum(p[1] == 'cch' for p in procs)} cached")
+        reclaim(dry=True)
+        return
+    psi = os.open("/proc/pressure/memory", os.O_RDWR | os.O_NONBLOCK)
+    os.write(psi, TRIGGER)
+    poller = select.poll()
+    poller.register(psi, select.POLLPRI)
+    last_adj = 0.0
+    while True:
+        events = poller.poll(5000)
+        now = time.monotonic()
+        short = meminfo("MemAvailable") < LOW_KB
+        if events or short:
+            print(f"memory short: available {meminfo('MemAvailable') // 1024} MB, stall {stalled():.0f} %",
+                  flush=True)
+            if reclaim() == 0:
+                time.sleep(5)  # nothing cached left: the kernel's OOM killer has the ranks
+            time.sleep(1)
+            last_adj = now
+        elif now - last_adj > 60:
+            set_adj(ranked())
+            last_adj = now
+
+
+if __name__ == "__main__":
+    main()

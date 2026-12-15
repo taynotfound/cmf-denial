@@ -32,6 +32,53 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Denial froze opening an Android app (GPU reclaim dead-lock); tetris-lmk, tetris-watch; GPS LNA test (no new image)
+
+QR: the user scanned a code on screen with the Camera: works.
+
+Freeze, seen: the user opened Vela Maps (Android) and Denial froze; ssh still worked. Evidence was copied off the
+phone (vault/hang/, not in git) and the phone was rebooted.
+- deniald's main thread is stuck in `drm_atomic_helper_swap_state`, and the commit worker is in
+  `drm_atomic_helper_wait_for_fences`. deniald logged "KMS presentation stopped making progress".
+- Seven `panthor-csf-sched` workers sit in `queue_run_job+0xc8`. `tick_work+0xac`, `process_fw_events_work` and
+  `panthor_group_destroy` are stuck there too. All of these are `mutex_lock` (checked in panthor_sched.o), the
+  first one being `sched->lock`.
+- kswapd and the app's RenderThread are in `panthor_gem_shrinker_scan` → `panthor_gem_try_evict`, waiting on GPU
+  fences. RenderThread came from `panthor_ioctl_vm_bind` → `panthor_gem_pin` → page allocation → reclaim.
+- Memory: swap 2.2 of 3.4 GB used, memory PSI some 78 % and full 70 %. 40-odd cached Android processes were resident.
+  Every Android process had `oom_score_adj` 0: Droidloom's `droidloom-lmkd-compat` answers Android's lmkd socket but
+  kills nothing.
+- Guess, not proven: the thread holding `sched->lock` was itself in reclaim (`tick_work` → `panthor_vm_active` takes
+  `vm->op_lock` and `gem_lru_mutex`). It would not show in D, and only D threads were recorded. Reclaim waits on GPU
+  fences, which can't be signalled while `sched->lock` is held. The panthor shrinker is new in 7.2.
+
+New, `devices/tetris/rootfs` (installed with `tools/install-rootfs.sh`, enabled):
+- `tetris-lmk` (root) does lmkd's job. A PSI trigger fires at 150 ms of memory stall per 1 s, or when MemAvailable
+  drops below 900 MB. It reads Android's ranking (`dumpsys activity lru` over adb as tay) and kills the least recently
+  used `cch` (cached) processes, up to 4 a round. It never kills fg, vis, svc or persistent processes. Every minute it
+  writes the ranks into `oom_score_adj` (cch 900 … pers -800). Seen: dry run, 39 ranked and 34 cached; Play Store at
+  900 afterwards. Not seen: a kill under real pressure.
+- `tetris-watch` (root) writes a `vitals` line to the journal every minute: temperatures, CPU clocks, memory, PSI and
+  load. It makes a snapshot in `/var/log/tetris/hang-*` on either trigger: a thread in D across three 10 s checks
+  (Kinibi's `tee_irq_bh`, always in D, is ignored), or deniald's stall line. The snapshot holds every thread's stack
+  including R and S threads, sysrq-l CPU backtraces, meminfo, PSI, ps, the journal and Android's ranks. It keeps 20
+  snapshots, at most one per 10 min.
+- `systemd-pstore` is enabled: ramoops of the boot before a reset is copied to `/var/lib/systemd/pstore`. Seen: the
+  frozen boot's console-ramoops-0 there after the reboot.
+- PSI trigger: the kernel overwrites the write's last byte, so the string needs a trailing NUL. Without it the window
+  became 100 ms and the write failed with EINVAL.
+- Next: if it freezes again, read the snapshot's R and S stacks for the `sched->lock` holder. A kernel with
+  `CONFIG_DETECT_HUNG_TASK` would also print blocked tasks into ramoops.
+
+GPS, seen:
+- GPIO143/144 are in mode 7 (`MBISTREADEN_TRIGGER`/`MBISTWRITEEN_TRIGGER`); mode 2 is `GPS_L1/L5_ELNA_EN`.
+  Neither the stock DT (vendor_boot_a, dtbo_a, read on 2026-12-15 into vault/phone/stock) nor stock conninfra
+  (it sets only GPIO_MODE21/22, the A-die pins) sets them. i2c9, the pins' other use, is disabled in stock.
+- Both were driven high with `gpioset` for 40 s with the receiver running. PMTKAGC stayed within the run-to-run drift:
+  baseline 2537/5797, LNA lines high 2790/5764, released 3302/6162. No satellites in any run (indoors).
+- Guess: these pins are not what's missing. The longest open-sky log so far is 68 s, too short for a cold start with
+  no network help. Next: a 15 min run under open sky with Settings → Tests (CMF) → GPS test.
+
 ### 2026-12-15: QR codes in the Camera, App drawer with every app and a search (no new image)
 
 - Camera: `devices/tetris/apps/camera-qr.patch` on Denial's Camera (denial-apps), built and installed by
