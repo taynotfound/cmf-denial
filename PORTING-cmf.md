@@ -32,6 +32,16 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: our own sounds (no new image)
+
+devices/tetris/rice/sounds.py (stdlib only) writes six short dot sounds: notify-dots, -chime,
+-cascade, -pulse, charge-rise, -sweep; tools/install-rice.sh now builds and installs them to
+~/.local/share/tetris-rice/sounds (copied by hand this time). Style (CMF) → Notification sound /
+Charging sound pick one or Off; the shell plays it with `pw-play --media-role Notification` on the
+edge-light triggers, never in Do Not Disturb. Seen: a test notification (DND off for it, back on)
+started `pw-play ... notify-dots.wav`. Not heard: the speaker volume is the user's 0. No ringtones:
+calls are on hold.
+
 ### 2026-12-15: edge lights (no new image)
 
 `TetrisEdgeLights` sits over everything in denial_shell.dart (after the screenshot flash). A new

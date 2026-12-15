@@ -57,6 +57,8 @@ const tetrisAccentMode = ChoiceOption('tetris_style.accent', initial: 'orange');
 const tetrisStatusScrim = SwitchOption('tetris_style.status_scrim', initial: true);
 const tetrisEdgeNotify = SwitchOption('tetris_style.edge_notify', initial: true);
 const tetrisEdgeCharge = SwitchOption('tetris_style.edge_charge', initial: true);
+const tetrisNotifySound = ChoiceOption('tetris_sound.notify', initial: 'dots');
+const tetrisChargeSound = ChoiceOption('tetris_sound.charge', initial: 'rise');
 
 /// The status bar's time and battery percentage and the shade's clock and date in the 5×7 dots.
 const tetrisDotText = SwitchOption('tetris_style.dot_text', initial: true);
@@ -176,6 +178,18 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisEdgeCharge,
       label: 'Edge light for charging',
       description: 'When the charger goes in, light runs up both sides from the bottom and meets at the top',
+    ),
+    SettingsRow(
+      tetrisNotifySound,
+      label: 'Notification sound',
+      description: 'Our own dot sounds (devices/tetris/rice/sounds.py); silent in Do Not Disturb, follows the volume',
+      choices: {'dots': 'Dots', 'chime': 'Chime', 'cascade': 'Cascade', 'pulse': 'Pulse', 'off': 'Off'},
+    ),
+    SettingsRow(
+      tetrisChargeSound,
+      label: 'Charging sound',
+      description: 'Played when the charger goes in',
+      choices: {'rise': 'Rise', 'sweep': 'Sweep', 'off': 'Off'},
     ),
     SettingsRow(
       tetrisStatusScrim,
@@ -1667,12 +1681,16 @@ class _TetrisEdgeLightsState extends ConsumerState<TetrisEdgeLights> with Ticker
       final first = _seen == null;
       final fresh = !first && newest > _seen!;
       _seen = newest;
-      if (fresh && unread && !state.doNotDisturb && tetrisEdgeNotify.read(ref.read(shellSettingsProvider))) {
-        _pulse.forward(from: 0);
-      }
+      if (!fresh || !unread || state.doNotDisturb) return;
+      final settings = ref.read(shellSettingsProvider);
+      if (tetrisEdgeNotify.read(settings)) _pulse.forward(from: 0);
+      _play('notify', tetrisNotifySound.read(settings));
     });
     ref.listen(batteryProvider.select((b) => b.charging), (was, now) {
-      if (was == false && now && tetrisEdgeCharge.read(ref.read(shellSettingsProvider))) _run.forward(from: 0);
+      if (was != false || !now) return;
+      final settings = ref.read(shellSettingsProvider);
+      if (tetrisEdgeCharge.read(settings)) _run.forward(from: 0);
+      if (!ref.read(desktopNotificationsProvider).doNotDisturb) _play('charge', tetrisChargeSound.read(settings));
     });
     final accent = _themeAccent(ref);
     return IgnorePointer(
@@ -1684,6 +1702,15 @@ class _TetrisEdgeLightsState extends ConsumerState<TetrisEdgeLights> with Ticker
       ),
     );
   }
+}
+
+/// Plays one of our sounds (tools/install-rice.sh puts them in ~/.local/share/tetris-rice/sounds) through PipeWire.
+void _play(String kind, String choice) {
+  if (choice == 'off') return;
+  final home = Platform.environment['HOME'];
+  final file = '$home/.local/share/tetris-rice/sounds/$kind-$choice.wav';
+  if (home == null || !File(file).existsSync()) return;
+  Process.start('pw-play', ['--media-role', 'Notification', file], mode: ProcessStartMode.detached).ignore();
 }
 
 class _EdgePainter extends CustomPainter {
