@@ -47,7 +47,7 @@ jobs:
           up=$(curl -fsSL https://packages.denialwm.org/arch/aarch64/denial.db | bsdtar -xOf - '*/desc' \
             | awk '/^%NAME%/{getline; n=$0} /^%VERSION%/{getline; if (n=="denial") print}')
           pw=$(git ls-remote https://github.com/denialwm/phonewave.git HEAD | cut -c1-12)
-          key="$up $pw $(cat denial-cmf/build.sh denial-cmf/patches/*.patch denial-cmf/phonewave/*.patch | sha256sum | cut -c1-16)"
+          key="$up $pw $(cat denial-cmf/build.sh denial-cmf/patches/*.patch denial-cmf/phonewave/*.patch denial-cmf/wallpaper-depth.sh | sha256sum | cut -c1-16)"
           old=$(gh release download "$RELEASE" -p cmf-denial.key -O - -R "$GITHUB_REPOSITORY" 2>/dev/null || true)
           echo "upstream $up; key '$key', published '$old'"
           echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -63,7 +63,7 @@ jobs:
         if: steps.key.outputs.skip != '1'
         run: |
           cd out
-          pkgs=$(ls denial-*.pkg.tar.* wallpaper-depth-*.pkg.tar.* 2>/dev/null || true)  # wallpaper-depth only with CMF_DEPTH=1
+          pkgs=$(ls denial-*.pkg.tar.* wallpaper-depth-*.pkg.tar.* 2>/dev/null || true)  # no wallpaper-depth with CMF_DEPTH=0
           repo-add -q cmf-denial.db.tar.gz $pkgs
           rm -f cmf-denial.db cmf-denial.db.tar.gz.old; cp cmf-denial.db.tar.gz cmf-denial.db  # repo-add made it a link
           printf '%s' "${{ steps.key.outputs.key }}" > cmf-denial.key

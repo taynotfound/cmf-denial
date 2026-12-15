@@ -98,8 +98,9 @@ repack denial
 repack denial-plugin-manager
 
 # wallpaper-depth: phonewave's, rebuilt with phonewave/*.patch (PanVK's adapter), same models.
-# Off (CMF_DEPTH=1 builds it): on the phone its models held the GPU and froze the screen for minutes.
-if [ "${CMF_DEPTH:-0}" = 1 ]; then
+# It runs on the CPU (Mesa's lavapipe, kept private to it): on PanVK its models held the GPU and froze
+# the screen for minutes. CMF_DEPTH=0 leaves it out.
+if [ "${CMF_DEPTH:-1}" = 1 ]; then
 depth=$(fetch wallpaper-depth)
 git clone -q --depth 1 https://github.com/denialwm/phonewave.git "$WORK/phonewave"
 git -C "$WORK/phonewave" -c user.name=cmf-denial -c user.email=cmf-denial@users.noreply.github.com \
@@ -108,8 +109,20 @@ echo "phonewave $(git -C "$WORK/phonewave" rev-parse --short HEAD~1), upstream w
 # No toolchain file there: rustup (as on CI) needs a default.
 { ! command -v rustup >/dev/null || rustup default stable >/dev/null; }
 (cd "$WORK/phonewave/services/wallpaper/wallpaper-depth" && cargo build --release --locked)
-install -m755 "$WORK/phonewave/services/wallpaper/wallpaper-depth/target/release/wallpaper-depth" \
-    "$WORK/wallpaper-depth/usr/bin/wallpaper-depth"
+lib=$WORK/wallpaper-depth/usr/lib/wallpaper-depth
+install -Dm755 "$WORK/phonewave/services/wallpaper/wallpaper-depth/target/release/wallpaper-depth" "$lib/wallpaper-depth"
+# lavapipe from Arch Linux ARM's vulkan-swrast (signature checked by pacman), its ICD pointing at our copy.
+mkdir "$WORK/swrast-pkg" "$WORK/swrast"
+sudo pacman -Sddw --noconfirm --cachedir "$WORK/swrast-pkg" vulkan-swrast >/dev/null
+bsdtar -xf "$(ls "$WORK"/swrast-pkg/vulkan-swrast-*.pkg.tar.* | grep -v '\.sig$')" -C "$WORK/swrast"
+install -m755 "$WORK/swrast/usr/lib/libvulkan_lvp.so" "$lib/libvulkan_lvp.so"
+sed "s#\"library_path\": *\"[^\"]*\"#\"library_path\": \"/usr/lib/wallpaper-depth/libvulkan_lvp.so\"#" \
+    "$WORK/swrast/usr/share/vulkan/icd.d/lvp_icd.json" > "$lib/lvp_icd.json"
+grep -q /usr/lib/wallpaper-depth/libvulkan_lvp.so "$lib/lvp_icd.json"
+cp -r "$WORK/swrast/usr/share/licenses/vulkan-swrast" "$WORK/wallpaper-depth/usr/share/licenses/" 2>/dev/null || true
+grep '^depend = ' "$WORK/swrast/.PKGINFO" | grep -vxF -f <(grep '^depend = ' "$WORK/wallpaper-depth/.PKGINFO") \
+    >> "$WORK/wallpaper-depth/.PKGINFO" || true
+install -m755 "$HERE/wallpaper-depth.sh" "$WORK/wallpaper-depth/usr/bin/wallpaper-depth"
 repack wallpaper-depth "$depth"
 fi
 ls "$OUT"

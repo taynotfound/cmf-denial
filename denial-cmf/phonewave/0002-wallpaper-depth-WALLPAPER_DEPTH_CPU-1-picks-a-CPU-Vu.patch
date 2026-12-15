@@ -1,0 +1,31 @@
+From f95ed18aa8e5454049182ffbb1a2ef3b3665d4ae Mon Sep 17 00:00:00 2001
+From: cmf-denial <cmf-denial@users.noreply.github.com>
+Date: Tue, 15 Dec 2026 12:45:58 +0100
+Subject: [PATCH] wallpaper-depth: WALLPAPER_DEPTH_CPU=1 picks a CPU Vulkan
+ device
+
+---
+ services/wallpaper/wallpaper-depth/src/gpu.rs | 5 ++++-
+ 1 file changed, 4 insertions(+), 1 deletion(-)
+
+diff --git a/services/wallpaper/wallpaper-depth/src/gpu.rs b/services/wallpaper/wallpaper-depth/src/gpu.rs
+index da2bffb..5ab1ac6 100644
+--- a/services/wallpaper/wallpaper-depth/src/gpu.rs
++++ b/services/wallpaper/wallpaper-depth/src/gpu.rs
+@@ -54,9 +54,12 @@ impl Gpu {
+             ..wgpu::InstanceDescriptor::new_without_display_handle()
+         });
+         let want = std::env::var("WALLPAPER_DEPTH_GPU").ok();
++        // WALLPAPER_DEPTH_CPU=1: only a CPU Vulkan device (lavapipe), for GPUs where a long compute
++        // job holds the screen.
++        let cpu = std::env::var_os("WALLPAPER_DEPTH_CPU").is_some_and(|v| v == "1");
+         let adapter = pollster::block_on(instance.enumerate_adapters(wgpu::Backends::VULKAN))
+             .into_iter()
+-            .filter(|a| a.get_info().device_type != wgpu::DeviceType::Cpu)
++            .filter(|a| (a.get_info().device_type == wgpu::DeviceType::Cpu) == cpu)
+             .find(|a| want.as_ref().is_none_or(|w| a.get_info().name.contains(w.as_str())))
+             .context("no Vulkan GPU")?;
+         let limits = adapter.limits();
+-- 
+2.56.1
+
