@@ -16,16 +16,22 @@ WORK=$(mktemp -d); trap 'rm -rf "$WORK"' EXIT
 mkdir -p "$OUT"
 export GNUPGHOME="$WORK/gnupg"; mkdir -m700 "$GNUPGHOME"
 gpg -q --import "$HERE/denial-repo-key.asc"
-curl -fsSL "$REPO/denial.db" -o "$WORK/denial.db"
-mkdir "$WORK/db" && bsdtar -xf "$WORK/denial.db" -C "$WORK/db"
+# The phones' own repository: wallpaper-depth (phonewave's) comes from there.
+PHONE=https://packages.denialwm.org/phone/aarch64
+for r in "$REPO/denial.db" "$PHONE/denial-phone.db"; do
+    curl -fsSL "$r" -o "$WORK/repo.db"
+    mkdir -p "$WORK/db" && bsdtar -xf "$WORK/repo.db" -C "$WORK/db"
+    for d in "$WORK"/db/*/; do [ -e "$d/server" ] || echo "${r%/*}" > "$d/server"; done
+done
 
 # fetch NAME: upstream's package, signature checked, extracted to $WORK/NAME; prints its version.
 fetch() {
-    local entry file
+    local entry file server
     entry=$(dirname "$(awk -v n="$1" '/^%NAME%/{getline; if ($0 == n) print FILENAME}' "$WORK"/db/*/desc)")
     file=$(awk '/^%FILENAME%/{getline; print}' "$entry/desc")
-    curl -fsSL "$REPO/$file" -o "$WORK/$file"
-    curl -fsSL "$REPO/$file.sig" -o "$WORK/$file.sig"
+    server=$(cat "$entry/server")
+    curl -fsSL "$server/$file" -o "$WORK/$file"
+    curl -fsSL "$server/$file.sig" -o "$WORK/$file.sig"
     gpg -q --verify "$WORK/$file.sig" "$WORK/$file" 2>/dev/null
     mkdir "$WORK/$1" && bsdtar -xf "$WORK/$file" -C "$WORK/$1"
     awk '/^%VERSION%/{getline; print}' "$entry/desc"
@@ -60,9 +66,10 @@ for path in paths:
 json.dump(meta, open(f"{kit}/kit.json", "w"), indent=2, sort_keys=True)
 PY
 
-# repack NAME: packaged again under upstream's name, metadata from upstream's .PKGINFO.
+# repack NAME [VERSION]: packaged again under upstream's name, metadata from upstream's .PKGINFO;
+# VERSION is upstream's (default: Denial's).
 repack() {
-    local root=$WORK/$1 info=$WORK/$1/.PKGINFO extra
+    local root=$WORK/$1 info=$WORK/$1/.PKGINFO extra version=${2:-$version}
     list() { grep "^$1 = " "$info" | sed "s/^$1 = //" | sed "s/.*/'&'/" | tr '\n' ' '; }
     extra=$(ls -A "$root" | grep -vxE '\.(PKGINFO|MTREE|BUILDINFO)|usr|etc' || true)
     [ -z "$extra" ] || { echo "$1: upstream ships more top-level paths: $extra" >&2; exit 1; }
@@ -89,4 +96,15 @@ PKG
 }
 repack denial
 repack denial-plugin-manager
+
+# wallpaper-depth: phonewave's, rebuilt with phonewave/*.patch (PanVK's adapter), same models.
+depth=$(fetch wallpaper-depth)
+git clone -q --depth 1 https://github.com/denialwm/phonewave.git "$WORK/phonewave"
+git -C "$WORK/phonewave" -c user.name=cmf-denial -c user.email=cmf-denial@users.noreply.github.com \
+    am -q "$HERE"/phonewave/*.patch
+echo "phonewave $(git -C "$WORK/phonewave" rev-parse --short HEAD~1), upstream wallpaper-depth $depth"
+(cd "$WORK/phonewave/services/wallpaper/wallpaper-depth" && cargo build --release --locked)
+install -m755 "$WORK/phonewave/services/wallpaper/wallpaper-depth/target/release/wallpaper-depth" \
+    "$WORK/wallpaper-depth/usr/bin/wallpaper-depth"
+repack wallpaper-depth "$depth"
 ls "$OUT"

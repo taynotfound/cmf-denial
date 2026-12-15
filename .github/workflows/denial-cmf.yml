@@ -46,7 +46,8 @@ jobs:
           git config --global --add safe.directory "$PWD"
           up=$(curl -fsSL https://packages.denialwm.org/arch/aarch64/denial.db | bsdtar -xOf - '*/desc' \
             | awk '/^%NAME%/{getline; n=$0} /^%VERSION%/{getline; if (n=="denial") print}')
-          key="$up $(cat denial-cmf/build.sh denial-cmf/patches/*.patch | sha256sum | cut -c1-16)"
+          pw=$(git ls-remote https://github.com/denialwm/phonewave.git HEAD | cut -c1-12)
+          key="$up $pw $(cat denial-cmf/build.sh denial-cmf/patches/*.patch denial-cmf/phonewave/*.patch | sha256sum | cut -c1-16)"
           old=$(gh release download "$RELEASE" -p cmf-denial.key -O - -R "$GITHUB_REPOSITORY" 2>/dev/null || true)
           echo "upstream $up; key '$key', published '$old'"
           echo "key=$key" >> "$GITHUB_OUTPUT"
@@ -62,15 +63,15 @@ jobs:
         if: steps.key.outputs.skip != '1'
         run: |
           cd out
-          repo-add -q cmf-denial.db.tar.gz denial-*.pkg.tar.*
+          repo-add -q cmf-denial.db.tar.gz denial-*.pkg.tar.* wallpaper-depth-*.pkg.tar.*
           rm -f cmf-denial.db cmf-denial.db.tar.gz.old; cp cmf-denial.db.tar.gz cmf-denial.db  # repo-add made it a link
           printf '%s' "${{ steps.key.outputs.key }}" > cmf-denial.key
           gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" >/dev/null 2>&1 || gh release create "$RELEASE" \
             -R "$GITHUB_REPOSITORY" --title "Denial (CMF) pacman repository" --latest=false \
             --notes "Server = https://github.com/$GITHUB_REPOSITORY/releases/download/$RELEASE (see denial-cmf/README.md)"
           # Packages first, then the database that names them; old packages last.
-          gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber denial-*.pkg.tar.*
+          gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber denial-*.pkg.tar.* wallpaper-depth-*.pkg.tar.*
           gh release upload "$RELEASE" -R "$GITHUB_REPOSITORY" --clobber cmf-denial.db cmf-denial.db.tar.gz cmf-denial.key
-          for old in $(gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep '^denial-'); do
+          for old in $(gh release view "$RELEASE" -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' | grep -E '^(denial|wallpaper-depth)-'); do
             [ -e "$old" ] || gh release delete-asset "$RELEASE" "$old" -y -R "$GITHUB_REPOSITORY"
           done
