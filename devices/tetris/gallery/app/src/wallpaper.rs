@@ -4,7 +4,6 @@
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
-use std::process::{Command, Stdio};
 
 use serde_json::{Value, json};
 
@@ -117,20 +116,6 @@ fn write_home(resource: &str) -> Result<(), String> {
     std::fs::rename(&temporary, &path).map_err(|e| e.to_string())
 }
 
-/// The lock screen's depth mask, at the lowest priority; it runs on after the Gallery closes.
-fn make_depth(file: &Path) {
-    if let Ok(mut child) = Command::new("nice")
-        .args(["-n", "19", "wallpaper-depth", "mask"])
-        .arg(file)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .spawn()
-    {
-        std::thread::spawn(move || child.wait());
-    }
-}
-
 /// Sets `picture` as the wallpaper of `target`. Blocks: call it off the UI thread.
 pub fn set(picture: &Path, target: Target) -> Result<(), String> {
     let kept = keep(picture)?;
@@ -146,7 +131,7 @@ pub fn set(picture: &Path, target: Target) -> Result<(), String> {
         if target == Target::Both {
             plugin(d, "lock");
         }
-    })?;
-    make_depth(&kept);
-    Ok(())
+    })
+    // The shell makes the depth mask itself when the lock wallpaper changes (WallpaperDepth); a second run here
+    // only halved the speed of both.
 }

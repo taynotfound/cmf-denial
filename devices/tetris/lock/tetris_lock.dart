@@ -125,9 +125,12 @@ const _accents = {
 };
 const _white = Color(0xFFFFFFFF);
 
+/// The lock screen's wallpaper setting (a `file:` resource, or empty).
+final _lockWallProvider = Provider<String>((ref) => ref.watch(shellSettingsProvider.select((s) => s.lockScreen.wallpaper)));
+
 /// The lock photo's colour (see [_HomePhoto.tint]); null while loading or without a photo.
 final _photoTintProvider = FutureProvider<Color?>((ref) async {
-  await _HomePhoto.load(ref.watch(wallpaperDepthProvider));
+  await _HomePhoto.load(ref.watch(wallpaperDepthProvider), ref.watch(_lockWallProvider));
   return _HomePhoto.tint;
 });
 
@@ -1774,7 +1777,8 @@ class _SparkPainter extends CustomPainter {
 }
 
 /// The lock photo and its subject mask, decoded once and shared by home's backdrop and the subject over the
-/// clock. Both come from wallpaper-depth's cache: `lock-mask.json` names the photo the mask belongs to.
+/// clock. The photo is the lock screen's wallpaper setting, shown at once; the mask comes from wallpaper-depth's
+/// cache, used only when `lock-mask.json` names that photo (a new photo's mask takes minutes on the CPU).
 class _HomePhoto {
   static ui.Image? photo;
   static ui.Image? mask;
@@ -1818,35 +1822,47 @@ class _HomePhoto {
   }
 
   static Future<void>? _pending;
+  static String? _wall;
 
-  /// Loads once per mask generation; every caller waits for the same load.
-  static Future<void> load(int generation) {
-    if (_loaded == generation && _pending != null) return _pending!;
+  /// Loads once per mask generation and lock photo; every caller waits for the same load.
+  static Future<void> load(int generation, String wallpaper) {
+    if (_loaded == generation && _wall == wallpaper && _pending != null) return _pending!;
     _loaded = generation;
-    return _pending = _load();
+    _wall = wallpaper;
+    return _pending = _load(wallpaper);
   }
 
-  static Future<void> _load() async {
-    ui.Image? p, m;
-    try {
-      final env = Platform.environment;
-      final cache = env['XDG_CACHE_HOME'] ?? '${env['HOME']}/.cache';
-      final dir = '$cache/denial/wallpaper-depth';
-      final side = jsonDecode(await File('$dir/lock-mask.json').readAsString());
-      final wall = side is Map ? side['wallpaper'] as String? : null;
-      if (wall != null) {
-        Future<ui.Image> decode(String path, {int? width}) async {
-          final codec = await ui.instantiateImageCodec(await File(path).readAsBytes(), targetWidth: width);
-          final image = (await codec.getNextFrame()).image;
-          codec.dispose();
-          return image;
-        }
+  static String _file(String resource) => resource.startsWith('file:') ? Uri.parse(resource).toFilePath() : resource;
 
-        p = await decode(wall.startsWith('file:') ? Uri.parse(wall).toFilePath() : wall, width: 1440);
-        m = await decode('$dir/lock-mask.png');
-      }
+  static Future<void> _load(String wallpaper) async {
+    Future<ui.Image> decode(String path, {int? width}) async {
+      final codec = await ui.instantiateImageCodec(await File(path).readAsBytes(), targetWidth: width);
+      final image = (await codec.getNextFrame()).image;
+      codec.dispose();
+      return image;
+    }
+
+    ui.Image? p, m;
+    final env = Platform.environment;
+    final dir = '${env['XDG_CACHE_HOME'] ?? '${env['HOME']}/.cache'}/denial/wallpaper-depth';
+    String? masked;
+    try {
+      final side = jsonDecode(await File('$dir/lock-mask.json').readAsString());
+      masked = side is Map ? side['wallpaper'] as String? : null;
     } on Object {
-      p = m = null;
+      masked = null;
+    }
+    // No lock wallpaper set: the photo the last mask was made for, as before.
+    final wall = wallpaper.isNotEmpty ? wallpaper : masked;
+    try {
+      if (wall != null) p = await decode(_file(wall), width: 1440);
+    } on Object {
+      p = null;
+    }
+    try {
+      if (p != null && masked != null && _file(masked) == _file(wall!)) m = await decode('$dir/lock-mask.png');
+    } on Object {
+      m = null;
     }
     photo = p;
     mask = m;
@@ -2185,7 +2201,7 @@ class _TetrisHomePhotoState extends ConsumerState<TetrisHomePhoto> {
   @override
   Widget build(BuildContext context) {
     if (!_homeLockPhoto(ref)) return const SizedBox.shrink();
-    _HomePhoto.load(ref.watch(wallpaperDepthProvider));
+    _HomePhoto.load(ref.watch(wallpaperDepthProvider), ref.watch(_lockWallProvider));
     final photo = _HomePhoto.photo;
     if (photo == null) return const SizedBox.shrink();
     final paint = CustomPaint(painter: _PhotoPainter(photo));
@@ -2237,7 +2253,7 @@ class _HomeSubjectState extends ConsumerState<_HomeSubject> {
 
   @override
   Widget build(BuildContext context) {
-    _HomePhoto.load(ref.watch(wallpaperDepthProvider));
+    _HomePhoto.load(ref.watch(wallpaperDepthProvider), ref.watch(_lockWallProvider));
     final photo = _HomePhoto.photo, mask = _HomePhoto.mask;
     // Home's edit mode shows pages small (in a FittedBox) over the full-size photo: nowhere it lines up.
     if (photo == null || mask == null || context.findAncestorWidgetOfExactType<FittedBox>() != null) {

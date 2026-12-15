@@ -32,6 +32,22 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Gallery › Wallpaper › Both, home follows at once (no new image)
+
+- Tried Gallery › Wallpaper › Both with a test picture: settings got `lockScreen.wallpaper` = the picture and
+  `tetris_home.wallpaper` = lock, but home and the accent kept the old photo for about 4 minutes, until the depth
+  mask was done. Two causes: home took its photo from `lock-mask.json` (only written when the mask is done), and
+  two mask jobs ran at once (the Gallery started one, the shell's WallpaperDepth another on the setting change).
+- Fix: home's photo is the `lockScreen.wallpaper` setting, loaded at once; the mask is used only when
+  `lock-mask.json` names that photo. The Gallery no longer starts its own mask job.
+- Seen after the fix: a second test picture as Both, home and the accent (blue) changed within about 4 s, one mask
+  job running. The corgi set back the same way; all three settings and `~/.local/state/denial/wallpaper` as
+  before; test pictures deleted. Lock screen alone not tried by eye (it is Denial's own setting).
+- Settings › Style (CMF) seen with both Weather switches and Torch brightness.
+- Keyboard on focus (audit item 8) left as is: deniald shows the panel only for a text-input enable that follows a
+  touch on that client (`touch_authorized` in `wayland_frontend/text_input.rs`), on purpose; a tap that opens a
+  field still raises it.
+
 ### 2026-12-15: alarm labels, torch brightness (no new image)
 
 - Clock: the alarm editor has a Label field (Denial's text field), saved as it is typed; the list shows
