@@ -32,6 +32,19 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Recorder app (no new image)
+
+- `devices/tetris/recorder/app` (`tetris-recorder`, installed by `tools/install-recorder.sh`, self-test passes on
+  the phone). Opus files in `~/Music/Recordings`, named by start time; duration read from the last Ogg page.
+- Found: `pw-record ... -` without `--raw` writes a Sun/AU file (`.snd` header, big-endian) to stdout. Read as
+  s16le it is loud noise (first test: mean -10 dB, peak 0 dB in a quiet room). With `--raw`: room at about -53 dB
+  RMS. The meter maps -60..-15 dB RMS to empty..full.
+- Observed by VNC taps: record, meter, pause (time holds, meter goes dim), resume, stop, the row appears; play
+  (pw-play), pause (pw-play in state T from SIGSTOP), resume, plays to the end and the row resets; delete moves
+  the file to the trash. Test recordings deleted from the trash afterwards.
+- Not seen: finger taps, a recording of speech, closing the app from the switcher while recording (should stop
+  and keep the file).
+
 ### 2026-12-15: GPUI frame rate and CPU clock (no new image)
 
 - Lead (user, from Denial's chat): on msm, Wayland apps send no frame deadlines, so the GPU stays slow and GPUI apps

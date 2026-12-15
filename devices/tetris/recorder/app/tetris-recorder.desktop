@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Recorder
+Comment=Voice recordings
+Exec=tetris-recorder
+Icon=org.denialwm.Recorder
+Terminal=false
+Categories=AudioVideo;Audio;Recorder;
+StartupWMClass=dev.tetris.Recorder

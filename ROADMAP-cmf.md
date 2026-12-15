@@ -223,6 +223,11 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    GPUI app whose frames are heavy draws at 120 Hz instead of settling at 60 with the big cores near 1.1 GHz. Seen
    with a test app (60 fps unboosted, 116 at 90); the GPU clock made no difference. A plain list scroll already
    ran at 120 unboosted. Not seen: a real app's scroll by finger, before and after.
+18. **Recorder (2026-12-15):** `tetris-recorder`, voice recordings as Opus in `~/Music/Recordings`
+   (`pw-record --raw` into ffmpeg). A round record button; while recording, the time, a live level meter as dot
+   columns, pause and stop. Tap a recording to play, again to pause; the playing row shows progress and a delete
+   (to the trash). Seen on the phone by VNC taps: record, meter moving with room sound, pause and resume, stop
+   (file 5.6 s, mean -40 dB), play, pause, play to the end, delete. Not seen: a finger tap, speech near the mic.
 
 ### Phase 8: Track B and the official image (2)
 
