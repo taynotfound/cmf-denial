@@ -240,6 +240,11 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    Other, e-mails); delete to the trash. Seen by VNC taps and typing: add, edit (kind changed, UID kept), the
    call button opened Calls with the number and Calls named it "Ada Lovelace · Home", search by digits,
    delete. Not seen: finger taps, the message button, a synced or imported vCard file.
+21. **Assistant (2026-12-15):** `tetris-assistant`, Claude Code (`claude -p`, the owner's account) as the phone's
+   assistant: typed or spoken (whisper on the phone) requests, streamed replies, one resumed session until New
+   chat. It may only run `tetris-do` (torch, alarms, timer, notes, contacts, opening apps, volume, battery) and
+   search the web. Seen: torch on and off and a 2-minute timer from the chat, a follow-up understood in the same
+   session, the Sign in card. Not seen: a spoken request, alarms, notes, contacts, web search.
 
 ### Phase 8: Track B and the official image (2)
 

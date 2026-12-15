@@ -1,0 +1,189 @@
+#!/usr/bin/python3
+# tetris-do: what the Assistant (tetris-assistant, Claude Code) may do on the phone. It is the only command Claude
+# is allowed to run there (--allowedTools "Bash(tetris-do:*)"), so every action it can take is listed here.
+# Runs as tay in tay's session. `tetris-do help` lists the commands; `tetris-do --selftest` checks the parsing.
+import glob, json, os, re, socket, subprocess, sys, time
+
+HOME = os.path.expanduser("~")
+ALARMS = f"{HOME}/.config/tetris-clock/alarms.json"
+NOTES = f"{HOME}/Documents/Notes"
+CONTACTS = f"{HOME}/.local/share/contacts"
+APPS = {
+    "gallery": ["tetris-gallery"], "notes": ["tetris-notes"], "clock": ["tetris-clock"],
+    "calculator": ["tetris-calculator"], "weather": ["tetris-weather"], "contacts": ["tetris-contacts"],
+    "recorder": ["tetris-recorder"], "calls": ["/usr/lib/denial-apps/calls"],
+    "messages": ["/usr/lib/denial-apps/messages"], "camera": ["/usr/lib/denial-apps/camera"],
+    "settings": ["/usr/lib/denial-apps/settings"], "firefox": ["firefox"],
+}
+HELP = """tetris-do COMMAND
+  battery                       charge in percent and whether it charges
+  torch on [PERCENT] | off      the rear LED; PERCENT 10..100
+  alarm list                    the alarms
+  alarm add HH:MM [LABEL...]    a new alarm, once (the Clock app sets repeats)
+  alarm off HH:MM               switches off alarms at that time
+  timer SECONDS                 starts the Clock timer
+  note TEXT...                  a new note in Notes (first line is its title)
+  notes [WORD]                  the notes' titles, or those containing WORD
+  contact NAME                  numbers and e-mail of matching contacts
+  open APP [ARG]                opens an app: """ + ", ".join(APPS) + """
+                                (calls/messages take a number: the keypad or the chat opens, nothing is sent)
+  volume [PERCENT]              the media volume, or sets it
+"""
+
+
+def fail(message):
+    sys.exit(f"tetris-do: {message}")
+
+
+def hhmm(text):
+    m = re.fullmatch(r"(\d{1,2})[:.](\d{2})", text)
+    if not m or int(m[1]) > 23 or int(m[2]) > 59:
+        fail(f"not a time: {text} (HH:MM)")
+    return int(m[1]), int(m[2])
+
+
+def load_alarms():
+    try:
+        with open(ALARMS) as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return {"snooze": 10, "alarms": []}
+
+
+def save_alarms(data):
+    os.makedirs(os.path.dirname(ALARMS), exist_ok=True)
+    with open(ALARMS + ".tmp", "w") as f:
+        json.dump(data, f, indent=2)
+    os.replace(ALARMS + ".tmp", ALARMS)
+
+
+def add_alarm(data, hour, minute, label):
+    ids = {a.get("id") for a in data.setdefault("alarms", [])}
+    n = next(n for n in range(1, 10000) if f"a{n}" not in ids)
+    data["alarms"].append({"id": f"a{n}", "hour": hour, "minute": minute, "days": [], "enabled": True,
+                           "label": label, "sound": "sunrise"})
+
+
+def note_name(now):
+    base = time.strftime("%Y-%m-%d %H.%M.%S", time.localtime(now))
+    name, n = f"{base}.md", 2
+    while os.path.exists(os.path.join(NOTES, name)):
+        name, n = f"{base}-{n}.md", n + 1
+    return name
+
+
+def vcard_matches(text, word):
+    out = []
+    for block in re.findall(r"BEGIN:VCARD.*?END:VCARD", text, re.S | re.I):
+        block = re.sub(r"\r?\n[ \t]", "", block)
+        name = next(iter(re.findall(r"^FN[^:]*:(.*)$", block, re.M)), "").strip()
+        if word.lower() in name.lower():
+            tels = [t.strip() for t in re.findall(r"^TEL[^:]*:(.*)$", block, re.M)]
+            mails = [t.strip() for t in re.findall(r"^EMAIL[^:]*:(.*)$", block, re.M)]
+            out.append(f"{name}: " + ", ".join(tels + mails))
+    return out
+
+
+def torch(word):
+    s = socket.socket(socket.AF_UNIX)
+    s.settimeout(3)
+    try:
+        s.connect("/run/tetris-torch.sock")
+        s.sendall(word.encode() + b"\n")
+        return s.recv(16).decode().strip()
+    except OSError as e:
+        fail(f"torch helper: {e}")
+
+
+def main(args):
+    if not args or args[0] in ("help", "-h", "--help"):
+        print(HELP, end="")
+        return
+    cmd, rest = args[0], args[1:]
+    if cmd == "battery":
+        b = next((d for d in glob.glob("/sys/class/power_supply/*")
+                  if open(f"{d}/type").read().strip() == "Battery"), None) or fail("no battery found")
+        cap = open(f"{b}/capacity").read().strip()
+        status = open(f"{b}/status").read().strip()
+        print(f"{cap} % ({status})")
+    elif cmd == "torch":
+        if rest[:1] == ["off"]:
+            print(torch("off"))
+        elif rest[:1] == ["on"]:
+            pct = int(rest[1]) if len(rest) > 1 else 50
+            print(torch(f"on {max(10, min(100, pct))}"))
+        else:
+            fail("torch on [PERCENT] | off")
+    elif cmd == "alarm":
+        data = load_alarms()
+        if rest[:1] == ["list"] or not rest:
+            for a in data.get("alarms", []):
+                print(f"{a['hour']:02}:{a['minute']:02} {'on' if a.get('enabled', True) else 'off'} "
+                      f"{a.get('label', '')}".rstrip())
+            if not data.get("alarms"):
+                print("no alarms")
+        elif rest[0] == "add" and len(rest) >= 2:
+            h, m = hhmm(rest[1])
+            add_alarm(data, h, m, " ".join(rest[2:]))
+            save_alarms(data)
+            print(f"alarm set for {h:02}:{m:02}")
+        elif rest[0] == "off" and len(rest) == 2:
+            h, m = hhmm(rest[1])
+            hit = [a for a in data.get("alarms", []) if (a["hour"], a["minute"]) == (h, m)]
+            for a in hit:
+                a["enabled"] = False
+            save_alarms(data)
+            print(f"{len(hit)} alarm(s) off")
+        else:
+            fail("alarm list | add HH:MM [LABEL] | off HH:MM")
+    elif cmd == "timer" and len(rest) == 1 and rest[0].isdigit():
+        s = socket.socket(socket.AF_UNIX)
+        s.connect(f"/run/user/{os.getuid()}/tetris-clock/sock")
+        s.sendall(json.dumps({"timer": int(rest[0]), "sound": "chip"}).encode() + b"\n")
+        print(f"timer started: {int(rest[0])} s")
+    elif cmd == "note" and rest:
+        os.makedirs(NOTES, exist_ok=True)
+        path = os.path.join(NOTES, note_name(time.time()))
+        with open(path, "w") as f:
+            f.write(" ".join(rest).replace("\\n", "\n").rstrip() + "\n")
+        print(f"saved {os.path.basename(path)}")
+    elif cmd == "notes":
+        word = " ".join(rest).lower()
+        for p in sorted(glob.glob(f"{NOTES}/*.md") + glob.glob(f"{NOTES}/*.txt"), key=os.path.getmtime, reverse=True):
+            text = open(p, errors="replace").read()
+            if word in text.lower():
+                print(text.split("\n", 1)[0][:80])
+    elif cmd == "contact" and rest:
+        hits = []
+        for p in glob.glob(f"{CONTACTS}/*.vcf") + glob.glob(f"{CONTACTS}/*/*.vcf"):
+            hits += vcard_matches(open(p, errors="replace").read(), " ".join(rest))
+        print("\n".join(sorted(set(hits))) or "no contact found")
+    elif cmd == "open" and rest and rest[0] in APPS:
+        argv = APPS[rest[0]] + rest[1:2]
+        subprocess.Popen(argv, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+                         start_new_session=True)
+        print(f"opened {rest[0]}")
+    elif cmd == "volume":
+        if rest:
+            pct = max(0, min(100, int(rest[0])))
+            subprocess.run(["wpctl", "set-volume", "@DEFAULT_AUDIO_SINK@", f"{pct}%"], check=True)
+        out = subprocess.run(["wpctl", "get-volume", "@DEFAULT_AUDIO_SINK@"], capture_output=True, text=True).stdout
+        print(f"{round(float(out.split()[1]) * 100)} %" if out.startswith("Volume") else out.strip())
+    else:
+        fail(f"unknown: {' '.join(args)}\n{HELP}")
+
+
+def selftest():
+    assert hhmm("7:05") == (7, 5) and hhmm("23.59") == (23, 59)
+    data = {"alarms": [{"id": "a1", "hour": 6, "minute": 0}]}
+    add_alarm(data, 7, 30, "Gym")
+    assert data["alarms"][1] == {"id": "a2", "hour": 7, "minute": 30, "days": [], "enabled": True,
+                                 "label": "Gym", "sound": "sunrise"}
+    card = "BEGIN:VCARD\r\nFN:Ada Love\r\n lace\r\nTEL;TYPE=CELL:+49 1\r\nEMAIL:a@b.c\r\nEND:VCARD\r\n"
+    assert vcard_matches(card, "ada") == ["Ada Lovelace: +49 1, a@b.c"], vcard_matches(card, "ada")
+    assert vcard_matches(card, "bob") == []
+    print("tetris-do selftest ok")
+
+
+if __name__ == "__main__":
+    selftest() if sys.argv[1:] == ["--selftest"] else main(sys.argv[1:])

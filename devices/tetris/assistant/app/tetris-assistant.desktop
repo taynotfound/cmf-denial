@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Assistant
+Comment=Claude Code as the phone's assistant: ask, or tell it to set alarms, the torch, notes
+Exec=tetris-assistant
+Icon=org.denialwm.Assistant
+Terminal=false
+Categories=Utility;
+StartupWMClass=dev.tetris.Assistant

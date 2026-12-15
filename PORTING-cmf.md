@@ -32,6 +32,34 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Assistant, Claude Code on the phone (no new image)
+
+- `tetris-assistant` (GPUI, `devices/tetris/assistant/`, `tools/install-assistant.sh`): a chat that runs
+  `~/.local/bin/claude -p` (Claude Code 2.1.346, installed as tay) per turn with `--output-format stream-json
+  --include-partial-messages`, streams the reply into the chat and shows each tool call as a `›` line. The first
+  turn uses `--session-id`, later ones `--resume`; the id is kept in `~/.local/share/tetris-assistant/session` once
+  Claude answered, the chat in `chat.json` there. New chat starts a new id. Send turns into Stop while a turn runs.
+- What Claude may do: `--allowedTools "Bash(tetris-do:*)" WebSearch WebFetch`, Edit/Write denied, cwd an empty
+  folder. `tetris-do` (rootfs `/usr/local/bin`) is the whole list of phone actions: battery, torch on [%]/off,
+  alarm list/add/off, timer, note, notes, contact, open APP [ARG] (Calls and Messages only open with the number,
+  nothing is sent), volume. Its instructions are `/usr/local/share/tetris-assistant/phone.md`
+  (`--append-system-prompt`).
+- Mic button: `pw-record` 16 kHz mono while on; on stop whisper.cpp (`/opt/tetris-transcribe`, small q8) writes
+  it down and the text is sent.
+- Not signed in: the reply says so and a Sign in button opens kitty with `claude auth login`. The owner signed in
+  themself (2026-12-15).
+- Observed on the phone (VNC taps and typing): not signed in showed the Sign in card; a first turn that failed
+  left its session id taken (`Session ID … is already in use`), fixed by taking a new id after a failed first
+  turn (that path not seen again since). Signed in: "Torch on" ran `tetris-do torch on`, the torch helper said
+  on; "Turn it off again" (resumed session) turned it off; "Set a timer for 2 minutes" ran `tetris-do timer 120`;
+  "Run ls in my home folder" was declined in words. The mic recorded and whisper wrote 2 s of room noise as a
+  sentence and sent it. `tetris-do battery` read the wrong sysfs name first, now it finds the Battery supply.
+- Not seen: a spoken request (only noise), alarm add, note, contact, open, web search, Stop mid-turn, the reply
+  scrolling past a screen, finger taps. Not tested: whether `--allowedTools` blocks a chained command
+  (`tetris-do x; other`); Claude declined from the prompt before reaching it.
+- My mistake: while relaunching, a tap landed on the old window's Sign in and started `claude auth login`. I
+  stopped taking screenshots and touched nothing until the owner had signed in.
+
 ### 2026-12-15: Gallery › Wallpaper › Both, home follows at once (no new image)
 
 - Tried Gallery › Wallpaper › Both with a test picture: settings got `lockScreen.wallpaper` = the picture and
