@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Contacts
+Comment=People and their numbers
+Exec=tetris-contacts
+Icon=org.denialwm.Contacts
+Terminal=false
+Categories=Office;ContactManagement;
+StartupWMClass=dev.tetris.Contacts

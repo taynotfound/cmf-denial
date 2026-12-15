@@ -32,6 +32,19 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: Contacts app (no new image)
+
+- `devices/tetris/contacts/app` (`tetris-contacts`, `tools/install-contacts.sh`; self-test passes on the phone).
+  Reads `.vcf` in `~/.local/share/contacts` and one folder down (denial-contacts' layout, so vdirsyncer
+  collections work), files with several cards included. New contacts: `<UID>.vcf`, vCard 3.0. Editing rewrites
+  FN, N, TEL and EMAIL of that card only; other lines (PHOTO, ADR, UID, VERSION) stay.
+- Call and message buttons run `/usr/lib/denial-apps/calls NUMBER` and `.../messages NUMBER`, which hand the
+  number to a running window over D-Bus. Calls opens the keypad with it; nothing is dialled.
+- Observed: the Back to the list re-reads the folder (a file changed by hand showed after Back). Typing tests
+  used a new `vkey.py` (VNC key events, in the session scratchpad): `+` and `@` do not come through it with the
+  German keymap, so those were fixed in the file by hand.
+- Test contact deleted, also from the trash.
+
 ### 2026-12-15: storage clean-up (no new image)
 
 - `/` was 46 GB used. With the user's OK deleted: 80 old shell plugin copies in

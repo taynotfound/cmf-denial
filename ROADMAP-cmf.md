@@ -233,6 +233,12 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    goes beside the recording as `.txt` and shows under the row, by speaker. Seen by VNC taps with a 54 s
    two-speaker sample: done in about 45 s, both speakers and all five turns right. Not seen: the user's own
    speech, German, more than two speakers.
+20. **Contacts (2026-12-15):** `tetris-contacts`, the address book: vCard files in `~/.local/share/contacts`, the
+   folder Calls and Messages already read names from. List by letter, search by name, number or e-mail, a page
+   per contact with message and call buttons per number, a form to add and edit (numbers with Mobile/Home/Work/
+   Other, e-mails); delete to the trash. Seen by VNC taps and typing: add, edit (kind changed, UID kept), the
+   call button opened Calls with the number and Calls named it "Ada Lovelace · Home", search by digits,
+   delete. Not seen: finger taps, the message button, a synced or imported vCard file.
 
 ### Phase 8: Track B and the official image (2)
 
