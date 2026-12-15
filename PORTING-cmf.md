@@ -32,6 +32,23 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: weather and now playing under the home clock; AOD research (no new image)
+
+Seen on the phone: Home clock (CMF) has two new switches, "Weather" and "Now playing" (both on). With
+Denial's weather set to manual/Berlin for the test, the home clock showed "10° CLOUDY" in dots under the
+clock. Weather was switched back off after the test (`weather.mode: off`, the user's setting): the row
+stays hidden until the user turns Denial's weather on. The dot font gained ° - . , ' ! ? / & and the
+play/pause marks `>` `=`.
+Not seen: the now playing row (no player was running). Tap = play/pause, hold = next, via
+`mediaPlayerServiceProvider`. The weather row sits at the bottom of the clock tile, not right under the date.
+
+Always-on display, not built: Denial's AOD (`ambient_display.rs`) needs a panel that keeps its last
+frame by itself while the host is off (Denial's rm692h5 driver: `ambient` module parameter, DCS idle
+mode in `disable`). Our s6e8fc3x02 runs in DSI **video** mode (`MIPI_DSI_MODE_VIDEO`); stock Android
+switches the DSI host to command mode for doze (`panel_doze_get_mode_flags`) before its AOD sequence
+(`F0 5A 5A`, `53 20`, `51 03 FF`, ...). Guess: the mainline MediaTek DSI driver needs a runtime
+video/command switch first; that is a kernel project of its own.
+
 ### 2026-12-15: GPS test in Settings → Tests (CMF) (no new image)
 
 The GNSS stack from 2026-12-13 still runs: `cmf-mnld`, `cmf-gnss`, GeoClue active; NMEA once a second on

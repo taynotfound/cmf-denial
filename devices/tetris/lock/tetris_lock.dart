@@ -12,6 +12,7 @@ import 'package:denial_clock_ui/clock_face.dart' show HomeClockPart;
 import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo;
 import 'package:denial_flutter_sdk/localization.dart' show isTwentyFourHourClock;
 import 'package:denial_flutter_sdk/plugin_settings.dart';
+import 'package:denial_flutter_sdk/system_services.dart' show mediaPlaybackProvider, mediaPlayerServiceProvider;
 
 const tetrisLockFace = SwitchOption('tetris_lock.face', initial: true);
 const tetrisLockLayout = ChoiceOption('tetris_lock.layout', initial: 'stacked');
@@ -28,6 +29,8 @@ const tetrisHomeLayout = ChoiceOption('tetris_home.layout', initial: 'line');
 const tetrisHomeAlign = ChoiceOption('tetris_home.align', initial: 'center');
 const tetrisHomeGrid = SwitchOption('tetris_home.grid');
 const tetrisHomeSize = SliderOption('tetris_home.size', initial: 100, min: 50, max: 100, step: 5, unit: ' %');
+const tetrisHomeWeather = SwitchOption('tetris_home.weather', initial: true);
+const tetrisHomeMedia = SwitchOption('tetris_home.media', initial: true);
 
 /// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
 const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
@@ -169,13 +172,19 @@ final class TetrisHomeClockSettings implements ShellSettingsPage {
     ),
     SettingsRow(tetrisHomeGrid, label: 'Unlit dots', description: 'The whole matrix faintly'),
     SettingsRow(tetrisHomeSize, label: 'Size', description: 'Of the time'),
+    SettingsRow(tetrisHomeWeather, label: 'Weather', description: 'Temperature and sky under the date, in dots'),
+    SettingsRow(
+      tetrisHomeMedia,
+      label: 'Now playing',
+      description: 'The playing song under the clock. Tap: play or pause. Hold: next song',
+    ),
   ];
 }
 
 /// The home clock tile: our face, or null for Denial's.
 Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
   if (!tetrisHomeFace.watch(ref)) return null;
-  return TetrisLockFace(
+  final face = TetrisLockFace(
     clock: clock,
     parts: const {HomeClockPart.time, HomeClockPart.date, HomeClockPart.status},
     showStatus: true,
@@ -187,6 +196,100 @@ Widget? tetrisHomeClockFor(WidgetRef ref, HomeClockInfo clock) {
     widthShare: 0.6,
     middle: true,
   );
+  final weather = tetrisHomeWeather.watch(ref) ? _weatherLine(clock) : null;
+  final media = tetrisHomeMedia.watch(ref);
+  if (weather == null && !media) return face;
+  final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+  return Column(
+    children: [
+      Expanded(child: face),
+      if (weather != null) TetrisDotLine(weather, color: const Color(0xCCFFFFFF)),
+      if (media) _TetrisNowPlaying(accent: accent),
+    ],
+  );
+}
+
+String? _weatherLine(HomeClockInfo clock) {
+  final w = clock.weather;
+  if (!w.available || w.displayTemperature == null) return null;
+  final sky = switch (w.condition.name) {
+    'clear' => w.isDay ? 'SUNNY' : 'CLEAR',
+    'partlyCloudy' => 'PARTLY CLOUDY',
+    'cloudy' => 'CLOUDY',
+    'fog' => 'FOG',
+    'drizzle' => 'DRIZZLE',
+    'rain' => 'RAIN',
+    'snow' => 'SNOW',
+    'storm' => 'STORM',
+    _ => '',
+  };
+  return '${w.displayTemperature}° $sky'.trim();
+}
+
+/// One line of dot text under the home clock, cut to the width it gets; letters the font lacks become spaces.
+class TetrisDotLine extends StatelessWidget {
+  const TetrisDotLine(this.text, {super.key, required this.color, this.lead});
+
+  final String text;
+  final Color color;
+
+  /// A glyph before the text, in its own colour (the play mark).
+  final (String, Color)? lead;
+
+  static const double height = 13;
+
+  static String fit(String text, int chars) {
+    var t = text.toUpperCase().split('').map((c) => _font.containsKey(c) ? c : ' ').join();
+    t = t.replaceAll(RegExp(' +'), ' ').trim();
+    return t.length <= chars ? t : '${t.substring(0, math.max(0, chars - 2)).trimRight()}..';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(top: 6),
+      child: LayoutBuilder(
+        builder: (context, box) {
+          final chars = (box.maxWidth * 0.8 / (height / 7 * 6)).floor() - (lead == null ? 0 : 2);
+          final line = fit(text, chars);
+          return Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (lead != null) ...[
+                TetrisDotText(lead!.$1, height: height, color: lead!.$2, stock: const SizedBox.shrink()),
+                const SizedBox(width: height * 0.6),
+              ],
+              TetrisDotText(line, height: height, color: color, stock: Text(line, style: TextStyle(color: color))),
+            ],
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _TetrisNowPlaying extends ConsumerWidget {
+  const _TetrisNowPlaying({required this.accent});
+
+  final Color accent;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final state = ref.watch(mediaPlaybackProvider).value;
+    if (state == null || !state.available || state.title.isEmpty) return const SizedBox.shrink();
+    final artist = state.artists.isEmpty ? '' : ' - ${state.artists.first}';
+    final service = ref.read(mediaPlayerServiceProvider);
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: service.playPause,
+      onLongPress: service.next,
+      child: TetrisDotLine(
+        '${state.title}$artist',
+        color: const Color(0xCCFFFFFF),
+        lead: (state.playing ? '>' : '=', accent),
+      ),
+    );
+  }
 }
 
 /// [text] in the 5×7 dots, [height] tall; [stock] while dot text is off or for letters the font lacks.
@@ -514,6 +617,17 @@ const _bolt = ['...#.', '..#..', '.#...', '#####', '...#.', '..#..', '.#...'];
 const Map<String, List<String>> _font = {
   ' ': ['...', '...', '...', '...', '...', '...', '...'],
   ':': ['.', '.', '#', '.', '#', '.', '.'],
+  '°': ['.#.', '#.#', '.#.', '...', '...', '...', '...'],
+  '-': ['...', '...', '...', '###', '...', '...', '...'],
+  '.': ['.', '.', '.', '.', '.', '.', '#'],
+  ',': ['.', '.', '.', '.', '.', '#', '#'],
+  "'": ['#', '#', '.', '.', '.', '.', '.'],
+  '!': ['#', '#', '#', '#', '#', '.', '#'],
+  '?': ['.###.', '#...#', '....#', '...#.', '..#..', '.....', '..#..'],
+  '/': ['....#', '...#.', '...#.', '..#..', '.#...', '.#...', '#....'],
+  '&': ['.##..', '#..#.', '.##..', '.#.#.', '#...#', '#..#.', '.##.#'],
+  '>': ['#....', '##...', '###..', '####.', '###..', '##...', '#....'],
+  '=': ['.....', '##.##', '##.##', '##.##', '##.##', '##.##', '.....'],
   '%': ['##..#', '##.#.', '...#.', '..#..', '.#...', '.#.##', '#..##'],
   '0': ['.###.', '#...#', '#...#', '#...#', '#...#', '#...#', '.###.'],
   '1': ['..#..', '.##..', '..#..', '..#..', '..#..', '..#..', '.###.'],
