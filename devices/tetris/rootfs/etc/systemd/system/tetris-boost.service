@@ -1,0 +1,11 @@
+# Top CPU clock for apps started from Denial while they draw (see /usr/local/bin/tetris-boost).
+# Turn it off with: systemctl disable --now tetris-boost
+[Unit]
+Description=CPU boost for apps started from Denial
+
+[Service]
+ExecStart=/usr/local/bin/tetris-boost
+Restart=on-failure
+
+[Install]
+WantedBy=multi-user.target

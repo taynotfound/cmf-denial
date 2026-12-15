@@ -218,6 +218,11 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    registers). The tile greys out ("Unavailable") when the helper can't be reached. Seen: the tile on and off in
    quick settings, the chip's enable register following it (0x8b on, 0x80 off). Not seen: the light itself (no
    camera on the back to look with); the brightness is fixed (code 0x30 on both outputs).
+17. **App boost (2026-12-15):** apps started from Denial get `cpu.uclamp.min` 90 while their threads run
+   (`tetris-boost`, a root service; `denial-.scope.d` asks systemd for the cpu controller on their scopes), so a
+   GPUI app whose frames are heavy draws at 120 Hz instead of settling at 60 with the big cores near 1.1 GHz. Seen
+   with a test app (60 fps unboosted, 116 at 90); the GPU clock made no difference. A plain list scroll already
+   ran at 120 unboosted. Not seen: a real app's scroll by finger, before and after.
 
 ### Phase 8: Track B and the official image (2)
 

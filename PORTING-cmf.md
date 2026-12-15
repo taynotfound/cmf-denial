@@ -32,6 +32,26 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: GPUI frame rate and CPU clock (no new image)
+
+- Lead (user, from Denial's chat): on msm, Wayland apps send no frame deadlines, so the GPU stays slow and GPUI apps
+  fall from 120 to 60 Hz. Checked here with a throwaway GPUI probe (not committed): rows that move every frame,
+  frame intervals printed every 2 s. The panel runs at 120 Hz (`1080x2400` mode, 120 in the DRM state).
+- Observed, probe re-shaping 40 rows of text every frame: 60 fps (16.8 ms every frame), GPU about 400 MHz, big
+  cores (policy4, 4-7, 2.5 GHz max) at 1.1 GHz, main thread about 66% of a core. GPU pinned at 1047 MHz
+  (devfreq min_freq): still 60. Big cores pinned at 2.5 GHz (scaling_min_freq): 119 fps. Pinning to cores 4-7 alone:
+  60. uclamp.min on the probe's cgroup: 0, 30, 45, 60, 75 give 60 fps; 90 gives 116; max gives 120.
+- Observed, the same probe with fixed text (as a list scroll, text shaped once): 120 fps at uclamp 0.
+- So here the limit is schedutil, not the GPU: one render thread that sleeps until vsync half the time looks light,
+  the big cores stay low, and heavy frames take two refreshes. GPU devfreq (panthor, simple_ondemand, 265 to
+  1047 MHz) kept up. Whether panthor honours fence deadlines was not checked (not needed for this).
+- Fix: `tetris-boost` (rootfs, root service, inotify on user@1000's app.slice) sets `cpu.uclamp.min` 90 on each
+  `denial-*.scope` and opens the parents to `max`; `/etc/systemd/user/denial-.scope.d/50-tetris-cpu.conf`
+  (CPUWeight=100) makes systemd enable `cpu` below app.slice (it had only memory and pids, so scopes had no
+  `cpu.uclamp.min`). Seen: Settings' and a newly opened Clock's scope at 90.00, services (callaudio) at 0.
+  Clock open: big cores mostly 600/1600 MHz with or without it, about 0% CPU. Off: `systemctl disable --now
+  tetris-boost`.
+
 ### 2026-12-15: Torch tile (no new image)
 
 - Stock DT (`vault/phone/lk.dtb`): `lm3644@63` under `i2c6` (11e01000), pinctrl hwen-high/low on pinmux 0x9b00

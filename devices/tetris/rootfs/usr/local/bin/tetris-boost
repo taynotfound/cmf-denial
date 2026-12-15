@@ -1,0 +1,56 @@
+#!/usr/bin/python3
+# tetris-boost: apps started from Denial (each in user@1000's app.slice/denial-<app>-<pid>.scope) get a
+# minimum CPU utilization (cgroup v2 cpu.uclamp.min), so schedutil runs their frames on a big core near its top
+# clock. Without it a GPUI app with heavy frames settles at 60 Hz with the big cores near 1.1 GHz: its one render
+# thread waits for vsync half the time and so looks light (measured 2026-12-15: 60 fps at uclamp 0 to 75,
+# 116 at 90, 120 at max). The minimum counts only while the app's threads run, so an idle app costs nothing.
+# A cgroup's own minimum is capped by its parents', so the parents are opened up to "max" (they hold no tasks).
+import ctypes
+import os
+import struct
+import time
+
+BOOST = "90"
+USER = "/sys/fs/cgroup/user.slice/user-1000.slice"
+APPS = f"{USER}/user@1000.service/app.slice"
+PARENTS = ["/sys/fs/cgroup/user.slice", USER, f"{USER}/user@1000.service", APPS]
+IN_CREATE, IN_ISDIR, IN_DELETE_SELF = 0x100, 0x40000000, 0x400
+
+
+def put(path, value):
+    try:
+        with open(os.path.join(path, "cpu.uclamp.min"), "w") as f:
+            f.write(value)
+    except OSError:
+        pass  # gone already, or no cpu controller there
+
+
+def boost(name):
+    if name.startswith("denial-") and name.endswith(".scope"):
+        put(os.path.join(APPS, name), BOOST)
+
+
+libc = ctypes.CDLL(None, use_errno=True)
+while True:
+    if not os.path.isdir(APPS):
+        time.sleep(5)  # before login, or while user@1000 restarts
+        continue
+    for p in PARENTS:
+        put(p, "max")
+    fd = libc.inotify_init1(os.O_CLOEXEC)
+    libc.inotify_add_watch(fd, APPS.encode(), IN_CREATE | IN_DELETE_SELF)
+    for name in os.listdir(APPS):
+        boost(name)
+    gone = False
+    while not gone:
+        data = os.read(fd, 65536)
+        at = 0
+        while at < len(data):
+            _, mask, _, size = struct.unpack_from("iIII", data, at)
+            name = data[at + 16 : at + 16 + size].rstrip(b"\0").decode(errors="replace")
+            at += 16 + size
+            if mask & IN_DELETE_SELF or mask & 0x8000:  # IN_IGNORED: the watch is gone
+                gone = True
+            elif mask & IN_CREATE and mask & IN_ISDIR:
+                boost(name)
+    os.close(fd)
