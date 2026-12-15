@@ -138,7 +138,7 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    seen working. Web links open in Firefox for Android; desktop Firefox is hidden (too heavy for the CPU, user).
 5. **Display (7 of 8)** runs at 120 Hz; what the last point needs is not written down. Check brightness outdoors and
    HBM outside fingerprint use.
-6. **Denial (5 of 6):** Settings pages not yet gone through one by one. The saturation freeze is fixed in our
+6. **Denial (5 of 6):** Settings pages: main list, Display, Wi-Fi and Bluetooth looked at (fine); the rest set aside by the user (2026-12-15). The saturation freeze is fixed in our
    patch fork `[cmf-denial]` (seen 2026-12-15).
 
 ### Phase 8: Track B and the official image (2)
