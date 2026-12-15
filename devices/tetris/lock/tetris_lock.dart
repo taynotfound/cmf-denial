@@ -399,13 +399,21 @@ class _DotPainter extends CustomPainter {
     final faint = dim == null ? null : (Paint()..color = dim!);
     // A clear gap between dots, so they read as dots at arm's length.
     final r = pitch * 0.32;
-    for (var y = 0; y < glyph.length; y++) {
-      final row = glyph[y];
-      for (var x = 0; x < row.length; x++) {
-        final c = row[x];
-        final d = int.tryParse(c);
-        final paint = c == '#' ? on : c == 'a' ? hi : d != null ? (d <= level ? on : faint) : off;
-        if (paint != null) canvas.drawCircle(Offset((x + 0.5) * pitch, (y + 0.5) * pitch), r, paint);
+    // A soft dark halo under lit dots keeps them legible over a bright photo; on black it does not show.
+    final halo = Paint()
+      ..color = const Color(0xA0000000)
+      ..maskFilter = MaskFilter.blur(BlurStyle.normal, pitch * 0.45);
+    for (final shade in [true, false]) {
+      for (var y = 0; y < glyph.length; y++) {
+        final row = glyph[y];
+        for (var x = 0; x < row.length; x++) {
+          final c = row[x];
+          final d = int.tryParse(c);
+          final paint = c == '#' ? on : c == 'a' ? hi : d != null ? (d <= level ? on : faint) : off;
+          if (paint == null || (shade && paint == off)) continue;
+          final at = Offset((x + 0.5) * pitch, (y + 0.5) * pitch);
+          canvas.drawCircle(at, shade ? r * 1.7 : r, shade ? halo : paint);
+        }
       }
     }
   }

@@ -194,4 +194,12 @@ patch(f"{lockdir}/lock_screen_background.dart",
       (re.escape("    // A new mask may be for this wallpaper: read the cache again.\n    final masks = ref.watch(wallpaperDepthProvider);\n"),
        "    // A new mask may be for this wallpaper: read the cache again.\n    final masks = ref.watch(wallpaperDepthProvider);\n"
        "    if (!tetrisLockDepth.watch(ref)) return const SizedBox.shrink();\n"))
+# A lock wallpaper of its own (Settings → Lock screen) shows; the live wallpaper (tetris-dots) only when there is none.
+patch(f"{lockdir}/lock_screen_background.dart",
+      (re.escape("    final client =\n        output == null && ref.watch(mobileWallpaperClientProvider) != null;\n"),
+       "    final client =\n        output == null &&\n        custom == null &&\n        ref.watch(mobileWallpaperClientProvider) != null;\n"),
+      (re.escape("    // The cut belongs to the shell's picture, not to a wallpaper client's.\n    if (ref.watch(mobileWallpaperClientProvider) != null) {\n"),
+       "    // The cut belongs to the shell's picture, not to a wallpaper client's.\n"
+       "    if (WallpaperResource.fromPersistenceValue(settings.wallpaper) == null &&\n"
+       "        ref.watch(mobileWallpaperClientProvider) != null) {\n"))
 print("forked:", d)

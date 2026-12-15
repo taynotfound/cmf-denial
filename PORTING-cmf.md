@@ -44,8 +44,15 @@ Seen on the phone: `wallpaper-depth mask` on a camera photo finished, rc 0, 142 
 written. Load about 3, screenshots during the run showed the clock moving; no freeze. First run failed because the
 binary looks for models beside itself; the wrapper sets `WALLPAPER_DEPTH_MODELS`.
 Settings → Lock screen (CMF) → "Depth effect" (default on) hides the subject layer when off (patched
-`_LockDepthForeground`); built, not toggled yet. Not seen yet: the subject over the clock on the lock screen
-(needs a photo wallpaper chosen by the user).
+`_LockDepthForeground`).
+
+Seen with a test photo (CC0 corgi from Wikimedia Commons, `~/Pictures/Wallpapers/corgi-cc0.jpg`, set as the lock
+wallpaper with `useSystemWallpaper` false): Denial started `wallpaper-depth mask` itself; the mask is clean; on the
+lock screen the ears and head cover the time's dots, date and status stay in front. Depth effect off/on via the
+setting swaps that live. Two upstream checks hid a lock photo behind our live wallpaper (`tetris-dots` is a
+wallpaper client): the lock backdrop drew the client over the photo, and `_LockDepthForeground` returned nothing
+whenever a client exists. fork.py now applies both only when the lock has no wallpaper of its own.
+Dot text got a soft dark halo under lit dots: date and battery were hard to read over white fur.
 
 ### 2026-12-15: depth effect: wallpaper-depth finds PanVK, then freezes the screen (no new image)
 
