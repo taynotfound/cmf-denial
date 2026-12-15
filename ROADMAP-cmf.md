@@ -170,7 +170,10 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    the keyboard opening by itself on focus (Denial's compositor shows it after a tap only).
 12. **Drawer icons build from dots (2026-12-15):** each time the app drawer opens, every icon fills in dot by dot on
    the icon grid, in a scattered wave down the screen (0.9 s); Style (CMF) › Icons build from dots turns it off. Seen:
-   the drawer opens with whole icons afterwards. Not seen frame by frame (screenshots take about a second).
+   recorded with `wf-recorder` (installed on the phone 2026-12-15; full screen needs `-g "0,0 864x1920"`, the
+   output's logical size at scale 1.25): the dots build each icon, about 25 frames a second, as fast as the drawer's
+   slide. The first version clipped every tile with about 500 circles per frame and ran at about 12; now 32 dot masks
+   are drawn once and shared by all tiles.
 
 ### Phase 8: Track B and the official image (2)
 

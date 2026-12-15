@@ -3734,12 +3734,56 @@ class _TetrisDotBuildState extends ConsumerState<TetrisDotBuild> with SingleTick
   late final _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 900), value: 1);
   double _delay = 0;
 
+  // A tile's own build takes this share of the animation; the rest is the wave's delay down the screen.
+  static const _own = 0.7;
+  static const _frames = 32;
+
+  // The dot masks, drawn once and shared by every tile (all tiles are one size): a clip of hundreds of
+  // circles on every tile and frame made the drawer stutter (about 12 frames a second).
+  static List<ui.Image>? _masks;
+  static Size? _maskSize;
+  static double _maskScale = 1;
+
+  void _makeMasks(Size size, double scale) {
+    if (_maskSize == size && _maskScale == scale && _masks != null) return;
+    for (final m in _masks ?? const <ui.Image>[]) {
+      m.dispose();
+    }
+    final r = widget.icon(size);
+    final pitch = r.width * 11 / 256;
+    final first = r.left + r.width * 39.5 / 256, top = r.top + r.width * 39.5 / 256;
+    final white = Paint()..color = const Color(0xFFFFFFFF);
+    _masks = [
+      for (var k = 0; k < _frames; k++)
+        () {
+          final u = k / (_frames - 1) * _own; // this tile's time
+          final recorder = ui.PictureRecorder();
+          final canvas = Canvas(recorder)..scale(scale);
+          for (var cy = -3; cy <= 19; cy++) {
+            for (var cx = -3; cx <= 19; cx++) {
+              final noise = ((cx * 73856093) ^ (cy * 19349663)) % 1000 / 1000;
+              final p = ((u - noise * 0.25 - (cy + 3) / 23 * 0.15) / 0.3).clamp(0.0, 1.0);
+              if (p == 0) continue;
+              canvas.drawCircle(Offset(first + cx * pitch, top + cy * pitch), pitch * 0.75 * Curves.easeOutBack.transform(p), white);
+            }
+          }
+          if (u > 0.55) canvas.drawRect(Rect.fromLTRB(0, r.bottom, size.width, size.height), white);
+          return recorder.endRecording().toImageSync((size.width * scale).ceil(), (size.height * scale).ceil());
+        }(),
+    ];
+    _maskSize = size;
+    _maskScale = scale;
+  }
+
   void _start() {
     if (!mounted || !tetrisDrawerBuild.read(ref.read(shellSettingsProvider))) return;
     final box = context.findRenderObject();
-    final screen = MediaQuery.sizeOf(context).height;
-    _delay = box is RenderBox && box.hasSize && screen > 0
-        ? (box.localToGlobal(Offset.zero).dy / screen).clamp(0.0, 1.0) * 0.3
+    if (box is! RenderBox || !box.hasSize) return;
+    _makeMasks(box.size, MediaQuery.devicePixelRatioOf(context));
+    final screen = MediaQuery.sizeOf(context);
+    final at = box.localToGlobal(Offset.zero);
+    _delay = screen.height > 0
+        ? (at.dy / screen.height).clamp(0.0, 1.0) * 0.25 + (at.dx / screen.width).clamp(0.0, 1.0) * 0.05
         : 0;
     _t.forward(from: 0);
   }
@@ -3762,40 +3806,22 @@ class _TetrisDotBuildState extends ConsumerState<TetrisDotBuild> with SingleTick
   Widget build(BuildContext context) => AnimatedBuilder(
         animation: _t,
         child: widget.child,
-        builder: (context, child) => _t.isCompleted
-            ? child!
-            : ClipPath(clipper: _DotBuildClip(_t.value, _delay, widget.icon, identityHashCode(this)), child: child),
+        builder: (context, child) {
+          final u = _t.value - _delay;
+          final masks = _masks;
+          if (_t.isCompleted || u >= _own || masks == null) return child!;
+          if (u <= 0) return Opacity(opacity: 0, child: child);
+          final mask = masks[(u / _own * (_frames - 1)).round()];
+          return ShaderMask(
+            blendMode: BlendMode.dstIn,
+            shaderCallback: (b) => ImageShader(
+              mask,
+              TileMode.decal,
+              TileMode.decal,
+              (Matrix4.translationValues(b.left, b.top, 0)..multiply(Matrix4.diagonal3Values(1 / _maskScale, 1 / _maskScale, 1))).storage,
+            ),
+            child: child,
+          );
+        },
       );
-}
-
-class _DotBuildClip extends CustomClipper<Path> {
-  _DotBuildClip(this.t, this.delay, this.icon, this.seed);
-
-  final double t;
-  final double delay;
-  final Rect Function(Size) icon;
-  final int seed;
-
-  @override
-  Path getClip(Size size) {
-    final r = icon(size);
-    // The dot icons' grid (icons.py, bold): 11 px cells from 34 px on a 256 px icon, here stretched over the tile.
-    final pitch = r.width * 11 / 256;
-    final first = r.left + r.width * 39.5 / 256, top = r.top + r.width * 39.5 / 256;
-    final path = Path();
-    for (var cy = -3; cy <= 19; cy++) {
-      for (var cx = -3; cx <= 19; cx++) {
-        final noise = ((cx * 73856093) ^ (cy * 19349663) ^ seed) % 1000 / 1000;
-        final p = ((t - delay - noise * 0.25 - (cy + 3) / 23 * 0.15) / 0.3).clamp(0.0, 1.0);
-        if (p == 0) continue;
-        final radius = pitch * 0.75 * Curves.easeOutBack.transform(p);
-        path.addOval(Rect.fromCircle(center: Offset(first + cx * pitch, top + cy * pitch), radius: radius));
-      }
-    }
-    if (t > delay + 0.55) path.addRect(Rect.fromLTRB(0, r.bottom, size.width, size.height));
-    return path;
-  }
-
-  @override
-  bool shouldReclip(_DotBuildClip old) => old.t != t || old.delay != delay;
 }
