@@ -232,4 +232,29 @@ patch("lib/src/widgets/mobile_notification_banner.dart",
       (re.escape("                : null,\n          ),\n        ),\n      ),\n    );"),
        "                : null,\n          )),\n        ),\n      ),\n    );"))
 
+# Unlock: an accent dot seam rides the edge between lock screen and home. App launch: icons squeeze
+# under the finger and spring back; a ring of dots bursts out when a window opens from one.
+patch("lib/src/core/shell_secure_stage.dart",
+      (re.escape("import 'dart:async' show Timer;\n"),
+       "import 'dart:async' show Timer;\nimport '../widgets/lock/tetris_lock.dart' show TetrisUnlockSeam;\n"),
+      (re.escape("              if (currentLockLayer != null && overLock != null) overLock!,\n"),
+       "              if (currentLockLayer != null) TetrisUnlockSeam(slide: slide),\n"
+       "              if (currentLockLayer != null && overLock != null) overLock!,\n"))
+patch("lib/src/launcher/widgets/home_app_tile.dart",
+      (re.escape("import 'home_item_icon.dart';\n"),
+       "import 'home_item_icon.dart';\nimport '../../widgets/lock/tetris_lock.dart' show TetrisTilePress;\n"),
+      (re.escape("      excludeSemantics: true,\n      child: Column(\n"),
+       "      excludeSemantics: true,\n      child: TetrisTilePress(child: Column(\n"),
+      (re.escape("        ],\n      ),\n    );\n  }\n}"),
+       "        ],\n      )),\n    );\n  }\n}"),
+      )
+patch("lib/src/widgets/app_flight_layer.dart",
+      (re.escape("import '../launcher/widgets/launcher_icon.dart';\n"),
+       "import '../launcher/widgets/launcher_icon.dart';\nimport 'lock/tetris_lock.dart' show TetrisLaunchBurst;\n"),
+      (re.escape("                          fadeOverlay: true,\n                        ),\n                ),\n              ),\n"),
+       "                          fadeOverlay: true,\n                        ),\n                ),\n              ),\n"
+       "            for (final flight in _flights)\n"
+       "              if (flight.label != null && flight.hasIcon)\n"
+       "                TetrisLaunchBurst(key: ObjectKey(flight), at: flight.anchor),\n"))
+
 print("forked:", d)

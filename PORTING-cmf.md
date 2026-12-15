@@ -32,6 +32,17 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: unlock and app launch animations (no new image)
+
+Built and installed, no errors in the shell log; not seen by eye (each lasts under 0.7 s, screenshots
+come too late):
+- Unlock: `TetrisUnlockSeam` over Denial's slide (`shell_secure_stage.dart`): a shimmering row of accent
+  dots with a glow on the edge between the lock screen and home, brightest halfway, sparks below it.
+- App launch: home icons squeeze to 0.88 under the finger and spring back (elasticOut,
+  `home_app_tile.dart`); a burst of 12 accent and 8 white dots from the icon, drawn above the flying card
+  in `app_flight_layer.dart` (a burst at the home tile was hidden under the card).
+Settings → Style (CMF): "Unlock seam", "App launch".
+
 ### 2026-12-15: notification animations (no new image)
 
 Seen on the phone: with Do Not Disturb briefly off (the user's setting, put back on right after), a

@@ -38,6 +38,8 @@ const tetrisLockWeather = SwitchOption('tetris_lock.weather', initial: true);
 const tetrisAnimations = SwitchOption('tetris_style.animations', initial: true);
 const tetrisNotifyFx = SwitchOption('tetris_style.notify_fx', initial: true);
 const tetrisUnreadDots = SwitchOption('tetris_style.unread_dots', initial: true);
+const tetrisUnlockFx = SwitchOption('tetris_style.unlock_fx', initial: true);
+const tetrisLaunchFx = SwitchOption('tetris_style.launch_fx', initial: true);
 
 /// App icons (devices/tetris/rice/icons.py reads it) and the status bar's glyphs as dots.
 const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
@@ -135,6 +137,16 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisUnreadDots,
       label: 'Notification dots on the clocks',
       description: 'One orange dot per app with unread notifications; a new one lands with a ripple',
+    ),
+    SettingsRow(
+      tetrisUnlockFx,
+      label: 'Unlock seam',
+      description: 'A glowing row of dots rides the edge as the lock screen slides away',
+    ),
+    SettingsRow(
+      tetrisLaunchFx,
+      label: 'App launch',
+      description: 'Icons squeeze under your finger and spring back; a ring of dots bursts as an app opens',
     ),
     SettingsRow(
       tetrisDotIcons,
@@ -942,6 +954,158 @@ class _BannerDotsPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_BannerDotsPainter old) => old.accent != accent || old.timed != timed;
+}
+
+/// Over the unlock slide: a row of accent dots on the edge between the lock screen going up and home
+/// coming up, brightest halfway, with sparks trailing below it. [slide] runs 0 (locked) to 1 (home).
+class TetrisUnlockSeam extends ConsumerWidget {
+  const TetrisUnlockSeam({super.key, required this.slide});
+
+  final double slide;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    if (slide <= 0 || slide >= 1 || !tetrisUnlockFx.watch(ref)) return const SizedBox.shrink();
+    final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+    return IgnorePointer(
+      child: RepaintBoundary(child: CustomPaint(size: Size.infinite, painter: _SeamPainter(slide, accent))),
+    );
+  }
+}
+
+class _SeamPainter extends CustomPainter {
+  _SeamPainter(this.slide, this.accent);
+
+  final double slide;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    const pitch = 18.0;
+    final y = size.height * (1 - slide);
+    final strength = math.sin(math.pi * slide);
+    final n = (size.width / pitch).ceil();
+    final glow = Paint()
+      ..color = accent.withValues(alpha: 0.45 * strength)
+      ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 14);
+    canvas.drawRect(Rect.fromLTRB(0, y - 6, size.width, y + 6), glow);
+    final dot = Paint();
+    for (var i = 0; i < n; i++) {
+      final x = (i + 0.5) * pitch;
+      // A wave along the seam so it shimmers instead of reading as a line.
+      final w = 0.6 + 0.4 * math.sin(i * 0.7 + slide * 18);
+      dot.color = Color.lerp(accent, const Color(0xFFFFFFFF), 0.35 * w)!.withValues(alpha: strength * w);
+      canvas.drawCircle(Offset(x, y), 3.2, dot);
+      // Sparks: a few columns leave dots behind under the seam, fading with distance.
+      final h = (i * 7919) % 13;
+      if (h < 5) {
+        for (var k = 1; k <= 3; k++) {
+          final sy = y + k * pitch * (0.8 + h * 0.15);
+          if (sy > size.height) break;
+          dot.color = accent.withValues(alpha: strength * 0.55 / k);
+          canvas.drawCircle(Offset(x, sy), 2.6 - k * 0.5, dot);
+        }
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_SeamPainter old) => old.slide != slide || old.accent != accent;
+}
+
+/// A home icon that squeezes under the finger and springs back when let go.
+class TetrisTilePress extends ConsumerStatefulWidget {
+  const TetrisTilePress({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  ConsumerState<TetrisTilePress> createState() => _TetrisTilePressState();
+}
+
+class _TetrisTilePressState extends ConsumerState<TetrisTilePress> {
+  bool _down = false;
+
+  void _set(bool down) {
+    if (_down != down) setState(() => _down = down);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!tetrisLaunchFx.watch(ref)) return widget.child;
+    return Listener(
+      onPointerDown: (_) => _set(true),
+      onPointerUp: (_) => _set(false),
+      onPointerCancel: (_) => _set(false),
+      child: AnimatedScale(
+        scale: _down ? 0.88 : 1,
+        duration: Duration(milliseconds: _down ? 110 : 520),
+        curve: _down ? Curves.easeOutCubic : Curves.elasticOut,
+        child: widget.child,
+      ),
+    );
+  }
+}
+
+/// Over an app's card as it flies out of its home icon: a ring of accent dots bursts from [at], the icon.
+class TetrisLaunchBurst extends ConsumerStatefulWidget {
+  const TetrisLaunchBurst({super.key, required this.at});
+
+  final Rect at;
+
+  @override
+  ConsumerState<TetrisLaunchBurst> createState() => _TetrisLaunchBurstState();
+}
+
+class _TetrisLaunchBurstState extends ConsumerState<TetrisLaunchBurst> with SingleTickerProviderStateMixin {
+  late final _t = AnimationController(vsync: this, duration: const Duration(milliseconds: 650))..forward();
+
+  @override
+  void dispose() {
+    _t.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (!tetrisLaunchFx.watch(ref)) return const SizedBox.shrink();
+    final accent = _accents[tetrisLockAccent.watch(ref)] ?? _accents['orange']!;
+    return Positioned.fromRect(
+      rect: Rect.fromCenter(center: widget.at.center, width: 300, height: 300),
+      child: IgnorePointer(child: CustomPaint(painter: _BurstPainter(_t, accent))),
+    );
+  }
+}
+
+class _BurstPainter extends CustomPainter {
+  _BurstPainter(this.t, this.accent) : super(repaint: t);
+
+  final Animation<double> t;
+  final Color accent;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final v = t.value;
+    if (v >= 1) return;
+    final c = size.center(Offset.zero);
+    final out = Curves.easeOutCubic.transform(v);
+    final dot = Paint();
+    // Two rings: an inner fast one in white, an outer slower one in the accent.
+    for (final (ring, count, reach, color, r) in [
+      (0, 12, 120.0, accent, 4.5),
+      (1, 8, 80.0, const Color(0xFFFFFFFF), 3.2),
+    ]) {
+      for (var i = 0; i < count; i++) {
+        final a = 2 * math.pi * i / count + ring * math.pi / count + v * 0.6;
+        final d = 34 + reach * out;
+        dot.color = color.withValues(alpha: (1 - v) * (1 - v));
+        canvas.drawCircle(c + Offset(math.cos(a), math.sin(a)) * d, r * (1 - v * 0.6), dot);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_BurstPainter old) => old.accent != accent;
 }
 
 /// The status battery; while charging its empty cells fill one by one, over and over, up to full.
