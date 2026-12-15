@@ -32,6 +32,16 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-15: status bar shade (no new image)
+
+The user: the status bar is hard to read on the corgi photo. New Style (CMF) → Status bar shade
+(`tetris_style.status_scrim`, default on): a gradient from black 65 % to clear, top padding + 88 px
+tall, behind the status bar while no app is open (status_bar.dart) and on the lock screen
+(lock_screen_pane.dart, fades with the ambient state). Seen on home at 14:40: time and battery on a
+dark band. First try at 50 % was too faint. Not seen: the lock screen band.
+Also seen after unlocking: with Accent colour From wallpaper, Denial's shade tiles and sliders are
+in the photo's yellow, and the home icons follow the accent.
+
 ### 2026-12-15: accent from the wallpaper, everywhere (no new image)
 
 Double tap to sleep: already in Denial (home background and lock screen, `blankDisplays`). Seen: a

@@ -283,4 +283,20 @@ patch("lib/src/launcher/widgets/home_item_icon.dart",
       (re.escape("                    child: LauncherIcon.of(apps[index]),"),
        "                    child: TetrisIconTint(child: LauncherIcon.of(apps[index])),"))
 
+# A soft dark band behind the status bar on home and the lock screen (Style (CMF) → Status bar shade).
+patch("lib/src/widgets/shade/status_bar.dart",
+      (re.escape("import 'shade_expansion_motion.dart';\n"),
+       "import 'shade_expansion_motion.dart';\nimport '../lock/tetris_lock.dart' show TetrisStatusScrim;\n"),
+      (re.escape("                      children: geometry.collapsedForeground(foreground),\n"),
+       "                      children: [\n"
+       "                        TetrisStatusScrim(\n"
+       "                          show: ref.watch(referenceShellProvider.select((s) => s.foregroundWindow == null)),\n"
+       "                        ),\n"
+       "                        ...geometry.collapsedForeground(foreground),\n"
+       "                      ],\n"))
+patch(f"{lockdir}/lock_screen_pane.dart",
+      (re.escape("              if (lockSettings.showSystemStatus)\n                _AmbientHidden(\n"),
+       "              _AmbientHidden(opacity: _ambientHidden, child: const TetrisStatusScrim()),\n"
+       "              if (lockSettings.showSystemStatus)\n                _AmbientHidden(\n"))
+
 print("forked:", d)

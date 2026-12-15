@@ -54,6 +54,7 @@ const tetrisDotIcons = SwitchOption('tetris_icons.dots', initial: true);
 const tetrisDotIconGrid = ChoiceOption('tetris_icons.grid', initial: 'bold');
 const tetrisIconTint = ChoiceOption('tetris_icons.tint', initial: 'accent');
 const tetrisAccentMode = ChoiceOption('tetris_style.accent', initial: 'orange');
+const tetrisStatusScrim = SwitchOption('tetris_style.status_scrim', initial: true);
 
 /// The status bar's time and battery percentage and the shade's clock and date in the 5×7 dots.
 const tetrisDotText = SwitchOption('tetris_style.dot_text', initial: true);
@@ -163,6 +164,11 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       description: 'Orange, or a colour taken from the lock screen photo, like Material You: clocks, animations, icons '
           'and Denial\'s own accent (shade, Settings, switches) all follow it',
       choices: {'orange': 'Orange', 'wallpaper': 'From wallpaper'},
+    ),
+    SettingsRow(
+      tetrisStatusScrim,
+      label: 'Status bar shade',
+      description: 'A soft dark band behind the status bar on home and the lock screen, so it reads on bright photos',
     ),
     SettingsRow(
       tetrisAnimations,
@@ -1610,6 +1616,42 @@ class _TetrisIconTintState extends ConsumerState<TetrisIconTint> {
           child: child,
         );
       },
+    );
+  }
+}
+
+/// A soft dark band behind the status bar, for bright wallpapers (Style (CMF) → Status bar shade). A Stack child.
+class TetrisStatusScrim extends ConsumerWidget {
+  const TetrisStatusScrim({super.key, this.show = true});
+
+  /// False while an app is open: its own colour is behind the bar then.
+  final bool show;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final on = show && tetrisStatusScrim.watch(ref);
+    final height = MediaQuery.paddingOf(context).top + 88;
+    return Positioned(
+      top: 0,
+      left: 0,
+      right: 0,
+      height: height,
+      child: IgnorePointer(
+        child: AnimatedOpacity(
+          opacity: on ? 1 : 0,
+          duration: const Duration(milliseconds: 250),
+          child: const DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Color(0xA6000000), Color(0x66000000), Color(0x00000000)],
+                stops: [0, 0.45, 1],
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
