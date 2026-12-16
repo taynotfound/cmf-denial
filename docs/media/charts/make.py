@@ -1,0 +1,253 @@
+#!/usr/bin/env python3
+"""Draws the README's charts and infographics as SVG, from ROADMAP-cmf.md, git history and the measurements below.
+
+    python3 docs/media/charts/make.py
+
+Each SVG carries its own light and dark colours (prefers-color-scheme), so one file reads on GitHub in both themes.
+Only measured numbers go in; a figure that is expected rather than measured says so in its label.
+"""
+import datetime as dt
+import re
+import statistics
+import subprocess
+from html import escape
+from pathlib import Path
+
+HERE = Path(__file__).resolve().parent
+TOP = HERE.parents[2]
+
+STYLE = """<style>
+  .t1 { fill: #191919; } .t2 { fill: #666666; } .grid { stroke: #e3e3e3; } .track { fill: #e6e6e6; }
+  .acc { fill: #f06414; } .accs { stroke: #f06414; } .card { fill: #f6f6f6; stroke: #e3e3e3; }
+  .off { fill: #d4d4d4; } .box { fill: #fafafa; stroke: #d0d0d0; } .boxacc { fill: #fff1e8; stroke: #f06414; }
+  @media (prefers-color-scheme: dark) {
+    .t1 { fill: #efefef; } .t2 { fill: #9c9c9c; } .grid { stroke: #2c2c2c; } .track { fill: #2a2a2a; }
+    .acc { fill: #ff6a13; } .accs { stroke: #ff6a13; } .card { fill: #161616; stroke: #2c2c2c; }
+    .off { fill: #3a3a3a; } .box { fill: #141414; stroke: #333333; } .boxacc { fill: #2a1608; stroke: #ff6a13; }
+  }
+  text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
+  .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
+</style>"""
+
+
+def svg(name, w, h, body, title):
+    out = (f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
+           f'aria-label="{escape(title)}"><title>{escape(title)}</title>{STYLE}{body}</svg>\n')
+    (HERE / name).write_text(out)
+
+
+def text(x, y, s, cls="t1", size=14, anchor="start", weight=400, extra=""):
+    return (f'<text x="{x}" y="{y}" class="{cls}" font-size="{size}" text-anchor="{anchor}" '
+            f'font-weight="{weight}" {extra}>{escape(str(s))}</text>')
+
+
+def bar(x, y, w, h, cls):
+    """A horizontal bar, 4 px rounded at its data end, square at the baseline."""
+    if w <= 0:
+        return ""
+    r = min(4, w, h / 2)
+    return (f'<path class="{cls}" d="M{x},{y} h{w - r} a{r},{r} 0 0 1 {r},{r} v{h - 2 * r} '
+            f'a{r},{r} 0 0 1 -{r},{r} h-{w - r} z"/>')
+
+
+def roadmap():
+    rows = []
+    for line in (TOP / "ROADMAP-cmf.md").read_text().splitlines():
+        m = re.match(r"\|\s*([^|]+?)\s*\|\s*(\d+)\s*\|\s*(\d+)\s*\|", line)
+        if m:
+            rows.append((m[1], int(m[2]), int(m[3])))
+    assert sum(r[1] for r in rows) == 100, "the score's weights add up to 100"
+    return rows
+
+
+def history():
+    """(time, percent) for each change of the score in ROADMAP-cmf.md."""
+    log = subprocess.run(["git", "-C", TOP, "log", "--reverse", "--format=%H %aI", "--", "ROADMAP-cmf.md"],
+                         capture_output=True, text=True, check=True).stdout.split("\n")
+    out = []
+    for line in filter(None, log):
+        h, when = line.split()
+        body = subprocess.run(["git", "-C", TOP, "show", f"{h}:ROADMAP-cmf.md"], capture_output=True, text=True).stdout
+        m = re.search(r"\*\*(\d+) % under Denial", body)
+        if m and (not out or out[-1][1] != int(m[1])):
+            out.append((dt.datetime.fromisoformat(when), int(m[1])))
+    return out
+
+
+def hero(rows, commits, images):
+    done = sum(r[2] for r in rows)
+    w, h = 920, 330
+    b = [text(0, 112, f"{done} %", "acc", 100, weight=700),
+         text(4, 150, "of the phone works under Denial", "t1", 22, weight=600),
+         text(4, 176, "21 areas, credited only when seen working", "t2", 15)]
+    # 100 points as a dot matrix, filled area by area.
+    x0, y0, step = 528, 40, 20
+    for k in range(100):
+        cx, cy = x0 + (k % 20) * step, y0 + (k // 20) * step
+        b.append(f'<circle cx="{cx}" cy="{cy}" r="7.5" class="{"acc" if k < done else "off"}"/>')
+    b.append(text(x0 - 8, y0 + 5 * step + 6, "one dot per point of 100 · orange: working", "t2", 13))
+    stats = [("4 days", "first boot to now"), (f"{commits}", "commits"), (f"{images}", "kernel test images"),
+             ("31", "kernel and DT patches")]
+    for i, (big, small) in enumerate(stats):
+        x = i * 232
+        b.append(f'<rect x="{x}" y="226" width="216" height="78" rx="10" class="card"/>')
+        b.append(text(x + 20, 266, big, "t1", 30, weight=700))
+        b.append(text(x + 20, 290, small, "t2", 14))
+    svg("hero.svg", w, h, "".join(b), f"{done} % of the CMF Phone 1 works under Denial")
+
+
+def score(rows):
+    rows = sorted(rows, key=lambda r: (-r[1], -r[2]))
+    left, width, rh = 330, 520, 30
+    h = 60 + rh * len(rows) + 20
+    b = [text(0, 24, "Score per area", "t1", 18, weight=700),
+         text(0, 46, "bar length: the area's weight · orange: points seen working", "t2", 13)]
+    unit = width / max(r[1] for r in rows)
+    for i, (area, weight, got) in enumerate(rows):
+        y = 64 + i * rh
+        b.append(text(left - 14, y + 15, area, "t1", 13.5, "end"))
+        b.append(bar(left, y, weight * unit, 18, "track"))
+        b.append(bar(left, y, got * unit, 18, "acc"))
+        b.append(text(left + weight * unit + 10, y + 14, f"{got} / {weight}", "mono t2", 12.5))
+    svg("score.svg", 920, h, "".join(b), "Score per area")
+
+
+def progress(points):
+    w, h, l, r, t, btm = 920, 320, 56, 30, 60, 50
+    t0, t1 = points[0][0], max(points[-1][0], points[0][0] + dt.timedelta(hours=1))
+    span = (t1 - t0).total_seconds()
+    X = lambda when: l + (when - t0).total_seconds() / span * (w - l - r)
+    Y = lambda p: t + (100 - p) / 100 * (h - t - btm)
+    b = [text(0, 24, "Progress", "t1", 18, weight=700),
+         text(0, 46, "score after each change to the roadmap, in percent", "t2", 13)]
+    for p in (0, 25, 50, 75, 100):
+        b.append(f'<line x1="{l}" x2="{w - r}" y1="{Y(p)}" y2="{Y(p)}" class="grid" stroke-width="1"/>')
+        b.append(text(l - 10, Y(p) + 4, p, "t2", 12, "end"))
+    day = dt.datetime.combine(t0.date() + dt.timedelta(days=1), dt.time(), t0.tzinfo)
+    while day < t1:
+        b.append(f'<line x1="{X(day)}" x2="{X(day)}" y1="{t}" y2="{h - btm}" class="grid" stroke-width="1"/>')
+        day += dt.timedelta(days=1)
+    day = t0.date()
+    while day <= t1.date():
+        a = max(t0, dt.datetime.combine(day, dt.time(), t0.tzinfo))
+        e = min(t1, dt.datetime.combine(day + dt.timedelta(days=1), dt.time(), t0.tzinfo))
+        b.append(text((X(a) + X(e)) / 2, h - btm + 22, day.strftime("%a %d %b"), "t2", 12, "middle"))
+        day += dt.timedelta(days=1)
+    d = f"M{X(points[0][0])},{Y(points[0][1])}"
+    for when, p in points[1:]:
+        d += f" H{X(when)} V{Y(p)}"
+    d += f" H{X(t1)}"
+    b.append(f'<path d="{d}" fill="none" class="accs" stroke-width="2.5" stroke-linejoin="round"/>')
+    for when, p in (points[0], points[-1]):
+        b.append(f'<circle cx="{X(when)}" cy="{Y(p)}" r="5" class="acc"/>')
+    b.append(text(X(points[0][0]) + 10, Y(points[0][1]) - 8, f"{points[0][1]} %", "t1", 14, weight=600))
+    b.append(text(X(points[-1][0]) - 10, Y(points[-1][1]) - 12, f"{points[-1][1]} %", "t1", 14, "end", 600))
+    svg("progress.svg", w, h, "".join(b), "Score over time")
+
+
+def power():
+    # PORTING-cmf.md, phase 3 table (tetris-0053, battery, 2026-12-15).
+    states = [("Awake, screen on, Denial idle", 134), ("Asleep: logind suspend, as Denial does it", 79),
+              ("Asleep: rtcwake -m freeze", 69)]
+    left, width, rh = 300, 420, 54
+    h = 70 + rh * len(states) + 30
+    b = [text(0, 24, "Battery drain", "t1", 18, weight=700),
+         text(0, 46, "average current, measured on battery · hours from a full 5000 mAh battery", "t2", 13)]
+    unit = width / 140
+    for i, (what, ma) in enumerate(states):
+        y = 70 + i * rh
+        b.append(text(left - 14, y + 19, what, "t1", 13.5, "end"))
+        b.append(bar(left, y, ma * unit, 26, "acc"))
+        b.append(text(left + ma * unit + 12, y + 18, f"{ma} mA", "t1", 14, weight=600))
+        b.append(text(left + ma * unit + 80, y + 18, f"≈ {5000 / ma:.0f} h", "t2", 13))
+    b.append(text(0, h - 8, "Sleep halves the drain. The floor is the next target: the SoC does not reach its deep "
+                  "idle state yet.", "t2", 12.5))
+    svg("power.svg", 920, h, "".join(b), "Battery drain awake and asleep")
+
+
+def night():
+    ev = []
+    for line in (HERE / "night-2026-12-16.tsv").read_text().splitlines():
+        if line and not line.startswith("#"):
+            t, kind = line.split("\t")
+            ev.append((float(t), kind))
+    start = dt.datetime(2026, 12, 16, 1, 0, tzinfo=dt.timezone(dt.timedelta(hours=1))).timestamp()
+    end = start + 5 * 3600
+    sleeps, entry = [], None
+    for t, kind in ev:
+        if kind != "exit":
+            entry = t
+        elif entry is not None:
+            sleeps.append((entry, t))
+            entry = None
+    asleep = sum(b - a for a, b in sleeps)
+    share = asleep / (end - start) * 100
+    gaps = [b[0] - a[1] for a, b in zip(sleeps, sleeps[1:])]
+    w, l, r = 920, 0, 0
+    X = lambda t: l + (t - start) / (end - start) * (w - l - r)
+    b = [text(0, 24, "One night on battery", "t1", 18, weight=700),
+         text(0, 46, "2026-12-16, 01:00 to 06:00, screen off · from the kernel's suspend entries and exits", "t2", 13),
+         f'<rect x="{l}" y="70" width="{w - l - r}" height="44" class="off"/>']
+    for a, e in sleeps:
+        b.append(f'<rect x="{X(a):.2f}" y="70" width="{max(0.8, X(e) - X(a)):.2f}" height="44" class="acc"/>')
+    for hour in range(5):
+        x = X(start + hour * 3600)
+        b.append(text(x, 134, f"0{hour + 1}:00", "t2", 12, "start" if hour == 0 else "middle"))
+    b.append(text(w, 134, "06:00", "t2", 12, "end"))
+    b.append(f'<rect x="0" y="152" width="14" height="14" rx="3" class="acc"/>' + text(22, 164, "asleep", "t1", 13))
+    b.append(f'<rect x="90" y="152" width="14" height="14" rx="3" class="off"/>' + text(112, 164, "awake", "t1", 13))
+    stats = [(f"{share:.0f} %", "of the night asleep"), (f"{len(sleeps)}", "wakes in five hours"),
+             (f"{statistics.median([e - a for a, e in sleeps]):.0f} s", "median sleep before a wake"),
+             (f"{statistics.median(gaps):.0f} s", "awake after each wake")]
+    for i, (big, small) in enumerate(stats):
+        x = i * 232
+        b.append(f'<rect x="{x}" y="186" width="216" height="74" rx="10" class="card"/>')
+        b.append(text(x + 16, 222, big, "t1", 26, weight=700))
+        b.append(text(x + 16, 246, small, "t2", 12.5))
+    b.append(text(0, 290, "Fix (denial-cmf patch 0006): after a wake nobody asked for, sleep again after 15 s. "
+                  "Expected about 89 % asleep; not measured yet.", "t2", 12.5))
+    svg("night.svg", w, 300, "".join(b), f"One night on battery: {share:.0f} % asleep")
+
+
+def architecture():
+    w, h = 920, 520
+    b = [text(0, 24, "What runs on the phone", "t1", 18, weight=700),
+         text(0, 46, "orange: written or patched in this repository", "t2", 13)]
+
+    def box(x, y, bw, bh, title, sub, ours=False):
+        b.append(f'<rect x="{x}" y="{y}" width="{bw}" height="{bh}" rx="10" class="{"boxacc" if ours else "box"}" '
+                 'stroke-width="1.5"/>')
+        b.append(text(x + 14, y + 25, title, "t1", 14.5, weight=650))
+        for i, line in enumerate(sub):
+            b.append(text(x + 14, y + 45 + i * 17, line, "t2", 12))
+
+    box(0, 66, 290, 92, "Denial shell", ["deniald compositor, Flutter UI", "6 patches: denial-cmf"], True)
+    box(305, 66, 300, 92, "Apps for the port", ["Clock, Camera, Calls, Weather, Notes,", "Assistant, Settings → Style"], True)
+    box(620, 66, 300, 92, "Android apps", ["Droidloom container", "GPS through tetris-location"], True)
+    box(0, 172, 920, 76, "Arch Linux ARM · systemd · phonewave services",
+        ["tetris-modem, tetris-location, tetris-btpower, tetris-watch, tetris-lmk, cmf-bluetooth, cmf-gnss …"], True)
+    box(0, 262, 920, 76, "Linux 7.2: cmf-mainline (MT6878-Mainline series)",
+        ["+ 18 driver patches and 13 device-tree patches: Panthor GPU, display, UFS, Wi-Fi, BT, modem, sensors"], True)
+    box(0, 352, 445, 76, "Boot shim on boot_a", ["LK hands over; modem reservations checked"], True)
+    box(475, 352, 445, 76, "Stock bootloader (LK, preloader)", ["never written: no fastboot boot, flash only"])
+    box(0, 442, 920, 70, "CMF Phone 1 · MediaTek Dimensity 7300 (MT6878) · Mali-G615 MC2 · 8 GB · UFS",
+        ["MT6375 charger and gauge, MT6685 PMIC and RTC, connsys Wi-Fi/BT with MT6637 GNSS, modem (CCCI)"])
+    svg("architecture.svg", w, h, "".join(b), "Software stack on the CMF Phone 1")
+
+
+def main():
+    rows = roadmap()
+    commits = subprocess.run(["git", "-C", TOP, "rev-list", "--count", "HEAD"], capture_output=True, text=True,
+                             check=True).stdout.strip()
+    porting = (TOP / "PORTING-cmf.md").read_text()
+    images = max(int(n) for n in re.findall(r"`tetris-(0\d{3})`", porting))
+    hero(rows, commits, images)
+    score(rows)
+    progress(history())
+    power()
+    night()
+    architecture()
+
+
+if __name__ == "__main__":
+    main()
