@@ -3,6 +3,7 @@
 # patches (devices/tetris/cmf-mainline/ and devices/tetris/kernel/).
 #
 # usage: tools/build-kernel.sh NNNN
+#        KERNEL_BRANCH=tetris/v7.3 tools/build-kernel.sh NNNN   (Track B kernel)
 #   writes vault/images/tetris-NNNN/boot.img
 #
 # Needs: refs/cmf-mainline (tools/fetch-references.sh cmf-mainline), clang/lld,
@@ -37,6 +38,16 @@ cp "$TOP"/devices/tetris/kernel/*.patch "$SRC/kernel/patches/"
 # cmf-dmarea is only for the reserved-file root in Android's /data, which this
 # phone does not use; drop it so no aarch64 gcc is needed.
 sed -i -e '/cmf-dmarea/d' "$SRC/scripts/build-kernel.sh"
+# Track B: KERNEL_BRANCH names a branch of out/kernel/linux (tetris/v7.3, our patches on linux-perpetua) to
+# build instead of cmf-mainline's base commit and patch series. Everything else stays the same.
+if [ -n "${KERNEL_BRANCH:-}" ]; then
+    git -C "$WORK/linux" rev-parse -q --verify "$KERNEL_BRANCH^{commit}" >/dev/null
+    sed -i -e '/^git -C linux checkout -q "\$BASE_COMMIT"$/d' -e '/^git -C linux checkout -q -B cmf "\$BASE_COMMIT"$/d' \
+        -e "s|^git -C linux -c user.name=build .* am .*|git -C linux checkout -q --detach $KERNEL_BRANCH|" \
+        "$SRC/scripts/build-kernel.sh"
+    grep -q "checkout -q --detach $KERNEL_BRANCH" "$SRC/scripts/build-kernel.sh"
+    ! grep -q 'BASE_COMMIT"$' "$SRC/scripts/build-kernel.sh"
+fi
 # The device's boot tail (devices/tetris/boot/tail) goes into the initramfs as /tail.
 python3 - "$SRC/scripts/build-kernel.sh" "$TOP/devices/tetris/boot/tail" <<'EOF'
 import os, sys
