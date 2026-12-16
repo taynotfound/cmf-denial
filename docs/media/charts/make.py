@@ -19,11 +19,11 @@ TOP = HERE.parents[2]
 STYLE = """<style>
   .t1 { fill: #191919; } .t2 { fill: #666666; } .grid { stroke: #e3e3e3; } .track { fill: #e6e6e6; }
   .acc { fill: #f06414; } .accs { stroke: #f06414; } .card { fill: #f6f6f6; stroke: #e3e3e3; }
-  .off { fill: #d4d4d4; } .arrow { stroke: #8a8a8a; } .arrowhead { fill: #8a8a8a; } .box { fill: #fafafa; stroke: #d0d0d0; } .boxacc { fill: #fff1e8; stroke: #f06414; }
+  .off { fill: #d4d4d4; } .pill { fill: #ececec; } .pilltext { fill: #ffffff; } .arrow { stroke: #8a8a8a; } .arrowhead { fill: #8a8a8a; } .box { fill: #fafafa; stroke: #d0d0d0; } .boxacc { fill: #fff1e8; stroke: #f06414; }
   @media (prefers-color-scheme: dark) {
     .t1 { fill: #efefef; } .t2 { fill: #9c9c9c; } .grid { stroke: #2c2c2c; } .track { fill: #2a2a2a; }
     .acc { fill: #ff6a13; } .accs { stroke: #ff6a13; } .card { fill: #161616; stroke: #2c2c2c; }
-    .off { fill: #3a3a3a; } .arrow { stroke: #7a7a7a; } .arrowhead { fill: #7a7a7a; } .box { fill: #141414; stroke: #333333; } .boxacc { fill: #2a1608; stroke: #ff6a13; }
+    .off { fill: #3a3a3a; } .pill { fill: #2a2a2a; } .pilltext { fill: #111111; } .arrow { stroke: #7a7a7a; } .arrowhead { fill: #7a7a7a; } .box { fill: #141414; stroke: #333333; } .boxacc { fill: #2a1608; stroke: #ff6a13; }
   }
   text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
@@ -351,6 +351,75 @@ def flows():
           ("g", "gc", "NMEA"), ("gc", "la", "")], 260)
 
 
+def cards(name, title, sub, items, cols, ch, h=None):
+    """A grid of cards: (heading, [lines], ours, pill) each; pill is None or (text, filled)."""
+    gap = 16
+    cw = (918 - gap * (cols - 1)) / cols
+    rows = (len(items) + cols - 1) // cols
+    h = h or 66 + rows * (ch + gap)
+    b = [text(0, 24, title, "t1", 18, weight=700), text(0, 46, sub, "t2", 13)]
+    for k, (head, lines, ours, pill) in enumerate(items):
+        x, y = 1 + (k % cols) * (cw + gap), 66 + (k // cols) * (ch + gap)
+        b.append(f'<rect x="{x:.1f}" y="{y}" width="{cw:.1f}" height="{ch}" rx="12" '
+                 f'class="{"boxacc" if ours else "box"}" stroke-width="1.5"/>')
+        b.append(text(x + 18, y + 32, head, "t1", 16 if cols < 4 else 14.5, weight=700))
+        if pill:
+            label, filled = pill
+            pw = 22 + len(label) * 6.6
+            b.append(f'<rect x="{x + cw - pw - 14:.1f}" y="{y + 16}" width="{pw:.1f}" height="22" rx="11" '
+                     f'class="{"acc" if filled else "pill"}"/>')
+            b.append(text(x + cw - 14 - pw / 2, y + 31, label, "pilltext" if filled else "t2", 12, "middle", 650))
+        for i, line in enumerate(lines):
+            b.append(text(x + 18, y + 56 + i * 19, line, "t2", 13))
+    svg(name, 920, h, "".join(b), title)
+
+
+def bottom():
+    cards("tracks.svg", "Three tracks", "how this port reaches an official Denial image",
+          [("A · Fast proof", ["cmf-mainline's kernel (Linux 7.2)", "+ Arch Linux ARM + Denial",
+                               "What runs on the phone today"], True, ("done", True)),
+           ("B · Real port", ["tetris in linux-perpetua 7.3", "and phonewave, Denial's own image",
+                              "43 kernel commits moved; first build"], True, ("in progress", False)),
+           ("C · Upstream", ["Pull requests to perpetua and phonewave", "CMF Phone 1 in Denial's",
+                             "Install table"], False, ("next", False))], 3, 112)
+    w, g = 160, 30
+    x = lambda i: i * (w + g)
+    flow("pipeline.svg", "From source to phone", "two pipelines, one per layer; the phone pulls Denial like any other pacman package",
+         {"k1": (x(0), 70, w, "cmf-mainline", "Linux 7.2 (Track A)", False),
+          "k2": (x(1), 70, w, "devices/tetris", "kernel + DT patches", True),
+          "k3": (x(2), 70, w, "build-kernel.sh", "Image, DTB, shim", True),
+          "k4": (x(3), 70, w, "boot_a", "signed boot image", True),
+          "ph": (x(4), 126, w, "CMF Phone 1", "Arch Linux ARM", False),
+          "d1": (x(0), 182, w, "Denial upstream", "denialwm release", False),
+          "d2": (x(1), 182, w, "denial-cmf", "our 6 patches", True),
+          "d3": (x(2), 182, w, "GitHub CI", "builds every day", True),
+          "d4": (x(3), 182, w, "pacman repo", "denial-repo release", True)},
+         [("k1", "k2", ""), ("k2", "k3", ""), ("k3", "k4", ""), ("d1", "d2", ""), ("d2", "d3", ""),
+          ("d3", "d4", "")], 270)
+    # Both pipelines end in the phone: short brackets from the right edge, not elbows across the boxes.
+    f = HERE / "pipeline.svg"; t = f.read_text()
+    r, m = x(3) + w, x(4)
+    br = "".join(f'<path d="M{r} {y} H{r + 14} V{ty} H{m - 2}" fill="none" class="arrow" stroke-width="1.6" '
+                 f'marker-end="url(#ah)"/>' for y, ty in ((101, 148), (213, 166)))
+    f.write_text(t.replace("</svg>", br + "</svg>"))
+    cards("repomap.svg", "Where things are", "the repository at a glance",
+          [("PORTING-cmf.md", ["every test image and its result,", "the blocker and the next step"], True, None),
+           ("ROADMAP-cmf.md", ["what is left,", "with the score"], True, None),
+           ("devices/tetris/", ["kernel patches, rootfs overlay,", "one folder per app or service"], True, None),
+           ("denial-cmf/", ["our Denial build:", "patches, build.sh, repo key"], True, None),
+           ("tools/", ["build, flash and", "install scripts"], False, None),
+           ("docs/", ["research, boot chain,", "port plan, media"], False, None),
+           ("demo-edit/", ["the demo videos and", "their Three.js renderer"], False, None),
+           ("AGENTS.md", ["rules for anyone,", "human or agent"], False, None)], 4, 104)
+    cards("credits.svg", "Built on", "none of this works without them",
+          [("cmf-mainline", ["rajmahavir: the kernel,", "display, modem, sensors"], False, None),
+           ("MT6878-Mainline", ["the SoC's clocks, DT", "and base support"], False, None),
+           ("Titan 2 port", ["Serlk: same SoC,", "GNSS and modem tools"], False, None),
+           ("postmarketOS", ["BotchedRPR, xxxvik-xakerxxx:", "the first CMF port"], False, None),
+           ("Denial", ["Doctor Logix and contributors:", "the shell, perpetua, phonewave"], True, None),
+           ("Arch Linux ARM", ["the base system", "under everything"], False, None)], 3, 92)
+
+
 def main():
     rows = roadmap()
     commits = subprocess.run(["git", "-C", TOP, "rev-list", "--count", "HEAD"], capture_output=True, text=True,
@@ -365,6 +434,7 @@ def main():
     architecture()
     flows()
     banner()
+    bottom()
 
 
 if __name__ == "__main__":

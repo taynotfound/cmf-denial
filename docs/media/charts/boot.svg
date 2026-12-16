@@ -1,11 +1,11 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 920 260" width="920" height="260" role="img" aria-label="Boot"><title>Boot</title><style>
   .t1 { fill: #191919; } .t2 { fill: #666666; } .grid { stroke: #e3e3e3; } .track { fill: #e6e6e6; }
   .acc { fill: #f06414; } .accs { stroke: #f06414; } .card { fill: #f6f6f6; stroke: #e3e3e3; }
-  .off { fill: #d4d4d4; } .arrow { stroke: #8a8a8a; } .arrowhead { fill: #8a8a8a; } .box { fill: #fafafa; stroke: #d0d0d0; } .boxacc { fill: #fff1e8; stroke: #f06414; }
+  .off { fill: #d4d4d4; } .pill { fill: #ececec; } .pilltext { fill: #ffffff; } .arrow { stroke: #8a8a8a; } .arrowhead { fill: #8a8a8a; } .box { fill: #fafafa; stroke: #d0d0d0; } .boxacc { fill: #fff1e8; stroke: #f06414; }
   @media (prefers-color-scheme: dark) {
     .t1 { fill: #efefef; } .t2 { fill: #9c9c9c; } .grid { stroke: #2c2c2c; } .track { fill: #2a2a2a; }
     .acc { fill: #ff6a13; } .accs { stroke: #ff6a13; } .card { fill: #161616; stroke: #2c2c2c; }
-    .off { fill: #3a3a3a; } .arrow { stroke: #7a7a7a; } .arrowhead { fill: #7a7a7a; } .box { fill: #141414; stroke: #333333; } .boxacc { fill: #2a1608; stroke: #ff6a13; }
+    .off { fill: #3a3a3a; } .pill { fill: #2a2a2a; } .pilltext { fill: #111111; } .arrow { stroke: #7a7a7a; } .arrowhead { fill: #7a7a7a; } .box { fill: #141414; stroke: #333333; } .boxacc { fill: #2a1608; stroke: #ff6a13; }
   }
   text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }

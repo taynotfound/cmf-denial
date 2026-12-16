@@ -82,44 +82,53 @@ Denial's own shell plus apps written for this port, all in its dot-matrix look w
 <p align="center"><img src="docs/media/charts/power.svg" alt="Battery drain: 134 mA awake, 69 to 79 mA asleep" width="920"></p>
 <p align="center"><img src="docs/media/charts/night.svg" alt="One night on battery: asleep 58 % of the time" width="920"></p>
 
-Charts are drawn by [`docs/media/charts/make.py`](docs/media/charts/make.py) from the roadmap, git history and the
-measurements in PORTING; run it again after a change.
-
 ## How it is built
 
-Denial Mobile does not need a port per device, only a working mainline kernel. Its phones share
-[linux-perpetua](https://github.com/denialwm/linux-perpetua) (mainline) and the userspace in
-[phonewave](https://github.com/denialwm/phonewave) (one Arch Linux ARM image for every device).
+Denial Mobile needs no port per device, only a working mainline kernel. Its phones share
+[linux-perpetua](https://github.com/denialwm/linux-perpetua) and [phonewave](https://github.com/denialwm/phonewave),
+one Arch Linux ARM image for all of them. This repository gets the CMF Phone 1 there in three steps.
 
-The kernel is [rajmahavir/cmf-mainline](https://github.com/rajmahavir/cmf-mainline) (Linux 7.2, a patch series on
-[MT6878-Mainline/linux](https://github.com/MT6878-Mainline/linux)) with our patches in `devices/tetris/kernel/`.
-Denial comes from `denial-cmf/`: upstream's release plus our patches, rebuilt daily by CI into a pacman repository
-(the [Denial (CMF) release](https://github.com/taynotfound/cmf-denial/releases/tag/denial-repo)).
+<p align="center"><img src="docs/media/charts/tracks.svg" alt="Track A, fast proof: done. Track B, real port in linux-perpetua and phonewave: in progress. Track C, upstream: next" width="920"></p>
 
-| Track | What | State |
-|---|---|---|
-| **A. Fast proof** | cmf-mainline's kernel + Arch Linux ARM + Denial | done: this is what runs on the phone |
-| **B. Real port** | `tetris` in linux-perpetua and phonewave | planned, [docs/PORT-PLAN.md](docs/PORT-PLAN.md) |
-| **C. Upstream** | The device in denialwm's Install table | after B |
+<p align="center"><img src="docs/media/charts/pipeline.svg" alt="Kernel: cmf-mainline, our patches, build-kernel.sh, boot_a. Denial: upstream, our patches, daily CI, pacman repository. Both end on the phone" width="920"></p>
 
-Before flashing anything, read [docs/BOOT-tetris.md](docs/BOOT-tetris.md): the stock LK rejects `fastboot boot`, so
-every kernel test is a flash of `boot_a`, and some partitions (`lk`, `preloader`, modem, NVRAM, calibration) must never
-be written.
+The kernel is [cmf-mainline](https://github.com/rajmahavir/cmf-mainline) with our patches from
+[`devices/tetris/kernel/`](devices/tetris/kernel). Denial is upstream's release with the patches in
+[`denial-cmf/`](denial-cmf), rebuilt every day into the [Denial (CMF) pacman repository](https://github.com/taynotfound/cmf-denial/releases/tag/denial-repo).
+The plan for Track B is in [docs/PORT-PLAN.md](docs/PORT-PLAN.md).
 
-## Layout
+> [!WARNING]
+> Read [docs/BOOT-tetris.md](docs/BOOT-tetris.md) before you flash anything. The stock LK rejects `fastboot boot`, so
+> every kernel test is a flash of `boot_a`. Never write `lk`, `preloader`, the modem, NVRAM or calibration partitions.
 
-| Path | What |
-|---|---|
-| `PORTING-cmf.md` | Log: hardware facts, every test image and its result, current blocker, next step |
-| `ROADMAP-cmf.md` | What is left, with the score |
-| `AGENTS.md` | Rules for anyone (human or agent) working here |
-| `devices/tetris/` | Everything device-specific: `kernel/` patches, `rootfs/` overlay, and one folder per app or service |
-| `denial-cmf/` | Our Denial build: patches on upstream, `build.sh`, the repository key |
-| `tools/` | Build, flash and install scripts (`build-kernel.sh`, `flash-boot.sh`, `install-*.sh`, …) |
-| `docs/` | Research, boot chain, hardware, port plan, audits, wishes; `docs/media/` the README's screenshots and charts |
-| `demo-edit/` | The demo videos: concepts, recording scripts and the Three.js renderer |
+## Where things are
+
+<p align="center"><img src="docs/media/charts/repomap.svg" alt="Repository map: PORTING-cmf.md, ROADMAP-cmf.md, devices/tetris, denial-cmf, tools, docs, demo-edit, AGENTS.md" width="920"></p>
+
+<p align="center">
+<a href="PORTING-cmf.md"><b>Porting log</b></a> ·
+<a href="ROADMAP-cmf.md"><b>Roadmap</b></a> ·
+<a href="devices/tetris"><b>Device</b></a> ·
+<a href="denial-cmf"><b>Denial build</b></a> ·
+<a href="tools"><b>Tools</b></a> ·
+<a href="docs"><b>Docs</b></a> ·
+<a href="demo-edit"><b>Demo videos</b></a> ·
+<a href="AGENTS.md"><b>Rules</b></a>
+</p>
 
 ## Credits
 
-Everything here builds on cmf-mainline (rajmahavir), MT6878-Mainline, Serlk's Titan 2 port (same SoC),
-the postmarketOS port (BotchedRPR, xxxvik-xakerxxx) and Denial / linux-perpetua / phonewave (Doctor Logix and contributors).
+<p align="center"><img src="docs/media/charts/credits.svg" alt="Built on cmf-mainline (rajmahavir), MT6878-Mainline, Serlk's Titan 2 port, postmarketOS (BotchedRPR, xxxvik-xakerxxx), Denial (Doctor Logix and contributors) and Arch Linux ARM" width="920"></p>
+
+<p align="center">
+<a href="https://github.com/rajmahavir/cmf-mainline">cmf-mainline</a> ·
+<a href="https://github.com/MT6878-Mainline/linux">MT6878-Mainline</a> ·
+<a href="https://github.com/denialwm/linux-perpetua">linux-perpetua</a> ·
+<a href="https://github.com/denialwm/phonewave">phonewave</a> ·
+<a href="https://archlinuxarm.org">Arch Linux ARM</a>
+</p>
+
+<br>
+
+<p align="center"><sub>Every chart on this page is drawn by <a href="docs/media/charts/make.py"><code>docs/media/charts/make.py</code></a>
+from the roadmap, the git history and the measurements in the porting log.<br>An add-on to Denial Mobile, not affiliated with Nothing.</sub></p>
