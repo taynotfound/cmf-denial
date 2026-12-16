@@ -1,4 +1,4 @@
-# cmf-denial
+<p align="center"><img src="docs/media/charts/banner.svg" alt="cmf-denial: Denial on the Nothing CMF Phone 1" width="100%"></p>
 
 **[Denial](https://github.com/denialwm) on the Nothing CMF Phone 1** (`tetris`, A015, MediaTek Dimensity 7300 / MT6878,
 Mali-G615 MC2). Mainline Linux 7.2, Arch Linux ARM, Denial as the phone's shell. Android apps run in a container on
@@ -73,22 +73,9 @@ Denial's own shell plus apps written for this port, all in its dot-matrix look w
 
 <p align="center"><img src="docs/media/charts/architecture.svg" alt="Software stack: Denial, apps and Android on Arch Linux ARM, on Linux 7.2, on the boot shim and stock LK" width="920"></p>
 
-**Boot.** The stock bootloader cannot `fastboot boot`, so every kernel is flashed to `boot_a`:
+<p align="center"><img src="docs/media/charts/boot.svg" alt="Boot: preloader, stock LK, boot shim, Linux 7.2, systemd, then Denial, tetris-modem and Droidloom" width="920"></p>
 
-```mermaid
-flowchart LR
-  P[preloader] --> LK[stock LK] --> SH[boot shim<br/>checks LK's modem handover] --> K[Linux 7.2<br/>cmf-mainline + our patches] --> SD[systemd<br/>Arch Linux ARM] --> D[Denial]
-  SD --> M[tetris-modem<br/>CCCI fs and RPC helpers]
-  SD --> A[Droidloom<br/>Android apps]
-```
-
-**Location.** Android apps get the phone's GPS through the same D-Bus interface Denial's own phones use:
-
-```mermaid
-flowchart LR
-  G[GNSS engine<br/>mnld / t2-gnssd] -- NMEA --> L[tetris-location<br/>org.dmail.Location1] -- D-Bus --> DD[droidloom-devices] --> H[Android GNSS HAL] --> APP[Maps app]
-  G -- NMEA --> GC[GeoClue] --> LA[Linux apps]
-```
+<p align="center"><img src="docs/media/charts/location.svg" alt="Location: GNSS engine, tetris-location over D-Bus, droidloom-devices, the Android GNSS HAL and the maps app; GeoClue for Linux apps" width="920"></p>
 
 ## Battery
 

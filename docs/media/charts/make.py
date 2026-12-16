@@ -19,11 +19,11 @@ TOP = HERE.parents[2]
 STYLE = """<style>
   .t1 { fill: #191919; } .t2 { fill: #666666; } .grid { stroke: #e3e3e3; } .track { fill: #e6e6e6; }
   .acc { fill: #f06414; } .accs { stroke: #f06414; } .card { fill: #f6f6f6; stroke: #e3e3e3; }
-  .off { fill: #d4d4d4; } .box { fill: #fafafa; stroke: #d0d0d0; } .boxacc { fill: #fff1e8; stroke: #f06414; }
+  .off { fill: #d4d4d4; } .arrow { stroke: #8a8a8a; } .arrowhead { fill: #8a8a8a; } .box { fill: #fafafa; stroke: #d0d0d0; } .boxacc { fill: #fff1e8; stroke: #f06414; }
   @media (prefers-color-scheme: dark) {
     .t1 { fill: #efefef; } .t2 { fill: #9c9c9c; } .grid { stroke: #2c2c2c; } .track { fill: #2a2a2a; }
     .acc { fill: #ff6a13; } .accs { stroke: #ff6a13; } .card { fill: #161616; stroke: #2c2c2c; }
-    .off { fill: #3a3a3a; } .box { fill: #141414; stroke: #333333; } .boxacc { fill: #2a1608; stroke: #ff6a13; }
+    .off { fill: #3a3a3a; } .arrow { stroke: #7a7a7a; } .arrowhead { fill: #7a7a7a; } .box { fill: #141414; stroke: #333333; } .boxacc { fill: #2a1608; stroke: #ff6a13; }
   }
   text { font-family: ui-sans-serif, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; }
   .mono { font-family: ui-monospace, "SF Mono", Menlo, Consolas, monospace; }
@@ -235,6 +235,122 @@ def architecture():
     svg("architecture.svg", w, h, "".join(b), "Software stack on the CMF Phone 1")
 
 
+# 5x7 dot-matrix glyphs for the banner, one string per row.
+GLYPHS = {
+    "C": [".###.", "#...#", "#....", "#....", "#....", "#...#", ".###."],
+    "M": ["#...#", "##.##", "#.#.#", "#.#.#", "#...#", "#...#", "#...#"],
+    "F": ["#####", "#....", "#....", "####.", "#....", "#....", "#...."],
+    "D": ["####.", "#...#", "#...#", "#...#", "#...#", "#...#", "####."],
+    "E": ["#####", "#....", "#....", "####.", "#....", "#....", "#####"],
+    "N": ["#...#", "##..#", "#.#.#", "#..##", "#...#", "#...#", "#...#"],
+    "I": ["#####", "..#..", "..#..", "..#..", "..#..", "..#..", "#####"],
+    "A": [".###.", "#...#", "#...#", "#####", "#...#", "#...#", "#...#"],
+    "L": ["#....", "#....", "#....", "#....", "#....", "#....", "#####"],
+    "-": [".....", ".....", ".....", ".###.", ".....", ".....", "....."],
+}
+
+
+def dots(word, x, y, pitch, r, cls):
+    out = []
+    for ch in word:
+        for row, line in enumerate(GLYPHS[ch]):
+            for col, on in enumerate(line):
+                if on == "#":
+                    out.append(f'<circle cx="{x + col * pitch:.1f}" cy="{y + row * pitch:.1f}" r="{r}" class="{cls}"/>')
+        x += 6 * pitch
+    return "".join(out)
+
+
+def banner():
+    """The README's banner: its own dark background, so it reads the same in both GitHub themes."""
+    import base64, io
+    from PIL import Image, ImageDraw
+    w, h = 1280, 440
+    shot = Image.open(HERE.parent / "screens" / "home.jpg").convert("RGB").resize((216, 480), Image.LANCZOS)
+    buf = io.BytesIO()
+    shot.save(buf, "JPEG", quality=82)
+    data = base64.b64encode(buf.getvalue()).decode()
+    b = ['<rect width="1280" height="440" fill="#0b0b0b"/>',
+         '<defs><radialGradient id="glow" cx="0.78" cy="0.5" r="0.55">'
+         '<stop offset="0" stop-color="#ff6a13" stop-opacity="0.30"/>'
+         '<stop offset="1" stop-color="#ff6a13" stop-opacity="0"/></radialGradient>'
+         '<pattern id="grid" width="16" height="16" patternUnits="userSpaceOnUse">'
+         '<circle cx="8" cy="8" r="1.1" fill="#ffffff" fill-opacity="0.07"/></pattern>'
+         '<clipPath id="screen"><rect x="924" y="40" width="216" height="360" rx="22"/></clipPath></defs>',
+         '<rect width="1280" height="440" fill="url(#grid)"/>',
+         '<rect width="1280" height="440" fill="url(#glow)"/>']
+    b.append(dots("CMF", 74, 70, 17, 6, "bw"))
+    b.append(dots("DENIAL", 74, 210, 17, 6, "bo"))
+    b.append('<text x="68" y="364" class="bt" font-size="26" font-weight="600">Denial on the Nothing CMF Phone 1</text>')
+    b.append('<text x="68" y="396" class="bs" font-size="17">Mainline Linux 7.2 · Arch Linux ARM · MediaTek Dimensity 7300 · Mali-G615</text>')
+    # A phone: the home screen as it looks on the device, top 3/4 shown.
+    b.append('<rect x="912" y="28" width="240" height="410" rx="34" fill="#1a1a1a" stroke="#333" stroke-width="2"/>')
+    b.append(f'<image x="924" y="40" width="216" height="480" clip-path="url(#screen)" '
+             f'href="data:image/jpeg;base64,{data}"/>')
+    b.append('<circle cx="1032" cy="54" r="5" fill="#000"/>')
+    b.append('<rect x="0" y="436" width="1280" height="4" fill="#ff6a13"/>')
+    style = ('<style>.bw{fill:#f2f2f2}.bo{fill:#ff6a13}.bt{fill:#f2f2f2}.bs{fill:#9c9c9c}'
+             'text{font-family:ui-sans-serif,-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif}</style>')
+    (HERE / "banner.svg").write_text(
+        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {w} {h}" width="{w}" height="{h}" role="img" '
+        f'aria-label="cmf-denial: Denial on the Nothing CMF Phone 1"><title>cmf-denial</title>{style}{"".join(b)}</svg>\n')
+
+
+def flow(name, title, sub, rows, edges, h):
+    """Boxes at fixed positions and arrows between them. rows: {key: (x, y, w, title, line, ours)}."""
+    b = [text(0, 24, title, "t1", 18, weight=700), text(0, 46, sub, "t2", 13),
+         '<defs><marker id="ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" '
+         'orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" class="arrowhead"/></marker></defs>']
+    bh = 62
+    for x, y, w, t, line, ours in rows.values():
+        b.append(f'<rect x="{x}" y="{y}" width="{w}" height="{bh}" rx="10" class="{"boxacc" if ours else "box"}" '
+                 'stroke-width="1.5"/>')
+        b.append(text(x + w / 2, y + 26, t, "t1", 14, "middle", 650))
+        b.append(text(x + w / 2, y + 46, line, "t2", 11.5, "middle"))
+    for a, z, label in edges:
+        ax, ay, aw, *_ = rows[a]
+        zx, zy, zw, *_ = rows[z]
+        if ay == zy:
+            x1, y1, x2, y2 = ax + aw, ay + bh / 2, zx - 2, zy + bh / 2
+            d = f"M{x1},{y1} H{x2}"
+            lx, ly = (x1 + x2) / 2, y1 - 8
+        else:
+            x1, y1 = ax + aw / 2, ay + bh
+            x2, y2 = zx + zw / 2, zy - 2
+            d = f"M{x1},{y1} V{(y1 + y2) / 2} H{x2} V{y2}"
+            lx, ly = x2 + 8, (y1 + y2) / 2 - 6
+        b.append(f'<path d="{d}" fill="none" class="arrow" stroke-width="1.6" marker-end="url(#ah)"/>')
+        if label:
+            b.append(text(lx, ly, label, "t2", 11, "middle" if ay == zy else "start"))
+    svg(name, 920, h, "".join(b), title)
+
+
+def flows():
+    w, g = 136, 20
+    x = lambda i: i * (w + g)
+    flow("boot.svg", "Boot", "the stock bootloader cannot fastboot boot, so every kernel is flashed to boot_a",
+         {"pl": (x(0), 70, w, "Preloader", "stock", False), "lk": (x(1), 70, w, "LK", "stock bootloader", False),
+          "sh": (x(2), 70, w, "Boot shim", "checks LK's handover", True),
+          "k": (x(3), 70, w, "Linux 7.2", "cmf-mainline + ours", True),
+          "sd": (x(4), 70, w, "systemd", "Arch Linux ARM", True), "d": (x(5), 70, w, "Denial", "shell and apps", True),
+          "m": (x(3), 182, w, "tetris-modem", "CCCI fs and RPC", True),
+          "a": (x(5), 182, w, "Droidloom", "Android apps", True)},
+         [("pl", "lk", ""), ("lk", "sh", ""), ("sh", "k", ""), ("k", "sd", ""), ("sd", "d", ""),
+          ("sd", "m", ""), ("sd", "a", "")], 260)
+    w, g = 160, 30
+    x = lambda i: i * (w + g)
+    flow("location.svg", "Location", "Android apps get the phone's GPS over the D-Bus interface Denial's own phones use",
+         {"g": (x(0), 70, w, "GNSS engine", "mnld, MT6637 L1 + L5", False),
+          "l": (x(1), 70, w, "tetris-location", "NMEA in, D-Bus out", True),
+          "dd": (x(2), 70, w, "droidloom-devices", "polls and starts it", False),
+          "h": (x(3), 70, w, "Android GNSS HAL", "in the container", False),
+          "app": (x(4), 70, w, "Maps app", "e.g. Vela Maps", False),
+          "gc": (x(1), 182, w, "GeoClue", "NMEA source", False),
+          "la": (x(2), 182, w, "Linux apps", "weather, clock", False)},
+         [("g", "l", ""), ("l", "dd", ""), ("dd", "h", ""), ("h", "app", ""),
+          ("g", "gc", "NMEA"), ("gc", "la", "")], 260)
+
+
 def main():
     rows = roadmap()
     commits = subprocess.run(["git", "-C", TOP, "rev-list", "--count", "HEAD"], capture_output=True, text=True,
@@ -247,6 +363,8 @@ def main():
     power()
     night()
     architecture()
+    flows()
+    banner()
 
 
 if __name__ == "__main__":
