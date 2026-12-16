@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0054` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0055` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -61,8 +61,13 @@ Done:
   `/var/lib/tetris/bt-powered`; when hci0 appears it sets the recorded state and, for 8 s, overrides AutoEnable.
   Signal format checked against a real PropertiesChanged; turning Bluetooth off, then restarting, is not tested yet.
 
-Next: flash `tetris-0055` when restarts are allowed; check that earbuds stay connected across sleeps and that
-Bluetooth stays off after a restart with it off. On the next reset read `/var/lib/systemd/pstore/`.
+Flashed 15:08 with the user's OK (dd to boot_a, read back `ec81e447…`, sysrq reboot). Before it, Bluetooth was
+turned off over D-Bus (`bt-powered` = off). After boot: Bluetooth stayed off (tetris-btpower: "Bluetooth off as last
+left", Powered false); turned on again, `bt-powered` = on. denial, cmf-bluetooth, bluetooth, tetris-watch, tetris-lmk
+active; no failed units; kernel.printk 5 4 1 7.
+Not seen yet: earbuds staying connected through sleeps (none connected; the phone did not sleep in the first 5 min).
+Check: after a sleep, bluetoothd logs no "Controller resume" and the kernel no `btmtk_pm_notifier`, and earbuds stay
+up. On the next reset read `/var/lib/systemd/pstore/`.
 
 ### 2026-12-15: accent back to orange; logs for a 7-day run (no new image)
 
@@ -2251,4 +2256,4 @@ Seen on the phone:
 | `tetris-0052` | 2026-12-14 | as 0051; `0035` mtu3 sleeps with the bus suspended | `boot_a` | boots; Denial's suspend on battery taken (woken by Wi-Fi after 20 ms) |
 | `tetris-0053` | 2026-12-14 | as 0052; `0036` RTC clears PWREN at power-off | `boot_a` | boots; sleep on battery, wakes by Power, RTC and charger; power-off stays off |
 | `tetris-0054` | 2026-12-14 | as 0053; no root autologin on `ttyGS0` | `boot_a` | boots; `systemctl reboot` shuts down in 2.5 s (was 1 min 47 s) |
-| `tetris-0055` | 2026-12-16 | as 0054; hci_vhci keeps Bluetooth links through system sleep (patch 0037) | not flashed | built, untested |
+| `tetris-0055` | 2026-12-16 | as 0054; hci_vhci keeps Bluetooth links through system sleep (patch 0037) | `boot_a` | boots, all services up; Bluetooth links through sleep not tested yet (no earbuds connected, no sleep seen) |
