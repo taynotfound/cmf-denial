@@ -32,6 +32,29 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-16: Phonewave's early userspace (`tetris-0058`)
+
+Done:
+- `tools/build-kernel.sh`: `PHONEWAVE_RAMDISK=FILE` makes Phonewave's shared early userspace (`image/init-boot --ramdisk`,
+  legacy LZ4) the built-in initramfs in place of cmf-mainline's. It cannot go in `init_boot` or boot.img's ramdisk:
+  the cmf shim swaps in its own DTB, and `/chosen` has no `linux,initrd-*`, so LK's ramdisk never reaches Linux.
+- `init-boot` ran on the phone, unchanged: it needs `aarch64-linux-gnu-gcc` (the phone's gcc, linked under that name)
+  and the vault's static `busybox` (cmf-mainline's) and `dropbearmulti`. Dropbear 2026.95 was built static on the
+  phone with password auth off (`localoptions.h`) and without `-lcrypt` (Arch has no static libcrypt): the rescue
+  only takes keys. Both binaries and the ramdisk are in `vault/phonewave/` (not in git).
+- Phonewave `image/build --droidloom --published` wrote today's `userdata.img` (4.6 GB) after the cache moved to a
+  short path (gpg-agent's socket path was too long under this worktree). Not flashed: `userdata` already holds
+  Phonewave's published root from 2026-12-12.
+
+Observed (`tetris-0058`):
+- Kernel log: Phonewave's init (`configfs-gadget.phone`, MAC from the codename), "modules of 7.3.7-cmf-wifi-pmic+ from
+  /dev/sdc36" (`boot_a`), "root /dev/sdc82, gadget on 11201000.usb0; starting systemd".
+- `running`, no failed units, startup 20.8 s. Denial draws its home screen; GPU, Wi-Fi (connected), BT, modem
+  (`/dev/wwan0at0`), TEE, fingerprint and haptics devices as on `0057`.
+
+Not done: the rescue path (volume key held, fastboot install) not tried; `devices/tetris/` in Phonewave's layout
+(`boot/build-boot.sh`) and perpetua's `devices-build` for tetris are Track C.
+
 ### 2026-12-16: Track B kernel on linux-perpetua 7.3 (`tetris-0057`)
 
 Done:
@@ -2356,3 +2379,4 @@ Seen on the phone:
 | `tetris-0055` | 2026-12-16 | as 0054; hci_vhci keeps Bluetooth links through system sleep (patch 0037) | `boot_a` | boots, all services up; Bluetooth links through sleep not tested yet (no earbuds connected, no sleep seen) |
 | `tetris-0056` | 2026-12-16 | as 0055; modem reservations as our Android 14 LK sets them (cmf-mainline patch 0013) | `boot_a` | boots; modem node okay, modem reaches "ready" with tetris-modem, AT port answers, signal measured |
 | `tetris-0057` | 2026-12-16 | Track B: our 43 kernel commits on linux-perpetua `perpetua-v7.3` (Linux 7.3.7), `devices/tetris/perpetua/patches` | `boot_a` | boots; Denial, GPU, Wi-Fi, BT, modem, audio, sensors, TEE up; sleep on battery not tested |
+| `tetris-0058` | 2026-12-16 | Track B kernel as `0057`, built-in initramfs is Phonewave's `image/init-boot --ramdisk` (`PHONEWAVE_RAMDISK`) | `boot_a` | boots; Phonewave's init mounts the tail from `boot_a`, roots `userdata`; same as `0057` otherwise |

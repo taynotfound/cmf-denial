@@ -48,6 +48,20 @@ if [ -n "${KERNEL_BRANCH:-}" ]; then
     grep -q "checkout -q --detach $KERNEL_BRANCH" "$SRC/scripts/build-kernel.sh"
     ! grep -q 'BASE_COMMIT"$' "$SRC/scripts/build-kernel.sh"
 fi
+# PHONEWAVE_RAMDISK=FILE: Phonewave's shared early userspace (image/init-boot --ramdisk, legacy LZ4) becomes the
+# built-in initramfs in place of cmf-mainline's. It cannot ride in boot.img's ramdisk: the cmf shim swaps in its
+# own DTB, so LK's initrd never reaches Linux.
+if [ -n "${PHONEWAVE_RAMDISK:-}" ]; then
+    lz4 -dcq "$PHONEWAVE_RAMDISK" > "$WORK/phonewave-ramdisk.cpio"
+    cpio -it --quiet < "$WORK/phonewave-ramdisk.cpio" | grep -qx init
+    python3 - "$SRC/scripts/build-kernel.sh" <<'EOF'
+import sys
+p = sys.argv[1]; s = open(p).read()
+a = 'CONFIG_INITRAMFS_SOURCE=\\"$WORK/initramfs.list\\"'
+assert s.count(a) == 1
+open(p, "w").write(s.replace(a, 'CONFIG_INITRAMFS_SOURCE=\\"$WORK/phonewave-ramdisk.cpio\\"'))
+EOF
+fi
 # The device's boot tail (devices/tetris/boot/tail) goes into the initramfs as /tail.
 python3 - "$SRC/scripts/build-kernel.sh" "$TOP/devices/tetris/boot/tail" <<'EOF'
 import os, sys
