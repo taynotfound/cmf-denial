@@ -1,0 +1,14 @@
+--- a/connfem/connfem_module.c	2026-12-16 17:31:01.221589034 +0100
++++ b/connfem/connfem_module.c	2026-12-16 17:31:01.232491667 +0100
+@@ -1064,6 +1064,11 @@
+ module_exit(connfem_mod_exit);
+ 
+ MODULE_LICENSE("GPL");
++/* Linux 7.3 moved the IIO consumer API into a symbol namespace. */
++#include <linux/version.h>
++#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 3, 0)
++MODULE_IMPORT_NS("IIO_CONSUMER");
++#endif
+ MODULE_DESCRIPTION("Connsys FEM (Front-End-Module) Driver");
+ MODULE_AUTHOR("Dennis Lin <dennis.lin@mediatek.com>");
+ MODULE_AUTHOR("Brad Chou <brad.chou@mediatek.com>");

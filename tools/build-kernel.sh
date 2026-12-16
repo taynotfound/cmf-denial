@@ -167,7 +167,7 @@ for f in haptic_drv.c haptic_drv.h rt6010.c rt6010.h richtap_drv.c richtap_drv.h
     curl -sfL "https://raw.githubusercontent.com/NothingOSS/android_kernel_device_modules_6.1_nothing_mt6878/$HAPREV/drivers/misc/haptic/$f" -o "$HAP/$f"
 done
 sed -i 's/\r$//' "$HAP"/*
-patch -d "$HAP" -p1 --no-backup-if-mismatch < "$TOP/devices/tetris/haptic/0001-build-on-7.x.patch"
+for p in "$TOP"/devices/tetris/haptic/*.patch; do patch -d "$HAP" -p1 --no-backup-if-mismatch < "$p"; done
 printf 'obj-m := haptic.o\nhaptic-y := haptic_drv.o rt6010.o richtap_drv.o\n' > "$HAP/Kbuild"
 make -j"$(nproc)" -C "$WORK/linux" O="$WORK/out" ARCH=arm64 LLVM=1 LOCALVERSION=+ M="$HAP" modules
 install -D -m644 "$HAP/haptic.ko" "$MODROOT/lib/modules/$KREL/extra/haptic.ko"
@@ -214,6 +214,9 @@ cp "$WORK"/linux/drivers/firmware/arm_ffa/*.[ch] "$WORK/linux/drivers/firmware/a
 sed -i 's/^#define FFA_DRIVER_VERSION\tFFA_VERSION_1_2$/#define FFA_DRIVER_VERSION\tFFA_VERSION_1_0/' "$TEE/ffa/driver.c"
 grep -q "FFA_DRIVER_VERSION.FFA_VERSION_1_0" "$TEE/ffa/driver.c"
 cp -a "$SRC/drivers-oot/kinibi-mobicore/." "$TEE/mc/"
+# Linux 7.3 dropped task_euid(); task_cred_xxx() is what it expanded to, on 7.2 too.
+sed -i 's/task_euid(task)/task_cred_xxx((task), euid)/' "$TEE/mc/session.c"
+grep -q 'task_cred_xxx((task), euid)' "$TEE/mc/session.c"
 cp "$TOP/devices/tetris/fingerprint/goodix_fp/goodix_fp.c" "$TEE/gf/"
 echo 'obj-m := goodix_fp.o' > "$TEE/gf/Kbuild"
 FFADEF="-DCONFIG_ARM_FFA_TRANSPORT_MODULE=1 -DCONFIG_ARM_FFA_SMCCC=1"

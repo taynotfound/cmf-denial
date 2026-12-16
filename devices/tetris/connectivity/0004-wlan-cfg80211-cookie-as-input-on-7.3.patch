@@ -1,0 +1,98 @@
+diff --color -ruN a/wlan/core/gen4m/os/linux/gl_cfg80211.c b/wlan/core/gen4m/os/linux/gl_cfg80211.c
+--- a/wlan/core/gen4m/os/linux/gl_cfg80211.c	2026-12-16 17:35:14.479662357 +0100
++++ b/wlan/core/gen4m/os/linux/gl_cfg80211.c	2026-12-16 17:35:14.502323008 +0100
+@@ -2634,7 +2634,10 @@
+ 		if (!IS_BSS_INDEX_VALID(ucBssIndex))
+ 			return -EINVAL;
+ 
++/* Linux 7.3: cfg80211 picks the cookie and passes it in. */
++#if KERNEL_VERSION(7, 3, 0) > CFG80211_VERSION_CODE
+ 		*cookie = prGlueInfo->u8Cookie++;
++#endif
+ 
+ 		prMsgChnlReq = cnmMemAlloc(prGlueInfo->prAdapter,
+ 			   RAM_TYPE_MSG, sizeof(struct MSG_REMAIN_ON_CHANNEL));
+@@ -2801,7 +2804,10 @@
+ 		WIPHY_PRIV(wiphy, prGlueInfo);
+ 		ASSERT(prGlueInfo);
+ 
++/* Linux 7.3: cfg80211 picks the cookie and passes it in. */
++#if KERNEL_VERSION(7, 3, 0) > CFG80211_VERSION_CODE
+ 		*cookie = prGlueInfo->u8Cookie++;
++#endif
+ #if CFG_SUPPORT_TX_MGMT_USE_DATAQ
+ 		u2MgmtTxMaxLen = prGlueInfo->prAdapter
+ 				->chip_info->cmd_max_pkt_size
+diff --color -ruN a/wlan/core/gen4m/os/linux/gl_init.c b/wlan/core/gen4m/os/linux/gl_init.c
+--- a/wlan/core/gen4m/os/linux/gl_init.c	2026-12-16 17:35:14.476954951 +0100
++++ b/wlan/core/gen4m/os/linux/gl_init.c	2026-12-16 17:35:14.503439282 +0100
+@@ -1299,6 +1299,24 @@
+ 	return mtk_cfg_del_station(wiphy, wdev->netdev, params);
+ }
+ 
++#if KERNEL_VERSION(7, 3, 0) <= CFG80211_VERSION_CODE
++/* Linux 7.3: cfg80211 picks the cookie and passes it in by value. */
++static int mtk_cfg_v9_remain_on_channel(struct wiphy *wiphy,
++			   struct wireless_dev *wdev, struct ieee80211_channel *chan,
++			   unsigned int duration, u64 cookie, const u8 *rx_addr)
++{
++	if (rx_addr)
++		return -EOPNOTSUPP;
++
++	return mtk_cfg_remain_on_channel(wiphy, wdev, chan, duration, &cookie);
++}
++
++static int mtk_cfg_v73_mgmt_tx(struct wiphy *wiphy, struct wireless_dev *wdev,
++			   struct cfg80211_mgmt_tx_params *params, u64 cookie)
++{
++	return mtk_cfg_mgmt_tx(wiphy, wdev, params, &cookie);
++}
++#else
+ static int mtk_cfg_v9_remain_on_channel(struct wiphy *wiphy,
+ 			   struct wireless_dev *wdev, struct ieee80211_channel *chan,
+ 			   unsigned int duration, u64 *cookie, const u8 *rx_addr)
+@@ -1308,6 +1326,7 @@
+ 
+ 	return mtk_cfg_remain_on_channel(wiphy, wdev, chan, duration, cookie);
+ }
++#endif
+ 
+ #if CFG_SUPPORT_DFS_MASTER == 1
+ static int mtk_cfg_v9_start_radar_detection(struct wiphy *wiphy,
+@@ -1459,7 +1478,11 @@
+ 	/* Action Frame TX/RX */
+ 	.remain_on_channel = mtk_cfg_v9_remain_on_channel,
+ 	.cancel_remain_on_channel = mtk_cfg_cancel_remain_on_channel,
++#if KERNEL_VERSION(7, 3, 0) <= CFG80211_VERSION_CODE
++	.mgmt_tx = mtk_cfg_v73_mgmt_tx,
++#else
+ 	.mgmt_tx = mtk_cfg_mgmt_tx,
++#endif
+ 	/* .mgmt_tx_cancel_wait        = mtk_cfg80211_mgmt_tx_cancel_wait, */
+ #if KERNEL_VERSION(5, 8, 0) > CFG80211_VERSION_CODE
+ 	.mgmt_frame_register = mtk_cfg_mgmt_frame_register,
+diff --color -ruN a/wlan/core/gen4m/os/linux/gl_p2p_cfg80211.c b/wlan/core/gen4m/os/linux/gl_p2p_cfg80211.c
+--- a/wlan/core/gen4m/os/linux/gl_p2p_cfg80211.c	2026-12-16 17:35:14.483371678 +0100
++++ b/wlan/core/gen4m/os/linux/gl_p2p_cfg80211.c	2026-12-16 17:35:14.502818195 +0100
+@@ -2593,7 +2593,10 @@
+ 
+ 		prGlueP2pDevInfo = prGlueInfo->prP2PDevInfo;
+ 
++/* Linux 7.3: cfg80211 picks the cookie and passes it in. */
++#if KERNEL_VERSION(7, 3, 0) > CFG80211_VERSION_CODE
+ 		*cookie = prGlueP2pDevInfo->u8Cookie++;
++#endif
+ 
+ 		prMsgChnlReq = cnmMemAlloc(prGlueInfo->prAdapter,
+ 			RAM_TYPE_MSG, sizeof(struct MSG_P2P_CHNL_REQUEST));
+@@ -2729,7 +2732,10 @@
+ 			}
+ 		}
+ 
++/* Linux 7.3: cfg80211 picks the cookie and passes it in. */
++#if KERNEL_VERSION(7, 3, 0) > CFG80211_VERSION_CODE
+ 		*cookie = prGlueInfo->prP2PDevInfo->u8Cookie++;
++#endif
+ 
+ 		prMsgTxReq = cnmMemAlloc(prGlueInfo->prAdapter,
+ 				RAM_TYPE_MSG,
