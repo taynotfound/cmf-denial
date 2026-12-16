@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**71 % under Denial** (`tetris-0054`, 2026-12-14). Most of what is open: cellular (14), call audio (4), sleep (3).
+**72 % under Denial** (`tetris-0054`, 2026-12-16). Most of what is open: cellular (14), call audio (4), sleep (3).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -28,7 +28,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Bluetooth | 4 | 4 | earbuds: A2DP music and HFP calls (mic through BTCVSD + cmf-btsco) seen working |
 | Camera | 5 | 4 | rear and front photos in Denial's camera app through braun (V4L2 driver, Vulkan path); colour from the stock tuning ("Colors are okay", user); tap to focus near and far ("Both sharp", user) in the factory focus range; no lens shading, no GPU path, no automatic refocus, dim photos 0.6 EV under |
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
-| Location (GNSS) | 2 | 0 | missing (Titan 2 has it) |
+| Location (GNSS) | 2 | 1 | missing (Titan 2 has it). Ours: fix seen in mnld's NMEA 2026-12-16 (up to 26 satellites, first fix 45 s cold, 5 s warm); apps not checked |
 | Fingerprint | 2 | 2 | missing (Titan 2 has a route) |
 | Android apps (Droidloom) | 4 | 3 | n/a |
 | USB to a computer (network, serial) | 2 | 2 | works: ACM serial |

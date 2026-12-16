@@ -32,6 +32,38 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-16: reset after a GPU loss; Bluetooth drops at each sleep; Bluetooth off kept; GPS has fixes
+
+Observed:
+- **Reset 11:13:29.** The phone woke at 11:13:27 from 6.5 min of s2idle. One second later Denial logged
+  `Failed to submit command: ErrorDeviceLost` (Vulkan), then the phone reset. The kernel logged nothing about it
+  (kernel.printk was 4, so warnings never reached ramoops; `console-ramoops-0` stops at 20 s after boot). Vitals
+  before it were calm: soc-max 40 °C, 4.4 GB available, memory PSI 0. The only other GPU error that boot, a panthor
+  `job timeout` (deniald) at 09:59:51, also came 53 s after a 9-minute sleep. 13 other sleeps over 4 min were fine,
+  so a link to waking is a guess, not shown.
+- **Bluetooth drops.** Every `ext_io_disconnected() ... Hands-Free Voice gateway` from bluetoothd falls on a
+  `PM: suspend entry`. `hci_suspend_sync()` soft-disconnects all links (reason "remote power off") at each system
+  sleep, and the phone sleeps about once a minute.
+- **Bluetooth off is not kept.** Denial switches Bluetooth through BlueZ `Adapter1.Powered`; bluetoothd's AutoEnable
+  powers the adapter on at each start. rfkill is never used, so systemd-rfkill has nothing to restore.
+- **GPS works.** `gps-test.log` (no positions copied here): run 2026-12-16 07:33, about 60 min: first fix after
+  45 s, quality 1 (3D) in 1349 of 3613 epochs, up to 21 satellites used. Run 12:21, about 34 min: first fix after
+  5 s, 1258 of 2058 epochs with a fix, up to 26 satellites. The two runs of 2026-12-15 (under 1 min each) had none.
+
+Done:
+- `etc/sysctl.d/50-tetris-printk.conf`: `kernel.printk = 5 4 1 7`, set live on the phone. Warnings now reach ramoops
+  (about 630 kernel lines an hour), so the next reset leaves its last hours in `/var/lib/systemd/pstore`.
+- Kernel patch `0037-Bluetooth-hci_vhci-keep-connections-through-system-s.patch`: `HCI_QUIRK_NO_SUSPEND_NOTIFIER` on
+  hci_vhci (our Bluetooth is the userspace stpbt bridge on hci_vhci; the controller stays powered in s2idle).
+  Built as `tetris-0055` (sha256 `ec81e447…`). **Not flashed:** the user asked for no restarts while the phone is
+  being recorded. Untested.
+- `tetris-btpower` (service, enabled and running on the phone): records each Powered change in
+  `/var/lib/tetris/bt-powered`; when hci0 appears it sets the recorded state and, for 8 s, overrides AutoEnable.
+  Signal format checked against a real PropertiesChanged; turning Bluetooth off, then restarting, is not tested yet.
+
+Next: flash `tetris-0055` when restarts are allowed; check that earbuds stay connected across sleeps and that
+Bluetooth stays off after a restart with it off. On the next reset read `/var/lib/systemd/pstore/`.
+
 ### 2026-12-15: accent back to orange; logs for a 7-day run (no new image)
 
 - Accent: Style (CMF) → Accent colour was on "From wallpaper", so Denial's accent was the photo's yellow
@@ -2219,3 +2251,4 @@ Seen on the phone:
 | `tetris-0052` | 2026-12-14 | as 0051; `0035` mtu3 sleeps with the bus suspended | `boot_a` | boots; Denial's suspend on battery taken (woken by Wi-Fi after 20 ms) |
 | `tetris-0053` | 2026-12-14 | as 0052; `0036` RTC clears PWREN at power-off | `boot_a` | boots; sleep on battery, wakes by Power, RTC and charger; power-off stays off |
 | `tetris-0054` | 2026-12-14 | as 0053; no root autologin on `ttyGS0` | `boot_a` | boots; `systemctl reboot` shuts down in 2.5 s (was 1 min 47 s) |
+| `tetris-0055` | 2026-12-16 | as 0054; hci_vhci keeps Bluetooth links through system sleep (patch 0037) | not flashed | built, untested |

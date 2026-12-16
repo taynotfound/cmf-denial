@@ -1,0 +1,12 @@
+[Unit]
+Description=Keep Bluetooth on or off across restarts
+After=bluetooth.service dbus.service
+Wants=bluetooth.service
+
+[Service]
+ExecStart=/usr/local/bin/tetris-btpower
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

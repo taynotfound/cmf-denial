@@ -1,0 +1,87 @@
+#!/usr/bin/python3
+# tetris-btpower: Bluetooth stays off across a restart when it was turned off.
+# Denial turns Bluetooth on and off through BlueZ's Adapter1.Powered, which BlueZ does not keep: with AutoEnable
+# (the default) bluetoothd powers every adapter on when it appears. This records each change of Powered in
+# /var/lib/tetris/bt-powered and, when the adapter appears (at boot, or when cmf-bluetooth restarts), puts the
+# recorded state back. It starts after bluetooth.service, so at shutdown it stops first and does not record the
+# "off" bluetoothd sets as it exits.
+# Turn it off with: systemctl disable --now tetris-btpower
+import json
+import os
+import subprocess
+import time
+
+STATE = "/var/lib/tetris/bt-powered"
+ADAPTER = "/org/bluez/hci0"
+SETTLE = 8  # seconds after the adapter appears in which BlueZ's own AutoEnable may still flip Powered
+
+
+def saved():
+    try:
+        with open(STATE) as f:
+            return f.read().strip() != "off"
+    except OSError:
+        return True
+
+
+def save(on):
+    os.makedirs(os.path.dirname(STATE), exist_ok=True)
+    with open(STATE + ".new", "w") as f:
+        f.write("on\n" if on else "off\n")
+    os.replace(STATE + ".new", STATE)
+
+
+def set_powered(on):
+    subprocess.run(["busctl", "--system", "set-property", "org.bluez", ADAPTER, "org.bluez.Adapter1", "Powered",
+                    "b", "true" if on else "false"], capture_output=True, timeout=10)
+
+
+def powered_change(msg):
+    """Powered value of hci0 if this message changes it, else None."""
+    if msg.get("member") == "PropertiesChanged" and msg.get("path") == ADAPTER:
+        iface, changed, _ = msg["payload"]["data"]
+        if iface == "org.bluez.Adapter1" and "Powered" in changed:
+            return changed["Powered"]["data"]
+    return None
+
+
+def adapter_added(msg):
+    if msg.get("member") == "InterfacesAdded":
+        path, ifaces = msg["payload"]["data"]
+        return path == ADAPTER and "org.bluez.Adapter1" in ifaces
+    return False
+
+
+def main():
+    mon = subprocess.Popen(["busctl", "--system", "monitor", "--json=short",
+                            "--match", "type=signal,sender=org.bluez,interface=org.freedesktop.DBus.Properties",
+                            "--match", "type=signal,sender=org.bluez,interface=org.freedesktop.DBus.ObjectManager"],
+                           stdout=subprocess.PIPE, text=True)
+    want = saved()
+    set_powered(want)  # the adapter may already be there
+    settle_until = time.monotonic() + SETTLE
+    print(f"Bluetooth {'on' if want else 'off'} as last left", flush=True)
+    for line in mon.stdout:
+        try:
+            msg = json.loads(line)
+        except ValueError:
+            continue
+        if adapter_added(msg):
+            want = saved()
+            set_powered(want)
+            settle_until = time.monotonic() + SETTLE
+            continue
+        on = powered_change(msg)
+        if on is None:
+            continue
+        if time.monotonic() < settle_until:
+            if on != want:
+                set_powered(want)  # AutoEnable came after us
+            continue
+        save(on)
+        print(f"Bluetooth turned {'on' if on else 'off'}", flush=True)
+    raise SystemExit("busctl monitor ended")
+
+
+if __name__ == "__main__":
+    main()

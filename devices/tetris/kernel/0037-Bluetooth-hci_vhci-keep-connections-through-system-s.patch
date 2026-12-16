@@ -1,0 +1,38 @@
+From 21dbc9a5c151a4b4e658cbd54fae42efb1b58b82 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Wed, 16 Dec 2026 14:07:08 +0100
+Subject: [PATCH] Bluetooth: hci_vhci: keep connections through system sleep
+
+hci_suspend_sync() soft-disconnects every link (reason "remote power
+off") on each system sleep. The CMF Phone 1's Bluetooth runs through
+hci_vhci: a userspace bridge hands the MediaTek controller's H4
+transport (/dev/stpbt) to the kernel. The phone enters s2idle about
+once a minute, so headphones lost their connection that often (bluetoothd
+logged the hands-free link closing at each "PM: suspend entry").
+
+The controller stays powered and keeps its links during system sleep,
+as on Android. Set HCI_QUIRK_NO_SUSPEND_NOTIFIER so the core does not
+suspend the device.
+---
+ drivers/bluetooth/hci_vhci.c | 5 +++++
+ 1 file changed, 5 insertions(+)
+
+diff --git a/drivers/bluetooth/hci_vhci.c b/drivers/bluetooth/hci_vhci.c
+index eddb32b30539..17f55a5300cd 100644
+--- a/drivers/bluetooth/hci_vhci.c
++++ b/drivers/bluetooth/hci_vhci.c
+@@ -449,6 +449,11 @@ static int __vhci_create_device(struct vhci_data *data, __u8 opcode)
+ 	hdev->setup = vhci_setup;
+ 	hci_set_quirk(hdev, HCI_QUIRK_NON_PERSISTENT_SETUP);
+ 	hci_set_quirk(hdev, HCI_QUIRK_SYNC_FLOWCTL_SUPPORTED);
++	/* Keep links through system sleep: the controller behind it (a phone's
++	 * userspace H4 bridge) stays powered, and a sleep every minute would
++	 * otherwise drop headphones every minute.
++	 */
++	hci_set_quirk(hdev, HCI_QUIRK_NO_SUSPEND_NOTIFIER);
+ 
+ 	/* bit 6 is for external configuration */
+ 	if (opcode & 0x40)
+-- 
+2.56.1
+
