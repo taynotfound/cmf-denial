@@ -4,7 +4,7 @@
 Mali-G615 MC2). Mainline Linux 7.2, Arch Linux ARM, Denial as the phone's shell. Android apps run in a container on
 top; Android itself does not boot.
 
-<p align="center"><img src="docs/media/charts/hero.svg" alt="74 % of the phone works under Denial: 4 days, 170 commits, 56 kernel test images, 31 kernel and DT patches" width="920"></p>
+<p align="center"><img src="docs/media/charts/hero.svg" alt="75 % of the phone works under Denial: 4 days, 175 commits, 57 kernel test images, 31 kernel and DT patches" width="920"></p>
 
 <p align="center">
 <img src="docs/media/screens/home.jpg" width="19%" alt="Home screen with the dot-matrix clock">
@@ -31,7 +31,7 @@ Every phone shot in them is a real screen recording from the phone ([how they we
 
 ## Status
 
-**74 % under Denial** (`tetris-0056`, 2026-12-16). The phone works as a daily driver for everything but the cellular
+**75 % under Denial** (`tetris-0057`, 2026-12-16). The phone works as a daily driver for everything but the cellular
 network. Only what was seen working on the phone counts; [ROADMAP-cmf.md](ROADMAP-cmf.md) has the score per area and
 [PORTING-cmf.md](PORTING-cmf.md) the full log.
 

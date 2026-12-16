@@ -1,0 +1,264 @@
+From 4090d8c7aa84527e673ae0136f125312b3c8917e Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Mon, 14 Dec 2026 13:30:03 +0100
+Subject: [PATCH 40/45] power: supply: cmf-mt6375: bind to the MT6375 node,
+ wake on charger events
+
+The driver found its chip by probing I2C bus 5 from an initcall and
+retrying for 60 s. With an mt6375@34 node in the devicetree it is an
+I2C driver; the gauge and ADC addresses stay dummy clients.
+
+The node carries stock's interrupt, EINT 15 level low. Power ready and
+detach (MediaTek's mt6375.c: events at 0x1d0, masks at 0x1f0) poll the
+charger at once and wake the system, so a charger plugged in during
+sleep gets the temperature limits and user space sees it.
+
+(cherry picked from commit 02e159329cb4151177eb6da181dbfab6c3f2dae1)
+---
+ drivers/power/supply/cmf-mt6375-battery.c | 201 +++++++++++-----------
+ 1 file changed, 98 insertions(+), 103 deletions(-)
+
+diff --git a/drivers/power/supply/cmf-mt6375-battery.c b/drivers/power/supply/cmf-mt6375-battery.c
+index 1ddb95b35bb9..01d9cc3af92c 100644
+--- a/drivers/power/supply/cmf-mt6375-battery.c
++++ b/drivers/power/supply/cmf-mt6375-battery.c
+@@ -1,10 +1,12 @@
+ // SPDX-License-Identifier: GPL-2.0-only
+ #include <linux/delay.h>
+ #include <linux/i2c.h>
++#include <linux/interrupt.h>
+ #include <linux/math64.h>
+ #include <linux/module.h>
+ #include <linux/mutex.h>
+ #include <linux/of.h>
++#include <linux/pm_wakeup.h>
+ #include <linux/power_supply.h>
+ #include <linux/suspend.h>
+ #include <linux/unaligned.h>
+@@ -452,130 +454,123 @@ static void poll_battery(struct work_struct *work)
+ 	schedule_delayed_work(&poll, msecs_to_jiffies(5000));
+ }
+ 
+-static int cmf_battery_try(void)
++/*
++ * Charger events (MediaTek's mt6375.c): status at PMU 0x1d0-0x1df, write 1 to
++ * clear; masks at 0x1f0-0x1ff. Only bit 0 (power ready, a charger plugged in)
++ * and bit 1 (detach) are unmasked. Either one polls at once, and wakes the
++ * system: plugged in asleep, it would charge without the limits above.
++ */
++#define CHG_IRQ0 0xd0
++#define CHG_MSK0 0xf0
++#define CHG_IRQ_REGS 16
++#define CHG_PWR_RDY BIT(0)
++#define CHG_DETACH BIT(1)
++
++static irqreturn_t cmf_battery_irq(int irq, void *data)
+ {
+-	struct i2c_adapter *adapter = i2c_get_adapter(5);
+-	struct power_supply_config config = {};
+-	struct device_node *charger_bus;
+-	int ret;
++	struct device *dev = data;
++	int evt = read_byte(pmu, CHG_IRQ0);
++
++	if (evt < 0 || !(evt & (CHG_PWR_RDY | CHG_DETACH)))
++		return IRQ_NONE;
++	i2c_smbus_write_byte_data(pmu, CHG_IRQ0, evt & (CHG_PWR_RDY | CHG_DETACH));
++	/* awake until the poll has told user space */
++	pm_wakeup_dev_event(dev, 1000, true);
++	mod_delayed_work(system_wq, &poll, 0);
++	return IRQ_HANDLED;
++}
+ 
+-	if (!adapter)
+-		return -ENODEV;
+-	charger_bus = of_find_node_by_path("/soc@0/i2c@11280000");
+-	if (!charger_bus || charger_bus != adapter->dev.of_node) {
+-		of_node_put(charger_bus);
+-		ret = -ENODEV;
+-		goto put_adapter;
+-	}
+-	of_node_put(charger_bus);
++static int cmf_battery_irq_setup(struct i2c_client *client)
++{
++	int i, ret;
+ 
+-	pmu = i2c_new_dummy_device(adapter, 0x34);
+-	if (IS_ERR(pmu)) {
+-		ret = PTR_ERR(pmu);
+-		goto put_adapter;
+-	}
+-	gauge = i2c_new_dummy_device(adapter, 0x1a);
+-	if (IS_ERR(gauge)) {
+-		ret = PTR_ERR(gauge);
+-		goto remove_pmu;
+-	}
+-	hk2 = i2c_new_dummy_device(adapter, 0x64);
+-	if (IS_ERR(hk2)) {
+-		ret = PTR_ERR(hk2);
+-		goto remove_gauge;
++	for (i = 0; i < CHG_IRQ_REGS; i++) {
++		ret = i2c_smbus_write_byte_data(client, CHG_MSK0 + i, 0xff);
++		if (!ret)
++			ret = i2c_smbus_write_byte_data(client, CHG_IRQ0 + i, 0xff);
++		if (ret)
++			return ret;
+ 	}
++	ret = i2c_smbus_write_byte_data(client, CHG_MSK0,
++					(u8)~(CHG_PWR_RDY | CHG_DETACH));
++	if (ret)
++		return ret;
++	/* The node's wakeup-source has the I2C core make this the wake IRQ. */
++	return devm_request_threaded_irq(&client->dev, client->irq, NULL,
++					 cmf_battery_irq, IRQF_ONESHOT,
++					 "cmf-charger", &client->dev);
++}
++
++static int cmf_battery_probe(struct i2c_client *client)
++{
++	struct device *dev = &client->dev;
++	struct power_supply_config config = {};
++	int ret;
++
++	pmu = client;
++	gauge = devm_i2c_new_dummy_device(dev, client->adapter, 0x1a);
++	if (IS_ERR(gauge))
++		return PTR_ERR(gauge);
++	hk2 = devm_i2c_new_dummy_device(dev, client->adapter, 0x64);
++	if (IS_ERR(hk2))
++		return PTR_ERR(hk2);
+ 
+ 	ret = read_byte(pmu, 0x00);
+-	if (ret < 0 || (ret & 0xf0) != 0x70) {
+-		ret = ret < 0 ? ret : -ENODEV;
+-		goto remove_hk2;
+-	}
++	if (ret < 0 || (ret & 0xf0) != 0x70)
++		return ret < 0 ? ret : -ENODEV;
+ 	ret = read_byte(pmu, 0xa4);
+-	if (ret < 0 || !(ret & BIT(7))) {
+-		ret = ret < 0 ? ret : -ENODATA;
+-		goto remove_hk2;
+-	}
++	if (ret < 0 || !(ret & BIT(7)))
++		return ret < 0 ? ret : -ENODATA;
+ 	ret = collect(&sample);
+ 	if (ret)
+-		goto remove_hk2;
++		return ret;
+ 	apply_limits(&sample);
+ 	sample_valid = true;
+ 
+-	battery = power_supply_register(&pmu->dev, &battery_desc, &config);
+-	if (IS_ERR(battery)) {
+-		ret = PTR_ERR(battery);
+-		goto remove_hk2;
+-	}
+-	usb = power_supply_register(&pmu->dev, &usb_desc, &config);
+-	if (IS_ERR(usb)) {
+-		ret = PTR_ERR(usb);
+-		power_supply_unregister(battery);
+-		goto remove_hk2;
+-	}
++	battery = devm_power_supply_register(dev, &battery_desc, &config);
++	if (IS_ERR(battery))
++		return PTR_ERR(battery);
++	usb = devm_power_supply_register(dev, &usb_desc, &config);
++	if (IS_ERR(usb))
++		return PTR_ERR(usb);
+ 	INIT_DELAYED_WORK(&poll, poll_battery);
++	if (client->irq > 0) {
++		ret = cmf_battery_irq_setup(client);
++		if (ret) {
++			/* the interrupt may have queued a poll already */
++			cancel_delayed_work_sync(&poll);
++			return dev_err_probe(dev, ret, "charger interrupt\n");
++		}
++	} else {
++		dev_warn(dev, "no charger interrupt: plugging in does not wake the system\n");
++	}
+ 	schedule_delayed_work(&poll, msecs_to_jiffies(5000));
+ 	register_pm_notifier(&cmf_battery_pm_nb);
+-	i2c_put_adapter(adapter);
+-	return 0;
+-
+-remove_hk2:
+-	i2c_unregister_device(hk2);
+-remove_gauge:
+-	i2c_unregister_device(gauge);
+-remove_pmu:
+-	i2c_unregister_device(pmu);
+-put_adapter:
+-	i2c_put_adapter(adapter);
+-	return ret;
+-}
+-
+-/*
+- * Built in, init can run before I2C adapter 5 (i2c@11280000) has probed.
+- * Retry every 500 ms for up to 60 s while the bus or chip is missing.
+- */
+-static struct delayed_work cmf_battery_work;
+-static unsigned int cmf_battery_tries;
+-static bool cmf_battery_done;
+-
+-static void cmf_battery_retry(struct work_struct *work)
+-{
+-	int ret = cmf_battery_try();
+-
+-	if (!ret) {
+-		cmf_battery_done = true;
+-		pr_info("cmf-battery: registered after %u attempt(s)\n",
+-			cmf_battery_tries + 1);
+-		return;
+-	}
+-	if (ret == -ENODEV && ++cmf_battery_tries < 120) {
+-		schedule_delayed_work(&cmf_battery_work, msecs_to_jiffies(500));
+-		return;
+-	}
+-	pr_err("cmf-battery: giving up: %d\n", ret);
+-}
+-
+-static int __init cmf_battery_init(void)
+-{
+-	INIT_DELAYED_WORK(&cmf_battery_work, cmf_battery_retry);
+-	schedule_delayed_work(&cmf_battery_work, 0);
+ 	return 0;
+ }
+ 
+-static void __exit cmf_battery_exit(void)
++static void cmf_battery_remove(struct i2c_client *client)
+ {
+-	cancel_delayed_work_sync(&cmf_battery_work);
+-	if (!cmf_battery_done)
+-		return;
+ 	unregister_pm_notifier(&cmf_battery_pm_nb);
++	if (client->irq > 0)
++		disable_irq(client->irq);
+ 	cancel_delayed_work_sync(&poll);
+-	power_supply_unregister(usb);
+-	power_supply_unregister(battery);
+-	i2c_unregister_device(hk2);
+-	i2c_unregister_device(gauge);
+-	i2c_unregister_device(pmu);
+ }
+-module_init(cmf_battery_init);
+-module_exit(cmf_battery_exit);
++
++static const struct of_device_id cmf_battery_of_match[] = {
++	{ .compatible = "mediatek,mt6375" },
++	{ }
++};
++MODULE_DEVICE_TABLE(of, cmf_battery_of_match);
++
++static struct i2c_driver cmf_battery_driver = {
++	.driver = {
++		.name = "cmf-mt6375-battery",
++		.of_match_table = cmf_battery_of_match,
++	},
++	.probe = cmf_battery_probe,
++	.remove = cmf_battery_remove,
++};
++module_i2c_driver(cmf_battery_driver);
+ MODULE_LICENSE("GPL");
+ MODULE_DESCRIPTION("CMF Phone 1 MT6375 battery telemetry, estimated capacity and charger limits");
+-

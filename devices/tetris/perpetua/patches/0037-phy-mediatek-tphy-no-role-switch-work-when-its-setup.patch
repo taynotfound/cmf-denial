@@ -1,0 +1,51 @@
+From eeda356b122488d03b79f9893a7d6ba16c9beb0a Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Mon, 14 Dec 2026 12:34:21 +0100
+Subject: [PATCH 37/45] phy: mediatek: tphy: no role switch work when its setup
+ failed
+
+When u2_phy_software_role_switch_init() returned early, dr_work was
+never initialised, and u2_phy_instance_power_on() still queued it:
+WARNING in __queue_delayed_work from mtu3_probe on every boot.
+Initialise the work first and keep power_on from queueing it when
+setup failed.
+
+(cherry picked from commit 0f672cc4ecf28c83e7eee1ff3aba6fcff4935cf8)
+---
+ drivers/phy/mediatek/phy-mtk-tphy.c | 8 +++++---
+ 1 file changed, 5 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/phy/mediatek/phy-mtk-tphy.c b/drivers/phy/mediatek/phy-mtk-tphy.c
+index e417e9e1e26b..149ca55b9230 100644
+--- a/drivers/phy/mediatek/phy-mtk-tphy.c
++++ b/drivers/phy/mediatek/phy-mtk-tphy.c
+@@ -897,6 +897,7 @@ static int u2_phy_software_role_switch_init(struct mtk_phy_instance *instance)
+ 	int mode;
+ 
+ 	instance->sw_get_retries = 0;
++	INIT_DELAYED_WORK(&instance->dr_work, u2_phy_role_switch_work);
+ 
+ 	ep = fwnode_graph_get_endpoint_by_id(dev_fwnode(&instance->phy->dev),
+ 					     0,
+@@ -927,8 +928,6 @@ static int u2_phy_software_role_switch_init(struct mtk_phy_instance *instance)
+ 	else
+ 		u2_phy_instance_role_set(instance, USB_ROLE_DEVICE);
+ 
+-	INIT_DELAYED_WORK(&instance->dr_work, u2_phy_role_switch_work);
+-
+ 	return 0;
+ }
+ 
+@@ -942,8 +941,11 @@ static void u2_phy_instance_init(struct mtk_tphy *tphy,
+ 
+ 	if (instance->software_role_switch) {
+ 		ret = u2_phy_software_role_switch_init(instance);
+-		if (ret)
++		if (ret) {
+ 			dev_warn(&instance->phy->dev, "failed to initialize role switching\n");
++			/* power_on() starts dr_work only while this is NULL */
++			instance->role_switch = ERR_PTR(ret);
++		}
+ 	}
+ 
+ 	/* switch to USB function, and enable usb pll */

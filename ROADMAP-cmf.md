@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**74 % under Denial** (`tetris-0056`, 2026-12-16). Most of what is open: cellular (14), call audio (4), sleep (3).
+**75 % under Denial** (`tetris-0057`, 2026-12-16). Most of what is open: cellular (14), call audio (4), sleep (3).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -32,7 +32,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Fingerprint | 2 | 2 | missing (Titan 2 has a route) |
 | Android apps (Droidloom) | 4 | 3 | n/a |
 | USB to a computer (network, serial) | 2 | 2 | works: ACM serial |
-| Official Denial image (perpetua + phonewave) | 2 | 0 | n/a |
+| Official Denial image (perpetua + phonewave) | 2 | 1 | n/a. Ours: linux-perpetua 7.3 kernel (`tetris-0057`) boots Denial with display, GPU, touch, Wi-Fi, Bluetooth, modem, audio, sensors and TEE up; phonewave image not built yet |
 
 Total weight 100.
 

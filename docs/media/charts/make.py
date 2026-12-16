@@ -379,7 +379,7 @@ def bottom():
           [("A · Fast proof", ["cmf-mainline's kernel (Linux 7.2)", "+ Arch Linux ARM + Denial",
                                "What runs on the phone today"], True, ("done", True)),
            ("B · Real port", ["tetris in linux-perpetua 7.3", "and phonewave, Denial's own image",
-                              "43 kernel commits moved; first build"], True, ("in progress", False)),
+                              "kernel boots Denial (tetris-0057)"], True, ("in progress", False)),
            ("C · Upstream", ["Pull requests to perpetua and phonewave", "CMF Phone 1 in Denial's",
                              "Install table"], False, ("next", False))], 3, 112)
     w, g = 160, 30

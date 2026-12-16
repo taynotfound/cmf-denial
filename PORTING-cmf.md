@@ -32,6 +32,36 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-16: Track B kernel on linux-perpetua 7.3 (`tetris-0057`)
+
+Done:
+- Branch `tetris/v7.3` in `out/kernel/linux` (worktree `out/kernel/perpetua`): `perpetua-v7.3` (03e189ba5438, Linux
+  7.3.7) plus 45 commits, exported to `devices/tetris/perpetua/patches/`. 43 are the cmf-mainline/MT6878 base and our
+  0020-0037 cherry-picked from the Track A tree (8d3ae59288f1..51ede1c64c52); 2 were already upstream (pinfunc paths),
+  and our mtu3 "sleep with the bus suspended" kept upstream's code (Fei Shao's suspend change covers it). 2 fix-ups:
+  one `MTK_CCCI` Kconfig entry, and the aw88261 header (the merge left it empty).
+- `KERNEL_BRANCH=tetris/v7.3 tools/build-kernel.sh NNNN` builds it with the same initramfs, DT, tail and image steps.
+- Out-of-tree modules on 7.3: connfem imports `IIO_CONSUMER`; gen4m takes the cfg80211 cookie as input (connectivity
+  patches 0003, 0004); haptic patch 0002 drops `calc_vm_flag_bits()` (calls the unexported `shmem_file()`); the TEE
+  session uses `task_cred_xxx(task, euid)`. All are no-ops on 7.2.
+
+Observed (`tetris-0057`, sha256 `fbb90e27…`, flashed to `boot_a` 17:42, kernel `7.3.7-cmf-wifi-pmic+`):
+- Booted in about 20 s to SSH; `systemctl is-system-running` = running, no failed units. Only dmesg error: Bluetooth
+  "Failed to read local supported codecs (-95)", as on 7.2.
+- Denial draws its home screen; panthor 1.9.0 registers after its 30 s display wait (`renderD128`).
+- Wi-Fi connected (scan sees networks), Bluetooth powered, modem FSM `ready` with `/dev/wwan0at0`, one sound card,
+  3 IIO devices, FT3519 touch and PMIC keys as input devices, `/dev/mobicore` and `/dev/goodix_fp`, `/dev/aac_richtap`,
+  droidloomd running, `cmf-battery` 100 %.
+- On the PC port right after boot: battery -470 mA at 4.46 V (the PC port is the known 500 mA limit; not compared
+  with 7.2 at the same load).
+
+Not tested yet: sleep on battery, a call, music, camera, fingerprint unlock, GNSS fix, an Android app.
+
+Shortcuts to undo before an upstream pull request (guesses about what upstream needs, not checked with them):
+- `mtk-mfg-pmdomain.c` and `drivers/net/wwan/mtk_ccci/` are cmf's versions: perpetua's MT6897 MFG support and its
+  MT6877 CCCI driver (ivan, pissarro) are dropped in this branch.
+- `mtk-pmic-keys.c` uses cmf's IRQ-driven MT6363 registers instead of perpetua's.
+
 ### 2026-12-16: wakes in the night; Denial sleeps 15 s after a quiet wake (patch 0006, no new image)
 
 Observed (journal, 01:00-06:00 on battery, `tetris-0054`): 123 sleeps, median 123 s asleep (none over 5 min), and
@@ -2325,3 +2355,4 @@ Seen on the phone:
 | `tetris-0054` | 2026-12-14 | as 0053; no root autologin on `ttyGS0` | `boot_a` | boots; `systemctl reboot` shuts down in 2.5 s (was 1 min 47 s) |
 | `tetris-0055` | 2026-12-16 | as 0054; hci_vhci keeps Bluetooth links through system sleep (patch 0037) | `boot_a` | boots, all services up; Bluetooth links through sleep not tested yet (no earbuds connected, no sleep seen) |
 | `tetris-0056` | 2026-12-16 | as 0055; modem reservations as our Android 14 LK sets them (cmf-mainline patch 0013) | `boot_a` | boots; modem node okay, modem reaches "ready" with tetris-modem, AT port answers, signal measured |
+| `tetris-0057` | 2026-12-16 | Track B: our 43 kernel commits on linux-perpetua `perpetua-v7.3` (Linux 7.3.7), `devices/tetris/perpetua/patches` | `boot_a` | boots; Denial, GPU, Wi-Fi, BT, modem, audio, sensors, TEE up; sleep on battery not tested |

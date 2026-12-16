@@ -1,0 +1,44 @@
+From 85c92f136deb2498a2378c95a319d8de787d4431 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Wed, 16 Dec 2026 17:20:51 +0100
+Subject: [PATCH 44/45] net: wwan: one MTK_CCCI entry, for the MT6878 driver
+
+The CCCI cherry-pick replaced perpetua's MT6877 mtk_ccci with the MT6878 one;
+its Kconfig kept both entries.
+---
+ drivers/net/wwan/Kconfig | 15 ++-------------
+ 1 file changed, 2 insertions(+), 13 deletions(-)
+
+diff --git a/drivers/net/wwan/Kconfig b/drivers/net/wwan/Kconfig
+index daeb0aeb472a..c23b4f4b3b5a 100644
+--- a/drivers/net/wwan/Kconfig
++++ b/drivers/net/wwan/Kconfig
+@@ -121,19 +121,6 @@ config MTK_T7XX
+ 
+ 	  If unsure, say N.
+ 
+-config MTK_CCCI
+-	tristate "MediaTek integrated SoC modem CCCI driver"
+-	depends on ARCH_MEDIATEK || COMPILE_TEST
+-	depends on HAVE_ARM_SMCCC && OF && PM
+-	select MFD_SYSCON
+-	help
+-	  Enables MediaTek integrated cellular modem (MD6297 / MT6877) support
+-	  over CCIF0 shared-memory ringbuffers, exposing NVRAM FS (/dev/ccci_fs)
+-	  and AT command (/dev/ttyC0) ports.
+-
+-	  To compile this driver as a module, choose M here: the module will be
+-	  called mtk_ccci.
+-
+ config SHANNON_WWAN
+ 	tristate "Samsung Shannon PCIe modem"
+ 	depends on PCI && SPI && GPIOLIB && OF
+@@ -146,6 +133,8 @@ config SHANNON_WWAN
+ 	  called shannon.
+ 
+ 	  If unsure, say N.
++
++config MTK_CCCI
+ 	tristate "MediaTek MT6878 CCCI modem driver"
+ 	depends on ARCH_MEDIATEK || COMPILE_TEST
+ 	depends on OF

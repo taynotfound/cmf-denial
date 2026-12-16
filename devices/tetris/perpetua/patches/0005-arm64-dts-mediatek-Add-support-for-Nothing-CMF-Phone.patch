@@ -1,0 +1,150 @@
+From 11e2efc499073d49252f502621ce1e1bf2c1bce0 Mon Sep 17 00:00:00 2001
+From: Igor Belwon <igor.belwon@mentallysanemainliners.org>
+Date: Fri, 5 Sep 2025 20:38:13 +0200
+Subject: [PATCH 05/45] arm64: dts: mediatek: Add support for Nothing CMF Phone
+ 1
+
+The Nothing CMF Phone 1 is a midrange phone released in 2024. It's based
+on the MT6878 SoC.
+Add basic support for this board.
+
+Signed-off-by: Igor Belwon <igor.belwon@mentallysanemainliners.org>
+(cherry picked from commit ee9cb8d36937f6db00df9f490c1126db278a358a)
+---
+ arch/arm64/boot/dts/mediatek/Makefile         |  1 +
+ .../dts/mediatek/mt6878-nothing-tetris.dts    | 93 +++++++++++++++++++
+ arch/arm64/boot/dts/mediatek/mt6878.dtsi      |  7 +-
+ 3 files changed, 96 insertions(+), 5 deletions(-)
+ create mode 100644 arch/arm64/boot/dts/mediatek/mt6878-nothing-tetris.dts
+
+diff --git a/arch/arm64/boot/dts/mediatek/Makefile b/arch/arm64/boot/dts/mediatek/Makefile
+index afdafb89191e..d2d4ede1fa69 100644
+--- a/arch/arm64/boot/dts/mediatek/Makefile
++++ b/arch/arm64/boot/dts/mediatek/Makefile
+@@ -9,6 +9,7 @@ dtb-$(CONFIG_ARCH_MEDIATEK) += mt6797-x20-dev.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt6877-oneplus-ivan.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt6877-xiaomi-pissarro.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt6897-lenovo-tb373fu.dtb
++dtb-$(CONFIG_ARCH_MEDIATEK) += mt6878-nothing-tetris.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt7622-rfb1.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt7622-bananapi-bpi-r64.dtb
+ dtb-$(CONFIG_ARCH_MEDIATEK) += mt7981b-cudy-wr3000-v1.dtb
+diff --git a/arch/arm64/boot/dts/mediatek/mt6878-nothing-tetris.dts b/arch/arm64/boot/dts/mediatek/mt6878-nothing-tetris.dts
+new file mode 100644
+index 000000000000..6eb665208250
+--- /dev/null
++++ b/arch/arm64/boot/dts/mediatek/mt6878-nothing-tetris.dts
+@@ -0,0 +1,93 @@
++/*
++* SPDX-License-Identifier: (GPL-2.0 OR MIT)
++*/
++
++/dts-v1/;
++#include "mt6878.dtsi"
++#include <dt-bindings/gpio/gpio.h>
++#include <dt-bindings/input/input.h>
++
++/ {
++	model = "Nothing CMF Phone 1";
++	chassis-type = "handset";
++	compatible = "nothing,tetris", "mediatek,mt6878";
++
++	#address-cells = <2>;
++	#size-cells = <2>;
++
++	aliases {
++		serial0 = &uart0;
++	};
++
++	// NOTE: Will be replaced by our to-be-bootloader. Keep in for now.
++	chosen {
++		bootargs = "clk_ignore_unused";
++		#address-cells = <2>;
++		#size-cells = <2>;
++		ranges;
++
++		simplefb@fe0d0000 {
++			compatible = "simple-framebuffer";
++			reg = <0x0 0xfe0d0000 0x0 0xa08c00>;
++			width = <1080>;
++			height = <2400>;
++			stride = <(1088 * 4)>;
++			format = "a8r8g8b8";
++			panel = <&fb_panel>;
++
++			fb_panel: fb-panel {
++				width-mm = <75>;
++				height-mm = <160>;
++			};
++		};
++	};
++
++	memory {
++		device_type = "memory";
++		reg = <0x0 0x40000000 0x2 0x0>;
++	};
++
++	gpio_keys: gpio-keys {
++		compatible = "gpio-keys";
++
++		pinctrl-0 = <&key_gpio_default>;
++		pinctrl-names = "default";
++
++		voldown-key {
++			label = "Volume Down";
++			linux,code = <KEY_VOLUMEDOWN>;
++
++			gpios = <&pio 54 GPIO_ACTIVE_LOW>;
++		};
++	};
++};
++
++&pio {
++	key_gpio_default:key-default {
++		pins-cmd1-dat {
++			pinmux = <PINMUX_GPIO54__FUNC_GPIO54>;
++			input-enable;
++			bias-pull-up;
++		};
++	};
++};
++
++&u2port {
++	status = "okay";
++};
++
++&uart0 {
++	status = "okay";
++};
++
++&ufshci {
++	status = "okay";
++};
++
++&ufsphy {
++	status = "okay";
++};
++
++&usbphy {
++	status = "okay";
++};
+diff --git a/arch/arm64/boot/dts/mediatek/mt6878.dtsi b/arch/arm64/boot/dts/mediatek/mt6878.dtsi
+index cd3dbdd1dc7d..ab298d2b3d0b 100644
+--- a/arch/arm64/boot/dts/mediatek/mt6878.dtsi
++++ b/arch/arm64/boot/dts/mediatek/mt6878.dtsi
+@@ -771,13 +771,10 @@ timer {
+ 			     <GIC_PPI 10 IRQ_TYPE_LEVEL_LOW 0>;
+ 	};
+ 
+-	// NOTE: Copied from downstream HACK HACK HACK
+-	// Cleanup before submit end-NOTE
+ 	reserved-memory {
+-		#address-cells = <0x02>;
+-		#size-cells = <0x02>;
++		#address-cells = <2>;
++		#size-cells = <2>;
+ 		ranges;
+-		phandle = <0x14a>;
+ 
+ 		mblock-47-sspm_ap-shared {
+ 			reg = <0x00 0x7f970000 0x00 0x110000>;

@@ -1,0 +1,34 @@
+From 2105ee146332ffa4fd5c7a06274dd75d8061b9bd Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Sun, 13 Dec 2026 19:39:46 +0100
+Subject: [PATCH 31/45] drm/sched: no scheduler name for a signaled fence
+
+Android's surfaceflinger oopsed in SYNC_IOC_FILE_INFO on the CMF Phone 1:
+strscpy of a timeline name at 0x100000. drm_sched_fence_get_timeline_name
+reads fence->sched->name, and a signaled fence in a sync_file can outlive
+its scheduler (panthor frees one per group). Name signaled fences without
+touching the scheduler.
+
+(cherry picked from commit c22c0c33e8baee36e1788023f1061d88d0836277)
+---
+ drivers/gpu/drm/scheduler/sched_fence.c | 7 +++++++
+ 1 file changed, 7 insertions(+)
+
+diff --git a/drivers/gpu/drm/scheduler/sched_fence.c b/drivers/gpu/drm/scheduler/sched_fence.c
+index 096fe28aa9c9..e109d8a22783 100644
+--- a/drivers/gpu/drm/scheduler/sched_fence.c
++++ b/drivers/gpu/drm/scheduler/sched_fence.c
+@@ -92,6 +92,13 @@ static const char *drm_sched_fence_get_driver_name(struct dma_fence *fence)
+ static const char *drm_sched_fence_get_timeline_name(struct dma_fence *f)
+ {
+ 	struct drm_sched_fence *fence = to_drm_sched_fence(f);
++
++	/*
++	 * A signaled fence can outlive its scheduler (panthor frees one with
++	 * each group), and sync_file's FENCE_INFO still asks for the name.
++	 */
++	if (dma_fence_test_signaled_flag(f))
++		return "signaled-timeline";
+ 	return (const char *)fence->sched->name;
+ }
+ 

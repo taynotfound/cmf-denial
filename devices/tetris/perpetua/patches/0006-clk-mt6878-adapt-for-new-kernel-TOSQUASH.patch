@@ -1,0 +1,23 @@
+From 728db1c155cb073a3d05283ae629a0c3c46f2947 Mon Sep 17 00:00:00 2001
+From: Igor Belwon <igor.belwon@mentallysanemainliners.org>
+Date: Fri, 28 Aug 2026 15:35:52 +0200
+Subject: [PATCH 06/45] clk-mt6878: adapt for new kernel [TOSQUASH]
+
+(cherry picked from commit 4adfcbdf7ccb749e845f3484fb3eae3ea310d2a9)
+---
+ drivers/clk/mediatek/clk-mt6878-apmixedsys.c | 2 +-
+ 1 file changed, 1 insertion(+), 1 deletion(-)
+
+diff --git a/drivers/clk/mediatek/clk-mt6878-apmixedsys.c b/drivers/clk/mediatek/clk-mt6878-apmixedsys.c
+index 4a81b0a2c598..826c0df4acf8 100644
+--- a/drivers/clk/mediatek/clk-mt6878-apmixedsys.c
++++ b/drivers/clk/mediatek/clk-mt6878-apmixedsys.c
+@@ -192,7 +192,7 @@ static int clk_mt6878_apmixed_probe(struct platform_device *pdev)
+ 	if (!clk_data)
+ 		return -ENOMEM;
+ 
+-	r = mtk_clk_register_plls(node, mcd->clks, mcd->num_clks, clk_data);
++	r = mtk_clk_register_plls(&pdev->dev, mcd->clks, mcd->num_clks, clk_data);
+ 	if (r)
+ 		goto free_apmixed_data;
+ 

@@ -1,0 +1,32 @@
+From 23e41e4e9be48156dc0ee7314cc10fe75de694f1 Mon Sep 17 00:00:00 2001
+From: Arseniy Velikanov <me@adomerle.pw>
+Date: Fri, 15 Aug 2025 03:48:24 +0400
+Subject: [PATCH 01/45] dt-bindings: phy: mtk-tphy: add property for software
+ role switch
+
+Add a boolean property to enable software control of the PHY mode
+switching.
+
+Signed-off-by: Arseniy Velikanov <me@adomerle.pw>
+(cherry picked from commit f9364395c0b53d008afd561c6b2877d93e63bd1e)
+---
+ Documentation/devicetree/bindings/phy/mediatek,tphy.yaml | 6 ++++++
+ 1 file changed, 6 insertions(+)
+
+diff --git a/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml b/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
+index 30e1ba1971be..89765910923a 100644
+--- a/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
++++ b/Documentation/devicetree/bindings/phy/mediatek,tphy.yaml
+@@ -257,6 +257,12 @@ patternProperties:
+           use the property "mediatek,syscon-type" for newer SoCs that support it.
+         type: boolean
+ 
++      mediatek,software-role-switch:
++        description:
++          Forcibly sets the phy mode. In dual-role mode, it polls
++          role switcher and manually changes mode accordingly.
++          PHY port must be linked with the role switcher via device tree graphs.
++
+       mediatek,syscon-type:
+         $ref: /schemas/types.yaml#/definitions/phandle-array
+         maxItems: 1
