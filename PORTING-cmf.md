@@ -23,7 +23,7 @@ and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root a
 
 **Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14). Phase 1 is done; cellular waits until the user has a SIM.
 Phase 3 (sleep): Denial suspends the phone on battery; Power, the RTC and the charger wake it; power-off stays off.
-Open: Android's wake alarms (each wake lights the display), the sleep floor (about 70 mA). Phase 4: the 24-hour run
+Open: the sleep floor (about 70 mA); the 15 s quiet wake (`denial-cmf` patch 0006) is built, not yet installed. Phase 4: the 24-hour run
 started 14:52 on `tetris-0054`.
 Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_ed25519` (key installed by hand). The
 root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor.
@@ -31,6 +31,20 @@ Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-1
 patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-16: wakes in the night; Denial sleeps 15 s after a quiet wake (patch 0006, no new image)
+
+Observed (journal, 01:00-06:00 on battery, `tetris-0054`): 123 sleeps, median 123 s asleep (none over 5 min), and
+after each wake Denial waited a full 60 s idle interval before sleeping again: asleep 59 % of the time. Denial's log
+shows only the sleep cycle in those windows, no display power-on: the display stayed dark (the old note "each wake
+lights the display" was wrong for this build). `/sys/class/wakeup/*/wakeup_count` are all 0, so the wake source is not
+recorded; `pm_debug_messages` is on until the next boot (runtime only) to log it at the next sleep on battery. Android
+had about 25 `*_WAKEUP` alarms pending, most from Google Play services (guess: those, plus Wi-Fi, are the wakes).
+
+Done: `denial-cmf/patches/0006` (`refs/denial` branch `cmf`): after a resume, until input arrives or a screen lights,
+Denial's suspend interval is at most 15 s (`QUIET_RESUME_SUSPEND`); suspend still needs every screen dark. New unit
+test; system-controls' 60 tests pass. CI run 49822224111.
+Expected, not measured: asleep about 89 % of a night with the same wakes.
 
 ### 2026-12-16: Android location path (`tetris-location`, no new image)
 
