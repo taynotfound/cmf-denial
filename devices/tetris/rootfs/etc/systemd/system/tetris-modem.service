@@ -1,0 +1,16 @@
+[Unit]
+Description=Start the modem LK loaded (CCCI file system and RPC helpers)
+# The NV and calibration partitions are read (ro,noload) and copied to RAM; see tetris-modem-start.
+Wants=dev-disk-by\x2dpartlabel-nvdata.device dev-disk-by\x2dpartlabel-nvcfg.device dev-disk-by\x2dpartlabel-protect1.device dev-disk-by\x2dpartlabel-protect2.device dev-disk-by\x2dpartlabel-modem_a.device
+After=dev-disk-by\x2dpartlabel-nvdata.device dev-disk-by\x2dpartlabel-nvcfg.device dev-disk-by\x2dpartlabel-protect1.device dev-disk-by\x2dpartlabel-protect2.device dev-disk-by\x2dpartlabel-modem_a.device local-fs.target
+
+[Service]
+Type=notify
+NotifyAccess=all
+ExecStart=/usr/local/sbin/tetris-modem-start
+TimeoutStartSec=180
+# The modem cannot be restarted from "ready" by this script (it expects lk-owned or stopped).
+Restart=no
+
+[Install]
+WantedBy=multi-user.target

@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0055` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0056` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -31,6 +31,31 @@ Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-1
 patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-16: modem boots (`tetris-0056`): AT port, IMEI, signal; no SIM yet
+
+Observed:
+- Why the modem was off: the boot shim (cmf-mainline `boot/lk-modem-diag`) hands the modem LK started to Linux only
+  when LK's modem reservations match the kernel's exactly. It reported `modem-reservations-differ` and left
+  `mddriver@d180000` at `status = "fail"`. Compared LK's DTB (`vault/phone/lk.dtb`) with the kernel's: only two
+  `md_mem_usage` sizes differ, from the Android 14 LK (the reference has an Android 16 LK):
+  `0xd4000000` 0x6d50000 (kernel 0x6fa0000) and `0xd0000000` 0x3410000 (kernel 0x34e0000).
+- `tetris-0056` = 0055 plus `devices/tetris/cmf-mainline/0013-dts-modem-reservations-android14-lk.patch` (sha256
+  `6ad50df6…`). Flashed to `boot_a` 15:20, booted: diagnostic `modem-control-record-forwarded`, node `okay`, FSM
+  `state: lk-owned` with 8 `[ok]` start needs, `/sys/class/misc/ccci_{fs,rpc,...}` there.
+- `tetris-modem-start` (new; cmf-mainline's `cmf-modem-start` adapted: no `/dev/mem` check, partitions by label,
+  our mount layout, no provisioning yet) with titan2-tools' `t2-ccci-fsd`/`t2-ccci-rpcd` (`tools/build-modem.sh`,
+  built on the phone): "FS and RPC serving; DRDI mapped", `start write 0, state: ready`, `/dev/wwan0at0` and
+  `wwan0mipc0..` appear. As `tetris-modem.service` at boot: same result after a reboot, no failed units, Denial up.
+- AT: firmware `MOLY.NR17.R1.MP3.RC.MP.V15.3.P16, 2024/12/09`; `AT+CGSN` gives a valid 15-digit IMEI (not copied
+  anywhere); `+CFUN: 4` at start. With `AT+CFUN=1`: `+CSQ: 16,99`, `+CESQ: 29,99,255,255,25,52,…` (LTE RSRP about
+  -89 dBm) steady over 60 s; `+CPIN`: SIM not inserted; `+CEREG: 0,0`. Radio set back to `CFUN=4`.
+- The NV/calibration partitions (nvdata, nvcfg, protect1/2) and `modem_a` are only read (mounted `ro,noload`) and
+  copied to `/run/cmf-modem`; nothing is written to them.
+
+Not tested: sleep with the modem up (the charger was connected, and our kernel does not sleep on a charger:
+`cmf-battery: charger connected, no system sleep`). Next with a SIM: `t2-modemd` provisioning (SIM slot select,
+data/IMS APNs), ModemManager with the `mtk-ccci` plugin (titan2-tools `mm-titan2`), then calls and SMS.
 
 ### 2026-12-16: reset after a GPU loss; Bluetooth drops at each sleep; Bluetooth off kept; GPS has fixes
 
@@ -2257,3 +2282,4 @@ Seen on the phone:
 | `tetris-0053` | 2026-12-14 | as 0052; `0036` RTC clears PWREN at power-off | `boot_a` | boots; sleep on battery, wakes by Power, RTC and charger; power-off stays off |
 | `tetris-0054` | 2026-12-14 | as 0053; no root autologin on `ttyGS0` | `boot_a` | boots; `systemctl reboot` shuts down in 2.5 s (was 1 min 47 s) |
 | `tetris-0055` | 2026-12-16 | as 0054; hci_vhci keeps Bluetooth links through system sleep (patch 0037) | `boot_a` | boots, all services up; Bluetooth links through sleep not tested yet (no earbuds connected, no sleep seen) |
+| `tetris-0056` | 2026-12-16 | as 0055; modem reservations as our Android 14 LK sets them (cmf-mainline patch 0013) | `boot_a` | boots; modem node okay, modem reaches "ready" with tetris-modem, AT port answers, signal measured |

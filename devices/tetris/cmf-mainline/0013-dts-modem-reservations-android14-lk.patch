@@ -1,0 +1,30 @@
+dts: modem reservations as the Android 14 LK sets them
+
+The boot shim hands the modem to Linux only when LK's modem reservations
+match the kernel's exactly (lk-modem-diag: matching_reservations). The
+reference's sizes come from an Android 16 LK. Our LK (Nothing OS
+UP1A.231005.007, Android 14) reserves two md_mem_usage regions smaller
+(from vault/phone/lk.dtb): 0xd4000000 0x6d50000 (not 0x6fa0000) and
+0xd0000000 0x3410000 (not 0x34e0000), so the shim reported
+"modem-reservations-differ" and left mddriver@d180000 "fail".
+
+--- a/kernel/dts/mt6878-cmf-phone-1.dts
++++ b/kernel/dts/mt6878-cmf-phone-1.dts
+@@ -1474,7 +1474,7 @@
+ 		};
+ 
+ 		mblock-37-md_mem_usage {
+-			reg = <0x00 0xd4000000 0x00 0x6fa0000>;
++			reg = <0x00 0xd4000000 0x00 0x6d50000>;
+ 			no-map;
+ 			compatible = "mediatek,md_mem_usage";
+ 		};
+@@ -1498,7 +1498,7 @@
+ 		};
+ 
+ 		mblock-33-md_mem_usage {
+-			reg = <0x00 0xd0000000 0x00 0x34e0000>;
++			reg = <0x00 0xd0000000 0x00 0x3410000>;
+ 			no-map;
+ 			compatible = "mediatek,md_mem_usage";
+ 		};
