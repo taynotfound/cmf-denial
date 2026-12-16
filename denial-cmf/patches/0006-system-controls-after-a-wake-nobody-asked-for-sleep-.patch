@@ -1,0 +1,166 @@
+From e8e489694536c64d4230b9383af954e12b116cf4 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Wed, 16 Dec 2026 15:38:52 +0100
+Subject: [PATCH] system-controls: after a wake nobody asked for, sleep again
+ after 15 s
+
+An alarm or a network packet wakes a dark phone often (every two minutes
+overnight on a CMF Phone 1, Android's alarms). Each wake started a full
+idle interval, so the phone stayed up 60 s after every wake and slept
+only 59 % of the night. Until input arrives or a screen lights, the
+suspend interval after a resume is at most 15 s.
+---
+ compositor/system-controls/src/idle_policy.rs | 26 +++++++++-
+ .../system-controls/src/idle_policy/tests.rs  | 50 +++++++++++++++++++
+ 2 files changed, 74 insertions(+), 2 deletions(-)
+
+diff --git a/compositor/system-controls/src/idle_policy.rs b/compositor/system-controls/src/idle_policy.rs
+index b7a504f..e80d083 100644
+--- a/compositor/system-controls/src/idle_policy.rs
++++ b/compositor/system-controls/src/idle_policy.rs
+@@ -43,6 +43,10 @@ pub const DISPLAY_POWER_SESSION_ENDING: u8 = 4;
+ const LONG_PRESS: Duration = Duration::from_millis(500);
+ const MAX_TIMEOUT: Duration = Duration::from_secs(7 * 24 * 60 * 60);
+ const LOCK_AFTER_DPMS_DELAY: Duration = Duration::from_secs(5);
++/// After a wake nobody asked for (an alarm, a network packet), how long the
++/// dark system stays up before it sleeps again: long enough for the woken
++/// work, short enough that a phone woken every two minutes mostly sleeps.
++const QUIET_RESUME_SUSPEND: Duration = Duration::from_secs(15);
+ 
+ #[derive(Clone, Copy, Debug, Eq, PartialEq)]
+ pub struct IdlePowerRequest {
+@@ -625,6 +629,8 @@ pub struct IdlePolicy {
+     /// When the dark screen locks, while `lock_after_screen_off` counts.
+     screen_off_lock_at: Option<Instant>,
+     phone: Option<PhoneScreen>,
++    /// Woken from sleep with no user input since.
++    quiet_resume: bool,
+ }
+ 
+ impl Default for IdlePolicy {
+@@ -644,6 +650,7 @@ impl Default for IdlePolicy {
+             manually_blanked: false,
+             screen_off_lock_at: None,
+             phone: None,
++            quiet_resume: false,
+         }
+     }
+ }
+@@ -692,6 +699,7 @@ impl IdlePolicy {
+ 
+     /// A finger touched the phone's panel.
+     pub fn note_phone_touch(&mut self, now: Instant) {
++        self.quiet_resume = false;
+         if let Some(phone) = self.phone.as_mut() {
+             phone.last_touch = now;
+             phone.dpms_triggered = false;
+@@ -849,6 +857,7 @@ impl IdlePolicy {
+     /// so without this the interval before the sleep would still count.
+     pub fn note_resume(&mut self, now: Instant) {
+         self.reset_idle_interval(now);
++        self.quiet_resume = true;
+     }
+ 
+     /// Hold automatic sleep off, or let it come again. Sleep that the
+@@ -859,6 +868,7 @@ impl IdlePolicy {
+ 
+     pub fn note_activity(&mut self, now: Instant) -> Vec<IdlePowerRequest> {
+         self.reset_idle_interval(now);
++        self.quiet_resume = false;
+         self.wake_blanked_outputs()
+     }
+ 
+@@ -901,6 +911,11 @@ impl IdlePolicy {
+         self.blanked_outputs
+             .retain(|blanked| outputs.clone().any(|(output, _)| output == *blanked));
+         let elapsed = now.saturating_duration_since(self.last_activity);
++        // A screen lit after the wake (restored, or lit by its lid) is not a
++        // quiet wake: the configured interval applies.
++        if self.quiet_resume && outputs.clone().any(|(_, powered)| powered) {
++            self.quiet_resume = false;
++        }
+         let mut actions = IdlePolicyActions {
+             lock: screen_off_lock,
+             ..IdlePolicyActions::default()
+@@ -1041,8 +1056,15 @@ impl IdlePolicy {
+ 
+     fn effective_suspend_timeout(&self) -> Option<Duration> {
+         self.configuration.suspend_timeout.map(|timeout| {
+-            self.effective_lock_timeout()
+-                .map_or(timeout, |lock_timeout| timeout.max(lock_timeout))
++            let timeout = self
++                .effective_lock_timeout()
++                .map_or(timeout, |lock_timeout| timeout.max(lock_timeout));
++            // Suspend still waits for every screen to be dark (`evaluate`).
++            if self.quiet_resume {
++                timeout.min(QUIET_RESUME_SUSPEND)
++            } else {
++                timeout
++            }
+         })
+     }
+ 
+diff --git a/compositor/system-controls/src/idle_policy/tests.rs b/compositor/system-controls/src/idle_policy/tests.rs
+index 4591f2e..bd6ae30 100644
+--- a/compositor/system-controls/src/idle_policy/tests.rs
++++ b/compositor/system-controls/src/idle_policy/tests.rs
+@@ -587,6 +587,56 @@ fn resume_without_input_suspends_again_after_a_fresh_interval() {
+     );
+ }
+ 
++#[test]
++fn quiet_resume_sleeps_after_a_short_interval_until_input() {
++    let started = Instant::now();
++    let mut policy = IdlePolicy::default();
++    let long = configuration(
++        Some(Duration::from_secs(30)),
++        Some(Duration::from_secs(30)),
++        Some(Duration::from_secs(60)),
++    );
++    policy.configure(long, started);
++    // An alarm wakes the dark system: it sleeps again after the short interval.
++    policy.note_resume(started);
++    let dark = [(output(1), false)];
++    assert!(
++        !policy
++            .evaluate(started + Duration::from_secs(14), false, dark)
++            .suspend
++    );
++    assert!(
++        policy
++            .evaluate(started + Duration::from_secs(15), false, dark)
++            .suspend
++    );
++    // A screen lit after the wake ends the quiet wake.
++    policy.note_resume(started);
++    assert!(
++        !policy
++            .evaluate(started + Duration::from_secs(1), false, [(output(1), true)])
++            .suspend
++    );
++    assert!(
++        !policy
++            .evaluate(started + Duration::from_secs(20), false, dark)
++            .suspend
++    );
++    // Input ends the quiet wake: the configured interval counts again.
++    policy.note_resume(started);
++    policy.note_activity(started);
++    assert!(
++        !policy
++            .evaluate(started + Duration::from_secs(59), false, dark)
++            .suspend
++    );
++    assert!(
++        policy
++            .evaluate(started + Duration::from_secs(60), false, dark)
++            .suspend
++    );
++}
++
+ #[test]
+ fn equal_dpms_and_suspend_thresholds_commit_display_off_first() {
+     let started = Instant::now();
+-- 
+2.56.1
+
