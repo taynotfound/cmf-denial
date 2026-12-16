@@ -23,7 +23,7 @@ and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root a
 
 **Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14). Phase 1 is done; cellular waits until the user has a SIM.
 Phase 3 (sleep): Denial suspends the phone on battery; Power, the RTC and the charger wake it; power-off stays off.
-Open: the sleep floor (about 70 mA); the 15 s quiet wake (`denial-cmf` patch 0006) is built, not yet installed. Phase 4: the 24-hour run
+Open: the sleep floor (about 70 mA); the 15 s quiet wake (`denial-cmf` patch 0006) is installed (`denial 0.7.3-1.15`), active from the next Denial restart. Phase 4: the 24-hour run
 started 14:52 on `tetris-0054`.
 Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_ed25519` (key installed by hand). The
 root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor.
@@ -43,7 +43,10 @@ had about 25 `*_WAKEUP` alarms pending, most from Google Play services (guess: t
 
 Done: `denial-cmf/patches/0006` (`refs/denial` branch `cmf`): after a resume, until input arrives or a screen lights,
 Denial's suspend interval is at most 15 s (`QUIET_RESUME_SUSPEND`); suspend still needs every screen dark. New unit
-test; system-controls' 60 tests pass. CI run 49822224111.
+test; system-controls' 60 tests pass. CI run 49822224111 failed on the phonewave patches (upstream rewrote
+`gpu.rs`'s instance setup and dropped `WALLPAPER_DEPTH_MODELS` for `--models`): both patches redone, the wrapper passes
+`--models`. CI run 49824029279: success. Installed `denial 0.7.3-1.15`, `wallpaper-depth 2026.12.16.r4-1.15`; the
+running deniald is still the old one until `denial.service` restarts.
 Expected, not measured: asleep about 89 % of a night with the same wakes.
 
 ### 2026-12-16: Android location path (`tetris-location`, no new image)
