@@ -23,7 +23,7 @@ and `nt_*` like `md1img`: never write. No Magisk. `adb root` answers "ADB Root a
 
 **Next step:** the plan in `ROADMAP-cmf.md` (2026-12-14). Phase 1 is done; cellular waits until the user has a SIM.
 Phase 3 (sleep): Denial suspends the phone on battery; Power, the RTC and the charger wake it; power-off stays off.
-Open: the sleep floor (about 70 mA); the 15 s quiet wake (`denial-cmf` patch 0006) is installed (`denial 0.7.3-1.15`), active from the next Denial restart. Phase 4: the 24-hour run
+Open: the sleep floor (about 70 mA); the 15 s quiet wake (`denial-cmf` patch 0006) is installed (`denial 0.7.3-1.15`), active since the Denial restart at 15:59, not yet seen on battery. Phase 4: the 24-hour run
 started 14:52 on `tetris-0054`.
 Debug access: SSH `root@10.77.71.2` (USB) or over Wi-Fi with `vault/keys/tetris_ed25519` (key installed by hand). The
 root autologin on `ttyGS0` is gone since `tetris-0054`; the initramfs's own ACM shell is still there. Open: modem, the sleep floor.
@@ -46,7 +46,11 @@ Denial's suspend interval is at most 15 s (`QUIET_RESUME_SUSPEND`); suspend stil
 test; system-controls' 60 tests pass. CI run 49822224111 failed on the phonewave patches (upstream rewrote
 `gpu.rs`'s instance setup and dropped `WALLPAPER_DEPTH_MODELS` for `--models`): both patches redone, the wrapper passes
 `--models`. CI run 49824029279: success. Installed `denial 0.7.3-1.15`, `wallpaper-depth 2026.12.16.r4-1.15`; the
-running deniald is still the old one until `denial.service` restarts.
+running deniald is still the old one until `denial.service` restarts. Restarted 15:59 (user OK): active, no errors.
+`wallpaper-depth 2026.12.16.r4-1.15`: `probe 64 64 2` 0 texels wrong; `mask` on a synthetic 512x512 image on llvmpipe
+in 125 s (subject 107 s, depth 24 s), rc 0.
+Not seen yet: the 15 s quiet wake on battery (the phone was on the charger, where it never sleeps).
+After the restart: modem FSM `ready`, AT OK, CFUN 4, `CPIN?` ERROR (no SIM); Bluetooth Powered matches the saved state.
 Expected, not measured: asleep about 89 % of a night with the same wakes.
 
 ### 2026-12-16: Android location path (`tetris-location`, no new image)
@@ -64,7 +68,11 @@ SatellitesTracked, Start/Stop) as dmail does. Unit tests on NMEA from the 2026-1
 owns `org.dmail`, State `searching`, 0 satellites indoors. Accuracy is HDOP × 5 m (a shortcut, noted in the code).
 If dmail ever drives this modem, it takes the name back (the unit conflicts with dmail.service).
 
-Not seen yet: Android receiving a fix (needs an app asking for location under open sky).
+Tested (16:0x): Vela Maps (`app.vela`, fine/coarse location granted with `pm grant` for the test) makes Android's
+gps provider request `HIGH_ACCURACY`; `droidloom-devices` then reads `org.dmail.Location1` (`GetAll` once a second, no
+more "no location from dmail"). Indoors State stays `searching`. End to end with the recorded 12:21 NMEA replayed to
+`tetris-location` (in a mount namespace, `/run/t2-gnss` bound over a replay socket): State `fixed`, 16 used, 21
+tracked, and Android's gps provider had `last location=Location[gps ...]`. A live outdoor fix in an app is not seen yet.
 
 ### 2026-12-16: modem boots (`tetris-0056`): AT port, IMEI, signal; no SIM yet
 
