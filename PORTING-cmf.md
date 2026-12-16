@@ -32,6 +32,23 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-16: Android location path (`tetris-location`, no new image)
+
+Observed: Droidloom's Android GNSS HAL (`android.hardware.gnss-service.droidloom`, "Droidloom host GNSS (dmail)")
+reads `/dev/socket/droidloom/location`, served by the host's `droidloom-devices`, which asks phonewave's modem
+service dmail on the system bus (`org.dmail.Location1` at `/org/dmail`). dmail is disabled here (no MediaTek modem
+support), so the journal had `droidloom-devices: no location from dmail: ... ServiceUnknown` (15:32) and Android's
+gps provider `last location=null`. GeoClue itself answers (`where-am-i`: a location with 25 km accuracy indoors,
+not from GNSS); the NMEA socket streams, fix quality 0 indoors.
+
+Done: `devices/tetris/gps/location` (Rust, zbus; `tools/install-location.sh`), `tetris-location.service`: reads
+`/run/t2-gnss/nmea.sock` and serves `org.dmail.Location1` (State, Position, Accuracies, Satellites, SatellitesUsed,
+SatellitesTracked, Start/Stop) as dmail does. Unit tests on NMEA from the 2026-12-16 GPS test pass. On the phone:
+owns `org.dmail`, State `searching`, 0 satellites indoors. Accuracy is HDOP × 5 m (a shortcut, noted in the code).
+If dmail ever drives this modem, it takes the name back (the unit conflicts with dmail.service).
+
+Not seen yet: Android receiving a fix (needs an app asking for location under open sky).
+
 ### 2026-12-16: modem boots (`tetris-0056`): AT port, IMEI, signal; no SIM yet
 
 Observed:

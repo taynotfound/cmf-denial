@@ -1,0 +1,13 @@
+[package]
+name = "tetris-location"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "org.dmail.Location1 from the GNSS engine's NMEA, for Droidloom's Android location and Denial"
+
+[dependencies]
+zbus = "5.18"
+
+[profile.release]
+strip = true
+lto = true
