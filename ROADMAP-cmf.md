@@ -19,7 +19,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
 | Touch and buttons | 5 | 5 | works: FT3519, Power/Vol; everything seen working (user, 2026-12-14) |
 | Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
-| Sleep and battery life | 7 | 6 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time) |
+| Sleep and battery life | 7 | 6 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time); 7.3 (`tetris-0058`) overnight: 99 mA average over 17 h, 510 suspends, no reset; USB network needs a gadget rebind after it |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 2 | works: 5G/LTE data, VoLTE; SMS untested. Ours (2026-12-16): modem boots to "ready", AT port, IMEI, LTE signal measured; no SIM yet |
 | Speaker and vibration | 3 | 3 | speaker works; vibration felt (Discord notifications), now off at the user's request |

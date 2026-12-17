@@ -32,6 +32,21 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: first night on battery with 7.3 (`tetris-0058`); USB network stalls after sleep; SIM seen
+
+Observed (`/root/night.sh`, one line a minute while awake, run as `cmf-night`):
+- Off the cable 2026-12-16 19:47 to 2026-12-17 12:45 (16.95 h): 100 % to 66 %, 4994 to 3317 mAh, so 1676 mAh,
+  **99 mA on average**, about 50 h from full. 510 suspends, 12 failed. The logger saw 22 min awake (15 mAh); the
+  rest, 16.6 h, was gaps of over 2 min (1662 mAh, 100 mA), which include the short wakes between suspends.
+- That is above the 60-70 mA floor measured on 7.2 (`tetris-0053`). Guess, not checked: the wakes (one every 2 min
+  on average, each lighting the display) cost the difference. Wake sources not logged; next night logs them.
+- No reset all night (uptime 17:40 at the end).
+- **USB network dead after the night**: `usb0` up with its address, gadget `configured`, but no frame reached the PC
+  (RX counter still, ping to the PC's link-local lost), so the PC got no DHCP lease. Reached the phone over Wi-Fi;
+  `echo "" > UDC` then the UDC name again (gadget `phone`) brought it back at once. Not known whether 7.2 did this.
+- SIM inserted (by the user, phone running). `+CFUN: 4` at first and `+CPIN?` ERROR; after `AT+CFUN=1`:
+  `+ESIMS: 1` (inserted), `+CPIN: SIM PIN`, `+CSQ: 18,99`. The PIN is the user's to enter; radio left on.
+
 ### 2026-12-16: Phonewave's early userspace (`tetris-0058`)
 
 Done:
