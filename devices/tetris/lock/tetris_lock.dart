@@ -341,6 +341,43 @@ final class TetrisStyleSettings implements ShellSettingsPage {
   ];
 }
 
+/// Settings → Power (CMF): low power mode, applied by cmf-power.py (devices/tetris/power) as root.
+const tetrisPowerOn = SwitchOption('tetris_power.on', initial: false);
+const tetrisPowerAuto = ChoiceOption('tetris_power.auto', initial: 'off');
+const tetrisPowerRefresh = SwitchOption('tetris_power.refresh', initial: true);
+const tetrisPowerCpu = SwitchOption('tetris_power.cpu', initial: true);
+
+final class TetrisPowerSettings implements ShellSettingsPage {
+  const TetrisPowerSettings();
+
+  @override
+  String get id => 'tetris_power.settings';
+
+  @override
+  String title(BuildContext context) => 'Power (CMF)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) => const [
+    SettingsRow(tetrisPowerOn, label: 'Low power mode', description: 'Also a tile in quick settings'),
+    SettingsRow(
+      tetrisPowerAuto,
+      label: 'Turn on automatically',
+      description: 'On battery at or under this level; plugging in turns it off again',
+      choices: {'off': 'Never', '10': 'At 10 %', '15': 'At 15 %', '20': 'At 20 %', '30': 'At 30 %'},
+    ),
+    SettingsRow(
+      tetrisPowerRefresh,
+      label: 'Screen at 60 Hz',
+      description: 'While the mode is on; the rate from Display comes back when it ends',
+    ),
+    SettingsRow(
+      tetrisPowerCpu,
+      label: 'Slower processor and graphics',
+      description: 'Caps the cores at 1.4 and 1.6 GHz and the GPU at 553 MHz',
+    ),
+  ];
+}
+
 /// Settings → Tests (CMF): hardware tests that run in the background (devices/tetris/tests, cmf-tests.path).
 const tetrisTestGps = SwitchOption('tetris_tests.gps', initial: false);
 
@@ -3963,4 +4000,28 @@ final class TetrisTorchTile implements ShellQuickTile {
 
   @override
   void activate(WidgetRef ref) => ref.read(_torchProvider.notifier).toggle();
+}
+
+/// Quick settings tile for Settings → Power (CMF) → Low power mode.
+final class TetrisPowerTile implements ShellQuickTile {
+  const TetrisPowerTile();
+
+  @override
+  String get id => 'tetris_power.tile';
+
+  @override
+  QuickTileState? watch(BuildContext context, WidgetRef ref) {
+    final on = tetrisPowerOn.watch(ref);
+    final auto = tetrisPowerAuto.watch(ref);
+    return QuickTileState(
+      icon: on ? Icons.battery_saver_rounded : Icons.battery_std_rounded,
+      title: 'Low power',
+      subtitle: on ? 'On' : (auto == 'off' ? 'Off' : 'Auto at $auto %'),
+      active: on,
+      enabled: true,
+    );
+  }
+
+  @override
+  void activate(WidgetRef ref) => tetrisPowerOn.save(ref, !tetrisPowerOn.read(ref.read(shellSettingsProvider)));
 }

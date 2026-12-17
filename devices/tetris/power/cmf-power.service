@@ -1,0 +1,11 @@
+[Unit]
+Description=Low power mode (Settings → Power (CMF))
+After=multi-user.target
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/cmf-power/cmf-power.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=multi-user.target

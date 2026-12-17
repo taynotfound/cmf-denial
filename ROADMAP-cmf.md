@@ -136,7 +136,8 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
 3. **Fingerprint speed:** a resident worker that keeps the HAL loaded; HBM and dimming around the touch.
 4. **Droidloom:** Cut/Copy/Paste toolbar: done, our own render service (`tools/install-selection-toolbar.sh`); Paste
    seen working. Web links open in Firefox for Android; desktop Firefox is hidden (too heavy for the CPU, user).
-5. **Display (7 of 8)** runs at 120 Hz; what the last point needs is not written down. Check brightness outdoors and
+5. **Display (7 of 8)** runs at 120 Hz, and at 60 Hz from Settings → Display since `tetris-0059` (vblanks timed, not yet
+   seen by the user); what the last point needs is not written down. Check brightness outdoors and
    HBM outside fingerprint use.
 6. **Denial (5 of 6):** Settings pages: main list, Display, Wi-Fi and Bluetooth looked at (fine); the rest set aside by the user (2026-12-15). The saturation freeze is fixed in our
    patch fork `[cmf-denial]` (seen 2026-12-15).

@@ -1,0 +1,113 @@
+From d5638429c6abc586c925beb8a60e9c2a40e21da4 Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Thu, 17 Dec 2026 13:08:31 +0100
+Subject: [PATCH] drm/panel: s6e8fc3x02: offer 60 and 120 Hz at run time
+
+Both modes are advertised and refresh_hz only picks the preferred one.
+The panel is not told which mode was chosen, so prepare reads it from
+the connector's new state: a rate change is a full modeset, which
+unprepares and prepares the panel with that state in place.
+---
+ .../gpu/drm/panel/panel-samsung-s6e8fc3x02.c  | 49 +++++++++++++------
+ 1 file changed, 35 insertions(+), 14 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
+index 6527bbcd6d0f..0cb7edb2465e 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
++++ b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
+@@ -20,6 +20,7 @@
+ #include <drm/display/drm_dsc.h>
+ #include <drm/display/drm_dsc_helper.h>
+ #include <drm/drm_connector.h>
++#include <drm/drm_crtc.h>
+ #include <drm/drm_mipi_dsi.h>
+ #include <drm/drm_modes.h>
+ #include <drm/drm_panel.h>
+@@ -31,6 +32,8 @@ struct s6e8fc3x02 {
+ 	struct drm_panel panel;
+ 	struct mipi_dsi_device *dsi;
+ 	struct drm_dsc_config dsc;
++	/* Set by get_modes; prepare reads the mode being enabled from it. */
++	struct drm_connector *connector;
+ 	struct gpio_desc *reset;
+ 	struct gpio_desc *vddi_en;
+ 	struct gpio_desc *vci_en;
+@@ -140,13 +143,24 @@ static void s6e8fc3x02_power_off(struct s6e8fc3x02 *ctx)
+ }
+ 
+ /*
+- * A panel driver is not told which mode was chosen, so the rate is fixed per
+- * boot: only the matching mode is advertised and prepare sends the matching
+- * frame-rate command, so the DSI timing and the panel can never disagree.
++ * Both modes are advertised; refresh_hz picks the preferred one. A panel
++ * driver is not told which mode was chosen, so prepare reads it from the
++ * connector's new state: a rate change is a full modeset, which unprepares
++ * and prepares the panel with the new state already in place.
+  */
+ static unsigned int refresh_hz = 120;
+ module_param(refresh_hz, uint, 0444);
+-MODULE_PARM_DESC(refresh_hz, "Panel refresh rate: 120 (default) or 60");
++MODULE_PARM_DESC(refresh_hz, "Preferred panel refresh rate: 120 (default) or 60");
++
++static bool s6e8fc3x02_enabling_120(struct s6e8fc3x02 *ctx)
++{
++	struct drm_connector_state *state = ctx->connector ? ctx->connector->state : NULL;
++
++	if (!state || !state->crtc || !state->crtc->state)
++		return refresh_hz == 120;
++	/* 120 Hz halves the 60 Hz mode's vertical total (2432 against 4864). */
++	return state->crtc->state->adjusted_mode.vtotal < 3000;
++}
+ 
+ static int s6e8fc3x02_prepare(struct drm_panel *panel)
+ {
+@@ -187,7 +201,7 @@ static int s6e8fc3x02_prepare(struct drm_panel *panel)
+ 	s6e8fc3x02_write_seq(&dsi_ctx, 0xB1, 0x2D);
+ 
+ 	/* Frame-rate select (vendor dfps table): 0x01 = 120 Hz, 0x21 = 60 Hz. */
+-	if (refresh_hz == 120)
++	if (s6e8fc3x02_enabling_120(ctx))
+ 		s6e8fc3x02_write_seq(&dsi_ctx, 0x60, 0x01);
+ 	else
+ 		s6e8fc3x02_write_seq(&dsi_ctx, 0x60, 0x21);
+@@ -281,21 +295,28 @@ static const struct drm_display_mode s6e8fc3x02_mode_120 = {
+ static int s6e8fc3x02_get_modes(struct drm_panel *panel,
+ 			      struct drm_connector *connector)
+ {
++	struct s6e8fc3x02 *ctx = container_of(panel, struct s6e8fc3x02, panel);
++	const struct drm_display_mode *modes[] = { &s6e8fc3x02_mode_120, &s6e8fc3x02_mode };
+ 	struct drm_display_mode *mode;
+-
+-	mode = drm_mode_duplicate(connector->dev, refresh_hz == 120 ?
+-				  &s6e8fc3x02_mode_120 : &s6e8fc3x02_mode);
+-	if (!mode)
+-		return -ENOMEM;
+-	mode->type = DRM_MODE_TYPE_DRIVER | DRM_MODE_TYPE_PREFERRED;
+-	drm_mode_set_name(mode);
+-	drm_mode_probed_add(connector, mode);
++	unsigned int i;
++
++	ctx->connector = connector;
++	for (i = 0; i < ARRAY_SIZE(modes); i++) {
++		mode = drm_mode_duplicate(connector->dev, modes[i]);
++		if (!mode)
++			return -ENOMEM;
++		mode->type = DRM_MODE_TYPE_DRIVER;
++		if ((modes[i] == &s6e8fc3x02_mode_120) == (refresh_hz == 120))
++			mode->type |= DRM_MODE_TYPE_PREFERRED;
++		drm_mode_set_name(mode);
++		drm_mode_probed_add(connector, mode);
++	}
+ 	connector->display_info.bpc = 8;
+ 	/* Vendor-reported dimensions; verify physical size before upstreaming. */
+ 	connector->display_info.width_mm = 83;
+ 	connector->display_info.height_mm = 148;
+ 
+-	return 1;
++	return ARRAY_SIZE(modes);
+ }
+ 
+ static const struct drm_panel_funcs s6e8fc3x02_panel_funcs = {
+-- 
+2.56.1
+

@@ -32,6 +32,35 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: 60 and 120 Hz at run time (`tetris-0059`); Power (CMF) with a low power mode
+
+Kernel: perpetua `tetris/v7.3` `d5638429c6ab` "drm/panel: s6e8fc3x02: offer 60 and 120 Hz at run time"
+(patch 0046). The panel offers both modes, the same 377.349 MHz clock with a vertical total of 2432 (120 Hz) or
+4864 (60 Hz). prepare sends the frame-rate command for the mode being enabled (`0x60 0x01` 120 Hz, `0x60 0x21`
+60 Hz); `refresh_hz=` only picks the preferred one. Built with `PHONEWAVE_RAMDISK` as `0058`, flashed to `boot_a`.
+
+Observed (`tetris-0059`):
+- `/sys/class/drm/card0-DSI-1/modes` lists 1080x2400 twice; Denial's `outputs.get` offers 120000 (preferred) and
+  60000 mHz, so Settings → Display has the choice.
+- `outputs.apply` to 60000: the DRM state holds the 4864-line mode, DSI logs its modeset, vblanks time at 59.6 Hz
+  (`DRM_IOCTL_WAIT_VBLANK`, 60 in a row). Back to 120000: 119.2 Hz. 120, 60, 120 again: same. No new kernel warning;
+  Denial stays up. Not yet seen by eye on the panel (flicker, colour shift at 60 Hz).
+- `/usr/local/bin/denial-ctl.py` on the phone (copy in `devices/tetris/power/`): one control-socket request, or
+  `rate MILLIHZ` to put the built-in panel at a rate without saving it.
+
+Power (CMF), new (`devices/tetris/power`, `tools/install-power.sh`; page and tile in `tetris_lock.dart`, registered by
+`fork.py`):
+- Settings → Power (CMF): Low power mode; Turn on automatically (never, 10, 15, 20, 30 %; on battery only, the
+  charger ends it); Screen at 60 Hz; Slower processor and graphics. A Low power tile next to the Torch.
+- `cmf-power.service` (root) reads `plugins["tetris_power.*"]` every 5 s. On: little cores capped at 1.4 GHz, big at
+  1.6 GHz, GPU devfreq at 553 MHz, panel at 60 Hz through the control socket (not saved); off: the hardware maxima and
+  the rate from before (kept in `/run/cmf-power.hz`, so a restart of the service mid-mode still goes back).
+- Seen: switching `tetris_power.on` in settings.json gives 1400000/1600000/553000000 and 59.6 Hz within 8 s, and off
+  gives 2000000/2500000/1047000000 and 119.3 Hz; the same after restarting the service mid-mode. The desktop plugin
+  rebuilt with the page and tile (`install-keyboard.sh`, "Your plugins are running"); page and tile not yet seen on
+  screen, and the automatic level not yet tried on battery.
+- Guess, not measured: the saving. The panel's share at 60 Hz and the caps' share need a battery run each.
+
 ### 2026-12-17: first night on battery with 7.3 (`tetris-0058`); USB network stalls after sleep; SIM seen
 
 Observed (`/root/night.sh`, one line a minute while awake, run as `cmf-night`):
@@ -2395,3 +2424,4 @@ Seen on the phone:
 | `tetris-0056` | 2026-12-16 | as 0055; modem reservations as our Android 14 LK sets them (cmf-mainline patch 0013) | `boot_a` | boots; modem node okay, modem reaches "ready" with tetris-modem, AT port answers, signal measured |
 | `tetris-0057` | 2026-12-16 | Track B: our 43 kernel commits on linux-perpetua `perpetua-v7.3` (Linux 7.3.7), `devices/tetris/perpetua/patches` | `boot_a` | boots; Denial, GPU, Wi-Fi, BT, modem, audio, sensors, TEE up; sleep on battery not tested |
 | `tetris-0058` | 2026-12-16 | Track B kernel as `0057`, built-in initramfs is Phonewave's `image/init-boot --ramdisk` (`PHONEWAVE_RAMDISK`) | `boot_a` | boots; Phonewave's init mounts the tail from `boot_a`, roots `userdata`; same as `0057` otherwise |
+| `tetris-0059` | 2026-12-17 | as `0058` plus the panel's 60 Hz mode (perpetua patch 0046) | `boot_a` | boots; both modes offered, Denial switches 60/120 at run time (vblanks 59.6 / 119.2 Hz) |

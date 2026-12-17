@@ -9,11 +9,11 @@ soc = "mt6878"
 dtb = "mediatek/mt6878-nothing-tetris.dtb"
 
 [display]
-# Samsung AMOLED on DSI0 (mediatek,mt6878-dsi). The kernel
-# offers one mode: 1080x2400 at 120 Hz (377.349 MHz, 1293x2432 total).
+# Samsung AMOLED on DSI0 (mediatek,mt6878-dsi). The kernel offers
+# 1080x2400 at 120 Hz (377.349 MHz, 1293x2432 total) and 60 Hz (1293x4864).
 panel = "samsung,s6e8fc3x02"
 resolution = [1080, 2400]
-refresh_hz = [120]
+refresh_hz = [120, 60]
 
 [touch]
 # FocalTech FT3519 on I2C (0x38), edt-ft5x06.
