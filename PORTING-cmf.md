@@ -61,6 +61,16 @@ Power (CMF), new (`devices/tetris/power`, `tools/install-power.sh`; page and til
   screen, and the automatic level not yet tried on battery.
 - Guess, not measured: the saving. The panel's share at 60 Hz and the caps' share need a battery run each.
 
+### 2026-12-17: SIM unlocked; LTE does not attach (`tetris-0059`)
+
+Observed: the reboot into `0059` left the radio at `+CFUN: 4`, where `AT+CPIN=` answers ERROR (no attempt used,
+`+EPINC: 3, 3, 10, 10`). After `AT+CFUN=1` the user entered the PIN: `+CPIN: READY`. `+CSQ` 18-19. `+CEREG`/`+CREG`
+go between 2 (searching) and 0 (not registered) on two LTE cells (act 7) for over 5 minutes, also after `AT+COPS=0`;
+never 1 or 5. While `AT+COPS=0` runs, the AT port answers only with these status lines, so `AT+CEER` and `AT+CGSN` gave
+nothing. Guesses, unchecked: the network rejects the attach (IMEI missing or zero in the modem, read it without
+printing it), or the modem lacks its operator config. Also: nothing turns the radio on at boot (`tetris-modem.service`
+leaves `CFUN 4`). `/root/at.py` waits only 3 s per command; long commands overlap the next ones.
+
 ### 2026-12-17: first night on battery with 7.3 (`tetris-0058`); USB network stalls after sleep; SIM seen
 
 Observed (`/root/night.sh`, one line a minute while awake, run as `cmf-night`):
