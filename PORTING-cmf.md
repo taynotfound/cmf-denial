@@ -48,6 +48,16 @@ after): 20 cycles of `pm_test=devices` (every driver's suspend and resume, no sl
 45 s woken by `rtcwake` (a fifth was refused, rc 1), with Denial drawing. No panthor error, no DeviceLost, no reset.
 Not repeated: the long sleep (6.5 min) before the 12-16 reset. Next try: sleeps of 5-10 min on battery.
 
+`tetris-sleeptest.service` (`devices/tetris/power/tetris-sleeptest.py`, installed by `tools/install-power.sh`,
+enabled; the user allowed it 2026-12-17): on battery at 30 % or more, with the screen off and no touch for 2 min, it
+sleeps 5-10 min (`rtcwake -m freeze`), then presses Power through a temporary uinput device so Denial lights the
+panel and draws, checks the journal for `ErrorDeviceLost` and panthor faults after 8 s, and presses Power again.
+A wake by the user, or a touch, is left alone. 24 cycles per unplug at most. Read the results with
+`journalctl -u tetris-sleeptest`. Seen on the cable (driver's sleep rule lifted by hand): the presses turn the panel
+off and on, the GPU check finds nothing, the service waits while the phone is not discharging. Seen: Wi-Fi's IRQ
+(192, `wlan0`) ends some sleeps at once; those are retried, not counted. Not seen yet: a cycle on battery.
+Stop and disable it once the reset is understood.
+
 ### 2026-12-17: Privacy (CMF) page and tiles; Location1 says "off" (no new image, uncommitted)
 
 Shell plugin (`tetris_lock.dart`, registered by `fork.py`; rebuilt with `install-keyboard.sh`, "Your plugins are
