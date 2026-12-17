@@ -71,7 +71,7 @@ across restarts. Camera, Microphone and Location have quick tiles.
 Sensors, Camera with QR codes, and the Assistant (Claude Code with a voice sheet).
 
 **Patches to Denial itself** ([`denial-cmf/`](denial-cmf)), rebuilt daily from upstream's release and offered
-upstream: settings saved after an outside edit, output rebuilds while Flutter is busy, a switch to keep new apps
+upstream (the first, settings saved after an outside edit, is in Denial since 0.7.4): output rebuilds while Flutter is busy, a switch to keep new apps
 in the drawer, a launcher reflow fix, and a quiet return to sleep after a wake nobody asked for.
 
 ## Status

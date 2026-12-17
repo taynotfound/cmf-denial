@@ -221,7 +221,7 @@ def architecture(patches):
         for i, line in enumerate(sub):
             b.append(text(x + 14, y + 45 + i * 17, line, "t2", 12))
 
-    box(0, 66, 290, 92, "Denial shell", ["deniald compositor, Flutter UI", "6 patches: denial-cmf"], True)
+    box(0, 66, 290, 92, "Denial shell", ["deniald compositor, Flutter UI", "5 patches: denial-cmf"], True)
     box(305, 66, 300, 92, "Apps for the port", ["Contacts, Clock, Camera, Weather, Notes,", "Settings: Style, Power, Privacy (CMF)"], True)
     box(620, 66, 300, 92, "Android apps", ["Droidloom container", "GPS through tetris-dmail"], True)
     box(0, 172, 920, 76, "Arch Linux ARM · systemd · phonewave services",
@@ -391,7 +391,7 @@ def bottom():
           "k4": (x(3), 70, w, "boot_a", "signed boot image", True),
           "ph": (x(4), 126, w, "CMF Phone 1", "Arch Linux ARM", False),
           "d1": (x(0), 182, w, "Denial upstream", "denialwm release", False),
-          "d2": (x(1), 182, w, "denial-cmf", "our 6 patches", True),
+          "d2": (x(1), 182, w, "denial-cmf", "our 5 patches", True),
           "d3": (x(2), 182, w, "GitHub CI", "builds every day", True),
           "d4": (x(3), 182, w, "pacman repo", "denial-repo release", True)},
          [("k1", "k2", ""), ("k2", "k3", ""), ("k3", "k4", ""), ("d1", "d2", ""), ("d2", "d3", ""),
