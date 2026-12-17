@@ -1,6 +1,5 @@
 [Unit]
 Description=Sleep test on battery: 5-10 min RTC sleeps, a Power press after each, GPU errors logged (PORTING 2026-12-16)
-After=cmf-power.service
 
 [Service]
 ExecStart=/usr/bin/python3 -I /usr/local/lib/cmf-power/tetris-sleeptest.py

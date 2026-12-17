@@ -90,6 +90,11 @@ Seen: selftest on made-up samples passes; on the phone the service runs, 0 CPU t
 flip only. Not seen: a real flip or chop (nobody moved the phone), Denial following the outside edit of
 `doNotDisturb` (DND is kept on for the tests, so the flip changes nothing now). No Settings page yet.
 
+Fixed (found by the charge-limit work on `tetris-0060`): `tetris-sleeptest.service` (`After=cmf-power.service`) and
+`cmf-power.service` (`After=multi-user.target`, but wanted by it) made an ordering cycle; systemd dropped the
+sleep test's start job at boot and reported `degraded`. Both `After=` lines removed. Seen: both active,
+`is-system-running` says `running`. Not seen yet: a boot with the fix.
+
 Denial 0.7.4 (upstream, 2026-12-17 16:17): our `denial-cmf` patch 0001 (keep saving settings after an outside
 edit) is upstream as #428 and no longer applies; dropped. The other five apply in order on 0.7.4 (checked with
 `git am` on `v0.7.4`). CI run 50159648186 failed on 0001; rebuilt after the drop.
