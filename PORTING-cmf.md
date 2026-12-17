@@ -40,8 +40,10 @@ guess: it failed or timed out; MM logs that only at debug level), so NetworkMana
 addressing is unsupported"). After a ModemManager restart the property reads ipv4, ipv6, ipv4v6 and data connects.
 Fix: `devices/tetris/modem/mm-0001-ip-families-fallback.patch` (applied by `tools/build-mm.sh` after the mtk-ccci
 patch): a failed or empty probe falls back to all three and logs "assuming IPv4, IPv6 and IPv4v6" at message level.
-Built and installed on the phone; rebooted 22:55. Result of that boot: see the next entry (not checked yet when
-this was written).
+Built and installed on the phone; rebooted 22:55. Seen on that boot at 2 min: the fallback line logged once, no "dual-stack" refusal from
+NetworkManager, Denial 0.7.4-1.19 running, tetris-sleeptest and cmf-power active, `is-system-running` = running (the
+ordering-cycle fix works). Not seen: `wwan0at0` connected (the modem was still starting when the PC was turned off);
+check `nmcli dev` and `journalctl -b -u NetworkManager | grep wwan0at0` next session.
 
 Denial 0.7.4-1.19 installed with `pacman -Syu` (53 packages: Denial, Flutter engine, Denial apps, Mesa); runs
 from this reboot. Gestures (CMF) Settings page (`TetrisGesturesSettings`, switches `tetris_gestures.flip`/`.chop`)
