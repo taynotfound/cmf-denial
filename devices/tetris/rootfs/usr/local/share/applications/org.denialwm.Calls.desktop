@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Calls
+Comment=Calls and contacts for Denial phones
+Exec=/usr/local/lib/denial-apps/calls
+Icon=org.denialwm.Calls
+Terminal=false
+Categories=Network;Telephony;ContactManagement;

@@ -87,6 +87,10 @@ const tetrisDrawerBuild = SwitchOption('tetris_style.drawer_build', initial: tru
 const tetrisWeatherDotDigits = SwitchOption('tetris_weather.dot_digits', initial: true);
 const tetrisWeatherAnimate = SwitchOption('tetris_weather.animate', initial: true);
 const tetrisUnlockFx = SwitchOption('tetris_style.unlock_fx', initial: true);
+/// Read by Contacts (devices/tetris/contacts) and our Calls and Messages builds (devices/tetris/apps/cmf-style.patch).
+const tetrisAppsStyle = SwitchOption('tetris_apps.style', initial: true);
+const tetrisAppsDots = SwitchOption('tetris_apps.dots', initial: true);
+const tetrisAppsAvatars = ChoiceOption('tetris_apps.avatars', initial: 'mono');
 const tetrisLaunchFx = SwitchOption('tetris_style.launch_fx', initial: true);
 const tetrisTileFx = SwitchOption('tetris_style.tile_fx', initial: true);
 
@@ -300,6 +304,23 @@ final class TetrisStyleSettings implements ShellSettingsPage {
       tetrisWeatherAnimate,
       label: 'Weather: moving weather',
       description: 'Rain falls, snow drifts, the sun\'s rays twinkle and lightning flashes in the Weather app',
+    ),
+    SettingsRow(
+      tetrisAppsStyle,
+      label: 'Phone apps: CMF look',
+      description: 'Contacts, Calls and Messages: plain grey avatars, the call button in the accent, the call screen '
+          'centred on the caller, one contact list with the letters beside it. Off: Denial\'s own look',
+    ),
+    SettingsRow(
+      tetrisAppsDots,
+      label: 'Phone apps: dot-matrix',
+      description: 'The call timer, the number on the keypad and the contact list\'s letters in dots',
+    ),
+    SettingsRow(
+      tetrisAppsAvatars,
+      label: 'Phone apps: avatars',
+      description: 'For people without a photo. Colour: Denial\'s colour per person',
+      choices: {'mono': 'Grey', 'accent': 'Accent', 'colour': 'Colour'},
     ),
     SettingsRow(
       tetrisUnreadDots,

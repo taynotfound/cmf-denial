@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=Messages
+Comment=SMS for Denial phones
+Exec=/usr/local/lib/denial-apps/messages
+Icon=org.denialwm.Messages
+Terminal=false
+Categories=Network;

@@ -1,0 +1,569 @@
+diff --git a/apps/calls/src/calls/call.rs b/apps/calls/src/calls/call.rs
+index 1484852..18d8d09 100644
+--- a/apps/calls/src/calls/call.rs
++++ b/apps/calls/src/calls/call.rs
+@@ -9,8 +9,7 @@ use std::time::Instant;
+ 
+ use denial_look::INSET;
+ use denial_look::mobile::{GROUP_HEIGHT, TOUCH, content_top};
+-use denial_look::palette;
+-use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid};
++use denial_look_gpui::{Icon, control_fill, control_radius, dot_text, glass_group, icon, shadow, solid};
+ use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
+ 
+ use super::keypad::CALL;
+@@ -52,6 +51,9 @@ impl Calls {
+         } else {
+             live.tones.clone()
+         };
++        if self.look.cmf.on {
++            return self.cmf_call_screen(live, contact, detail, layer, now);
++        }
+         let island = self.name_island(
+             contact,
+             &live.number,
+@@ -71,34 +73,115 @@ impl Calls {
+             .into_any_element()
+     }
+ 
++    /// The CMF style's call screen: whom the call is with, large, in the
++    /// middle of the frost, and under them where the call is: its clock in
++    /// dots once it talks, when the dots are on.
++    fn cmf_call_screen(
++        &self,
++        live: &Live,
++        contact: Option<usize>,
++        detail: String,
++        layer: Layer,
++        now: Instant,
++    ) -> AnyElement {
++        let accent = solid(self.look.accent_text);
++        let talking = matches!(live.phase, Phase::Connected(_) | Phase::Ended(_, 1..));
++        let status = if talking && self.look.cmf.dots {
++            let note = match live.phase {
++                Phase::Ended(..) => Some(tr("Call ended")),
++                _ if live.held => Some(tr("On hold")),
++                _ if live.muted => Some(tr("Muted")),
++                _ => None,
++            };
++            div()
++                .w(px(240.))
++                .flex()
++                .flex_col()
++                .items_center()
++                .gap(px(10.))
++                .child(dot_text(&data::timer(live.talked(now)), 5., accent))
++                .children(note.map(|note| self.secondary(note)))
++        } else {
++            div()
++                .text_size(px(19.))
++                .font_weight(FontWeight::MEDIUM)
++                .text_color(accent)
++                .child(self.status(live, now))
++        };
++        let who = div()
++            .flex()
++            .flex_col()
++            .items_center()
++            .gap(px(6.))
++            .child(
++                self.avatar(contact, &live.number, 128.)
++                    .rounded_full()
++                    .shadow(shadow(&self.look)),
++            )
++            .child(
++                div()
++                    .pt(px(18.))
++                    .max_w_full()
++                    .truncate()
++                    .text_size(px(32.))
++                    .font_weight(FontWeight::SEMIBOLD)
++                    .child(self.people.name(&live.number).to_owned()),
++            )
++            .child(self.secondary(detail).text_size(px(16.)))
++            .child(div().pt(px(26.)).child(status));
++        div()
++            .px(px(INSET))
++            .pt(px(content_top() + 130.))
++            .child(place(who, self.item_motion(layer, 0, false, now)))
++            .into_any_element()
++    }
++
+     /// The call screen's bottom zone: Decline and Answer while it rings here,
+     /// else the controls, or the in-call keypad, over End.
+     pub(super) fn call_controls(&self, layer: Layer, cx: &mut Context<Self>) -> Option<AnyElement> {
+         let live = self.live.as_ref()?;
+         let active = layer.live() && !live.ended();
+         if live.ringing_here() {
++            // The CMF style names the two: the answer's orange is near the decline's red.
++            let named = |button: Stateful<Div>, name: &'static str| {
++                div()
++                    .flex()
++                    .flex_col()
++                    .items_center()
++                    .gap(px(10.))
++                    .child(button)
++                    .when(self.look.cmf.on, |d| {
++                        d.child(div().text_size(px(15.)).font_weight(FontWeight::MEDIUM).child(tr(name)))
++                    })
++            };
+             return Some(
+                 div()
+                     .flex()
+                     .justify_around()
+                     .pb(px(16.))
+-                    .child(self.round(
+-                        "decline",
+-                        Icon::HangUp,
+-                        Fill::Destructive,
+-                        CALL,
+-                        active,
+-                        cx,
+-                        |this, window, cx| this.hang_up(window, cx),
++                    .child(named(
++                        self.round(
++                            "decline",
++                            Icon::HangUp,
++                            Fill::Destructive,
++                            CALL,
++                            active,
++                            cx,
++                            |this, window, cx| this.hang_up(window, cx),
++                        ),
++                        "Decline",
+                     ))
+-                    .child(self.round(
+-                        "answer",
+-                        Icon::Phone,
+-                        Fill::Call,
+-                        CALL,
+-                        active,
+-                        cx,
+-                        |this, _, cx| this.answer(cx),
++                    .child(named(
++                        self.round(
++                            "answer",
++                            Icon::Phone,
++                            Fill::Call,
++                            CALL,
++                            active,
++                            cx,
++                            |this, _, cx| this.answer(cx),
++                        ),
++                        "Answer",
+                     ))
+                     .into_any_element(),
+             );
+@@ -269,7 +352,9 @@ impl Calls {
+         action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
+     ) -> Stateful<Div> {
+         let palette = &self.look.palette;
+-        let (tile, ink) = if on {
++        let (tile, ink) = if on && self.look.cmf.on {
++            (solid(self.look.accent), self.look.on_accent)
++        } else if on {
+             (solid(palette.foreground), palette.canvas)
+         } else {
+             (control_fill(&self.look), palette.foreground)
+@@ -352,7 +437,7 @@ impl Calls {
+                     .flex_none()
+                     .size(px(10.))
+                     .rounded_full()
+-                    .bg(solid(palette::CALL)),
++                    .bg(solid(self.look.call_fill())),
+             )
+             .child(
+                 div()
+diff --git a/apps/calls/src/calls/contacts.rs b/apps/calls/src/calls/contacts.rs
+index ca4d240..61e340b 100644
+--- a/apps/calls/src/calls/contacts.rs
++++ b/apps/calls/src/calls/contacts.rs
+@@ -696,19 +696,44 @@ impl Calls {
+                 cx,
+                 move |this, _, cx| this.share(index, cx),
+             )),
+-            (None, Some(number)) => group.child(self.command(
+-                "copy",
+-                Icon::Copy,
+-                tr("Copy"),
+-                live,
+-                cx,
+-                move |this, _, cx| this.copy(number.clone(), tr("Number copied"), cx),
+-            )),
++            (None, Some(number)) => {
++                let add = number.clone();
++                group
++                    .child(self.command(
++                        "copy",
++                        Icon::Copy,
++                        tr("Copy"),
++                        live,
++                        cx,
++                        move |this, _, cx| this.copy(number.clone(), tr("Number copied"), cx),
++                    ))
++                    .when(can_add_contact(), |group| {
++                        group.child(self.command("add", Icon::Plus, tr("Add"), live, cx, {
++                            move |this, _, cx| this.add_contact(&add, cx)
++                        }))
++                    })
++            }
+             (None, None) => group,
+         };
+         group
+     }
+ 
++    /// Opens the CMF port's Contacts on a new contact with `number`.
++    pub(super) fn add_contact(&mut self, number: &str, cx: &mut Context<Self>) {
++        self.overlay = None;
++        match std::process::Command::new(TETRIS_CONTACTS)
++            .args(["--add", number])
++            .spawn()
++        {
++            // Waited for, so it leaves no zombie when it exits.
++            Ok(mut child) => drop(std::thread::spawn(move || child.wait())),
++            Err(error) => {
++                eprintln!("calls: {TETRIS_CONTACTS}: {error}");
++                self.note(tr("Contacts could not be opened"), cx);
++            }
++        }
++    }
++
+     /// A command of a glass group: its icon over its name.
+     fn command(
+         &self,
+@@ -825,6 +850,15 @@ impl Calls {
+ 
+ /// Where `query` is in `name`, case ignored, to mark it. Names whose lower
+ /// case changes their length are left unmarked.
++/// The CMF port's Contacts (devices/tetris/contacts in cmf-denial), which
++/// opens on a new contact with `--add NUMBER`.
++const TETRIS_CONTACTS: &str = "/usr/local/bin/tetris-contacts";
++
++/// Whether numbers no one has can be added to the contacts from here.
++pub(super) fn can_add_contact() -> bool {
++    std::path::Path::new(TETRIS_CONTACTS).exists()
++}
++
+ fn mark(name: &str, query: &str) -> Option<Range<usize>> {
+     let lower = name.to_lowercase();
+     if query.is_empty() || lower.len() != name.len() {
+diff --git a/apps/calls/src/calls/keypad.rs b/apps/calls/src/calls/keypad.rs
+index 403c86a..3cbe746 100644
+--- a/apps/calls/src/calls/keypad.rs
++++ b/apps/calls/src/calls/keypad.rs
+@@ -322,6 +322,8 @@ impl Calls {
+                 .text_size(px(18.))
+                 .text_color(solid(palette.secondary))
+                 .child(tr("Enter a number"))
++        } else if self.look.cmf.dots {
++            denial_look_gpui::dot_text(&self.typed, 5., solid(palette.foreground))
+         } else {
+             let size = match self.typed.chars().count() {
+                 0..=13 => 34.,
+diff --git a/apps/calls/src/calls/parts.rs b/apps/calls/src/calls/parts.rs
+index 2396a0a..47034b2 100644
+--- a/apps/calls/src/calls/parts.rs
++++ b/apps/calls/src/calls/parts.rs
+@@ -110,7 +110,7 @@ impl Calls {
+                 dialable(number).unwrap_or_else(|| number.to_owned()),
+             ),
+         };
+-        let fill = palette::avatar(&key);
++        let (fill, ink) = self.look.avatar(&key);
+         circle
+             .rounded_full()
+             .flex()
+@@ -119,7 +119,7 @@ impl Calls {
+             .bg(solid(fill))
+             .text_size(px(diameter * 0.36))
+             .font_weight(FontWeight::SEMIBOLD)
+-            .text_color(solid(on(fill)))
++            .text_color(solid(ink))
+             .child(data::initials(name))
+     }
+ 
+@@ -140,7 +140,7 @@ impl Calls {
+             Fill::Clear | Fill::Danger | Fill::Control => None,
+             Fill::Accent => Some(self.look.accent),
+             Fill::Destructive => Some(palette::DESTRUCTIVE),
+-            Fill::Call => Some(palette::CALL),
++            Fill::Call => Some(self.look.call_fill()),
+         }
+     }
+ 
+diff --git a/apps/calls/src/calls/recents.rs b/apps/calls/src/calls/recents.rs
+index b49ea05..e244807 100644
+--- a/apps/calls/src/calls/recents.rs
++++ b/apps/calls/src/calls/recents.rs
+@@ -208,7 +208,8 @@ impl Calls {
+     /// Delete it from the log.
+     fn call_actions(&self, id: u64, number: &str, now: Instant, cx: &mut Context<Self>) -> Div {
+         let (dial, write, copy) = (number.to_owned(), number.to_owned(), number.to_owned());
+-        let buttons = vec![
++        let add = number.to_owned();
++        let mut buttons = vec![
+             self.button(
+                 "call",
+                 Face::Both(Icon::Phone, tr("Call")),
+@@ -242,6 +243,19 @@ impl Calls {
+                 move |this, _, cx| this.show(Overlay::Confirm(Confirm::DeleteCall(id)), cx),
+             ),
+         ];
++        if self.people.find(number).is_none() && super::contacts::can_add_contact() {
++            buttons.insert(
++                3,
++                self.button(
++                    "add",
++                    Face::Both(Icon::Plus, tr("Add to contacts")),
++                    Fill::Clear,
++                    true,
++                    cx,
++                    move |this, _, cx| this.add_contact(&add, cx),
++                ),
++            );
++        }
+         self.action_group(now, buttons)
+     }
+ 
+diff --git a/apps/messages/src/messages/parts.rs b/apps/messages/src/messages/parts.rs
+index 26d10a2..d861daa 100644
+--- a/apps/messages/src/messages/parts.rs
++++ b/apps/messages/src/messages/parts.rs
+@@ -58,7 +58,7 @@ impl Messages {
+                     .object_fit(ObjectFit::Cover),
+             );
+         }
+-        let fill = palette::avatar(peer);
++        let (fill, ink) = self.look.avatar(peer);
+         circle
+             .rounded_full()
+             .flex()
+@@ -67,7 +67,7 @@ impl Messages {
+             .bg(solid(fill))
+             .text_size(px(diameter * 0.36))
+             .font_weight(FontWeight::SEMIBOLD)
+-            .text_color(solid(on(fill)))
++            .text_color(solid(ink))
+             .child(data::initials(self.people.name(peer)))
+     }
+ 
+diff --git a/libraries/denial-look-gpui/src/dots.rs b/libraries/denial-look-gpui/src/dots.rs
+new file mode 100644
+index 0000000..13284ab
+--- /dev/null
++++ b/libraries/denial-look-gpui/src/dots.rs
+@@ -0,0 +1,87 @@
++//! Text in 5x7 dots, as the CMF Phone 1's dot-matrix type: the CMF style's
++//! call clock and typed number (`denial_look::Cmf::dots`).
++
++use gpui::{Bounds, Div, Hsla, canvas, div, fill, point, prelude::*, px, size};
++
++/// The 5x7 rows of `c`, `#` lit; None for a character it has no dots for.
++fn glyph(c: char) -> Option<[&'static str; 7]> {
++    Some(match c {
++        '0' => [".###.", "#...#", "#...#", "#...#", "#...#", "#...#", ".###."],
++        '1' => ["..#..", ".##..", "..#..", "..#..", "..#..", "..#..", ".###."],
++        '2' => [".###.", "#...#", "....#", "...#.", "..#..", ".#...", "#####"],
++        '3' => ["####.", "....#", "....#", ".###.", "....#", "....#", "####."],
++        '4' => ["...#.", "..##.", ".#.#.", "#..#.", "#####", "...#.", "...#."],
++        '5' => ["#####", "#....", "####.", "....#", "....#", "#...#", ".###."],
++        '6' => ["..##.", ".#...", "#....", "####.", "#...#", "#...#", ".###."],
++        '7' => ["#####", "....#", "...#.", "..#..", ".#...", ".#...", ".#..."],
++        '8' => [".###.", "#...#", "#...#", ".###.", "#...#", "#...#", ".###."],
++        '9' => [".###.", "#...#", "#...#", ".####", "....#", "...#.", ".##.."],
++        ':' => [".", "#", "#", ".", "#", "#", "."],
++        '+' => [".....", "..#..", "..#..", "#####", "..#..", "..#..", "....."],
++        '*' => [".....", "#.#.#", ".###.", "#####", ".###.", "#.#.#", "....."],
++        '#' => [".#.#.", ".#.#.", "#####", ".#.#.", "#####", ".#.#.", ".#.#."],
++        '-' => ["....", "....", "....", "####", "....", "....", "...."],
++        ' ' => ["..", "..", "..", "..", "..", "..", ".."],
++        _ => return None,
++    })
++}
++
++/// `text` as rows of `#` and `.`, one dark column between characters;
++/// characters without dots are left out.
++pub fn dot_rows(text: &str) -> Vec<String> {
++    let mut rows = vec![String::new(); 7];
++    for (i, glyph) in text.chars().filter_map(glyph).enumerate() {
++        for (row, line) in rows.iter_mut().zip(glyph) {
++            if i > 0 {
++                row.push('.');
++            }
++            row.push_str(line);
++        }
++    }
++    rows
++}
++
++/// `text` in dots of at most `dot` across, smaller when it would not fit the
++/// width it gets, centred there; lit in `ink`, the unlit dots faintly.
++pub fn dot_text(text: &str, dot: f32, ink: Hsla) -> Div {
++    let rows = dot_rows(text);
++    let cols = rows[0].chars().count().max(1) as f32;
++    let unlit = Hsla { a: ink.a * 0.09, ..ink };
++    // One painted canvas: a div per dot would be hundreds of elements.
++    div().w_full().h(px(dot * 1.4 * 7.)).child(
++        canvas(
++            |_, _, _| (),
++            move |b, _, window, _| {
++                let step = (dot * 1.4).min(f32::from(b.size.width) / cols);
++                let left = (f32::from(b.size.width) - step * cols) / 2.;
++                let top = (f32::from(b.size.height) - step * 7.) / 2.;
++                for (r, row) in rows.iter().enumerate() {
++                    for (c, lit) in row.chars().enumerate() {
++                        let at = point(
++                            b.origin.x + px(left + c as f32 * step),
++                            b.origin.y + px(top + r as f32 * step),
++                        );
++                        let side = step / 1.4;
++                        let quad = fill(Bounds::new(at, size(px(side), px(side))), if lit == '#' { ink } else { unlit });
++                        window.paint_quad(quad.corner_radii(px(side / 2.)));
++                    }
++                }
++            },
++        )
++        .size_full(),
++    )
++}
++
++#[cfg(test)]
++mod tests {
++    use super::dot_rows;
++
++    #[test]
++    fn rows_are_even_and_skip_unknown_characters() {
++        let rows = dot_rows("1:05?");
++        assert_eq!(rows.len(), 7);
++        // 1 (5), gap, : (1), gap, 0 (5), gap, 5 (5).
++        assert!(rows.iter().all(|row| row.len() == 19));
++        assert_eq!(dot_rows("").concat(), "");
++    }
++}
+diff --git a/libraries/denial-look-gpui/src/lib.rs b/libraries/denial-look-gpui/src/lib.rs
+index b646add..13d5ced 100644
+--- a/libraries/denial-look-gpui/src/lib.rs
++++ b/libraries/denial-look-gpui/src/lib.rs
+@@ -3,6 +3,7 @@
+ //! the text field and the icons the apps share. The values come from
+ //! `denial-look`; this crate only builds elements from them.
+ 
++mod dots;
+ mod icons;
+ pub mod input;
+ pub mod motion;
+@@ -10,6 +11,7 @@ pub mod motion;
+ use denial_look::{CONTROL_FILL, INSET, Look, floating, mobile, nested_radius};
+ use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
+ 
++pub use dots::{dot_rows, dot_text};
+ pub use icons::{Assets, Icon, icon};
+ 
+ /// Lays the app's windows out at Denial's app size
+diff --git a/libraries/denial-look/src/lib.rs b/libraries/denial-look/src/lib.rs
+index e6ffec9..23340e4 100644
+--- a/libraries/denial-look/src/lib.rs
++++ b/libraries/denial-look/src/lib.rs
+@@ -414,6 +414,50 @@ pub struct Look {
+     pub duration_scale: f32,
+     /// The user's font family, if they chose one.
+     pub font: Option<String>,
++    /// The CMF Phone 1 port's style for Calls and Messages (see [`Cmf`]).
++    pub cmf: Cmf,
++}
++
++/// Avatars of people without a photo, in the CMF style.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub enum Avatars {
++    /// Grey, with the initials in the foreground.
++    Mono,
++    /// A dark shade of the accent, with the initials in it.
++    Accent,
++    /// Denial's own colour per person.
++    Colour,
++}
++
++/// The CMF Phone 1 port's style layer (github.com/taynotfound/cmf-denial),
++/// from its plugin keys in settings.json's `plugins`: Settings > Style (CMF).
++/// Off, the apps look as Denial made them.
++#[derive(Clone, Copy, Debug, PartialEq, Eq)]
++pub struct Cmf {
++    /// `tetris_apps.style`: monochrome avatars, the call button in the accent,
++    /// the call screen centred on whom it is with.
++    pub on: bool,
++    /// `tetris_apps.dots`: the call's clock and the typed number in 5x7 dots.
++    pub dots: bool,
++    /// `tetris_apps.avatars`: mono, accent or colour.
++    pub avatars: Avatars,
++}
++
++impl Cmf {
++    pub fn from_settings(settings: &Value) -> Self {
++        let plugins = &settings["plugins"];
++        let on = plugins["tetris_apps.style"].as_bool().unwrap_or(true);
++        Self {
++            on,
++            dots: on && plugins["tetris_apps.dots"].as_bool().unwrap_or(true),
++            avatars: match plugins["tetris_apps.avatars"].as_str() {
++                _ if !on => Avatars::Colour,
++                Some("accent") => Avatars::Accent,
++                Some("colour") => Avatars::Colour,
++                _ => Avatars::Mono,
++            },
++        }
++    }
+ }
+ 
+ /// `$XDG_CONFIG_HOME/denial/settings.json`, else `~/.config/denial/settings.json`.
+@@ -539,9 +583,32 @@ impl Look {
+             interface_radius: BASE_RADIUS * interface_roundness.max(0.0),
+             duration_scale: number(&settings["animations"]["durationScale"], 1.0).clamp(0.0, 4.0),
+             font,
++            cmf: Cmf::from_settings(settings),
++        }
++    }
++
++    /// The fill of an avatar without a photo for `key` (a number or a name),
++    /// and the ink of its initials.
++    pub fn avatar(&self, key: &str) -> (u32, u32) {
++        match self.cmf.avatars {
++            Avatars::Mono => (self.palette.control, self.palette.foreground),
++            Avatars::Accent => (
++                lerp_rgb(self.palette.raised, self.accent, 0.28),
++                self.accent_text,
++            ),
++            Avatars::Colour => {
++                let fill = palette::avatar(key);
++                (fill, on(fill))
++            }
+         }
+     }
+ 
++    /// The fill of the button that places or answers a call: the accent in
++    /// the CMF style, else Denial's green.
++    pub fn call_fill(&self) -> u32 {
++        if self.cmf.on { self.accent } else { palette::CALL }
++    }
++
+     /// Radius of a floating group or island placed `INSET` from the window
+     /// edge.
+     pub fn group_radius(&self) -> f32 {
+@@ -788,6 +855,18 @@ mod tests {
+     use super::*;
+     use std::time::Duration;
+ 
++    #[test]
++    fn cmf_style_follows_its_plugin_keys() {
++        let on = Look::from_settings(&Value::Null);
++        assert_eq!((on.cmf.on, on.cmf.dots, on.cmf.avatars), (true, true, Avatars::Mono));
++        assert_eq!(on.call_fill(), on.accent);
++        let off: Value = serde_json::from_str(r#"{"plugins": {"tetris_apps.style": false}}"#).unwrap();
++        let off = Look::from_settings(&off);
++        assert_eq!((off.cmf.dots, off.cmf.avatars), (false, Avatars::Colour));
++        assert_eq!(off.call_fill(), palette::CALL);
++        assert_eq!(off.avatar("+1").0, palette::avatar("+1"));
++    }
++
+     /// A layer surface comes out as large as a window of the same app at
+     /// any App size: Denial scales the window, the app scales the layer.
+     #[test]

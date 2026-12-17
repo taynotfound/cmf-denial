@@ -32,6 +32,40 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: CMF look for Contacts, Calls and Messages (no new image)
+
+- Calls and Messages are now our builds: `devices/tetris/apps/cmf-style.patch` on the pinned denial-apps rev
+  (4a9576d; the phone's r140 packages are from a4d55b6, no change in calls, messages or the libraries between them),
+  built by `tools/build-apps.sh` and installed in `/usr/local/lib/denial-apps/{calls,messages,messages-notifier}`.
+  Desktop entries in `/usr/local/share/applications` point the launcher and calls-manager (it reads
+  `org.denialwm.Calls.desktop`) there; `messages-notifier.service.d/tetris.conf` runs the notifier from there, and
+  it and Calls start the `messages` beside them. Contacts opens `/usr/local/lib/denial-apps/*` when installed.
+- The patch: `denial_look::Look` gets `cmf` (plugin keys `tetris_apps.style` on, `tetris_apps.dots` on,
+  `tetris_apps.avatars` mono/accent/colour, default mono) and `Look::avatar`, `Look::call_fill`; `denial-look-gpui`
+  gets `dot_text` (5x7 digits, `: + * # -`). Apps follow changes to settings.json through Denial's SettingsWatch.
+  - Calls: grey avatars, call and answer buttons in the accent (orange), call screen centred on the caller (128 px
+    avatar, 32 px name) with the clock in dots, Decline/Answer named under the buttons, controls that are on in the
+    accent, the keypad's number in dots. "Add" (number page) and "Add to contacts" (long press on a recent) run
+    `tetris-contacts --add NUMBER`, only when `/usr/local/bin/tetris-contacts` exists.
+  - Messages: grey avatars (bubbles already take Denial's accent, orange).
+  - Off (`tetris_apps.style` false): Denial's colours, green call button, the old call island.
+- Contacts: one list island with the letters in a column beside the contacts (dots, or text with dots off), grey
+  avatars (or accent/colour), larger rows; Delete contact in the error colour and only on a second tap;
+  `tetris-contacts --add NUMBER` opens the new-contact form with the number; follows settings.json changes.
+  `tools/install-contacts.sh` now removes its copies from out/apps afterwards (a stray `out/apps/Cargo.toml`
+  broke the denial-apps workspace build through braun).
+- Settings: three rows in Style (CMF) (`tetris_lock.dart`: "Phone apps: CMF look", "…: dot-matrix",
+  "…: avatars"). Not on the phone yet: the shell plugin was not rebuilt (`tools/install-keyboard.sh`), so the
+  rows do not show until then; the apps use the defaults.
+- Seen on the phone (sample data only, in a sandbox: private session bus, no system bus, a copied settings file,
+  six made-up contacts): Calls recents and keypad, a number's page with Add, Add opening Contacts' form with the
+  number, Contacts list (dots, and text + colour avatars), the armed Delete, Messages list; the in-call screen
+  incoming and talking through a stand-in org.dmail on a private bus (scratchpad `fakedmail`, not in git), and
+  with the style off. Installed with `tools/build-apps.sh` (17:10): `messages-notifier` runs from
+  `/usr/local/lib/denial-apps`. The calls-manager-spawned Calls started before that is still the old binary until
+  it closes. Not seen: a real call on the new screen, Mute/Speaker on in the accent, messages-notifier
+  starting our Messages, the Settings rows.
+
 ### 2026-12-17: SMS into Denial's Messages (Messages1); call audio path through t2-speechd (not yet heard)
 
 Commit 2a833e5.

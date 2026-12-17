@@ -3,6 +3,7 @@
 //! (store.rs), so vdirsyncer can sync them with a CardDAV server.
 
 mod store;
+mod style;
 
 use std::process::{Command, Stdio};
 
@@ -17,11 +18,15 @@ use gpui::{
 };
 use gpui_platform::application;
 use store::{Card, Kind};
+use style::Style;
 
 actions!(contacts, [Back]);
 
-const CALLS: &str = "/usr/lib/denial-apps/calls";
-const MESSAGES: &str = "/usr/lib/denial-apps/messages";
+/// Calls and Messages: the port's restyled builds (tools/build-apps.sh) when installed, else Denial's.
+fn app(name: &str) -> String {
+    let ours = format!("/usr/local/lib/denial-apps/{name}");
+    if std::path::Path::new(&ours).exists() { ours } else { format!("/usr/lib/denial-apps/{name}") }
+}
 
 #[derive(Clone, Copy, PartialEq)]
 enum View {
@@ -35,6 +40,7 @@ enum View {
 
 struct Contacts {
     look: Look,
+    style: Style,
     font: Font,
     focus_handle: FocusHandle,
     view: View,
@@ -44,7 +50,10 @@ struct Contacts {
     phones: Vec<(Kind, Entity<TextInput>)>,
     emails: Vec<Entity<TextInput>>,
     problem: Option<String>,
+    /// Delete was tapped once on the shown contact; a second tap deletes.
+    deleting: bool,
     _subscriptions: Vec<Subscription>,
+    _settings: gpui::Task<()>,
 }
 
 impl Focusable for Contacts {
@@ -75,6 +84,7 @@ impl Contacts {
         let subscriptions = vec![cx.observe(&search, |_, _, cx| cx.notify()), cx.observe(&name, |_, _, cx| cx.notify())];
         Self {
             look,
+            style: Style::load(),
             font,
             focus_handle: cx.focus_handle(),
             view: View::List,
@@ -84,7 +94,32 @@ impl Contacts {
             phones: vec![],
             emails: vec![],
             problem: None,
+            deleting: false,
             _subscriptions: subscriptions,
+            _settings: cx.spawn(async move |this, cx| {
+                // Denial's look and our style afresh whenever settings.json changes.
+                let Ok(mut watch) = denial_look::SettingsWatch::new() else { return };
+                while watch.changed().await.is_ok() {
+                    let (look, style) = cx.background_spawn(async { (Look::load(), Style::load()) }).await;
+                    let taken = this.update(cx, |view, cx| {
+                        view.font = gpui::font(look.font_family(&cx.text_system().all_font_names()));
+                        view.look = look;
+                        view.style = style;
+                        cx.notify();
+                    });
+                    if taken.is_err() {
+                        return;
+                    }
+                }
+            }),
+        }
+    }
+
+    /// `--add NUMBER`: the new-contact form with the number filled in.
+    fn add(&mut self, number: String, window: &mut Window, cx: &mut Context<Self>) {
+        self.edit(None, window, cx);
+        if let Some((_, field)) = self.phones.first() {
+            field.update(cx, |f, cx| f.set_text(number, cx));
         }
     }
 
@@ -94,6 +129,7 @@ impl Contacts {
 
     fn back(&mut self, _: &Back, window: &mut Window, cx: &mut Context<Self>) {
         self.problem = None;
+        self.deleting = false;
         self.view = match self.view {
             View::List => return window.remove_window(),
             View::Search => {
@@ -228,10 +264,9 @@ impl Contacts {
             .child(say(label).to_string())
     }
 
-    /// The initials in a circle tinted with the accent.
+    /// The initials in a circle: grey, accent-tinted or in Denial's colour for the name (Style (CMF) → avatars).
     fn avatar(&self, name: &str, size: f32) -> Div {
-        let mut tint = solid(self.look.accent);
-        tint.a = 0.22;
+        let (tint, ink) = self.style.avatar(&self.look, name);
         div()
             .size(px(size))
             .flex_none()
@@ -240,7 +275,7 @@ impl Contacts {
             .justify_center()
             .rounded_full()
             .bg(tint)
-            .text_color(solid(self.look.accent_text))
+            .text_color(ink)
             .text_size(px(size * 0.4))
             .font_weight(FontWeight::SEMIBOLD)
             .child(store::initials(name))
@@ -320,11 +355,13 @@ impl Contacts {
             .active(|d| d.opacity(0.6))
             .on_click(cx.listener(move |this, _, window, cx| {
                 this.view = View::Card(i);
+                this.deleting = false;
                 window.focus(&this.focus_handle, cx);
                 cx.notify();
             }))
-            .child(self.avatar(&card.name, 44.))
-            .child(div().flex_1().min_w_0().truncate().text_size(px(18.)).child(card.name.clone()))
+            .when(self.style.on, |d| d.py(px(10.)))
+            .child(self.avatar(&card.name, if self.style.on { 48. } else { 44. }))
+            .child(div().flex_1().min_w_0().truncate().text_size(px(if self.style.on { 19. } else { 18. })).child(card.name.clone()))
             .into_any_element()
     }
 
@@ -347,6 +384,9 @@ impl Contacts {
                 _ => groups.push((letter, vec![row])),
             }
         }
+        if self.style.on {
+            return vec![self.letter_column(groups)];
+        }
         groups
             .into_iter()
             .map(|(letter, rows)| {
@@ -363,6 +403,33 @@ impl Contacts {
                     .into_any_element()
             })
             .collect()
+    }
+
+    /// The CMF style's list: one island, each letter's contacts beside the letter, in dots when those are on.
+    fn letter_column(&self, groups: Vec<(String, Vec<AnyElement>)>) -> AnyElement {
+        let accent = solid(self.look.accent_text);
+        let count = groups.len();
+        island(&self.look)
+            .w_full()
+            .pl(px(14.))
+            .pr(px(16.))
+            .py(px(8.))
+            .flex()
+            .flex_col()
+            .children(groups.into_iter().enumerate().map(|(n, (letter, rows))| {
+                let mark = if self.style.dots { style::dot_letter(&letter, 3.4, accent) } else { None };
+                let mark = mark.unwrap_or_else(|| {
+                    div().text_size(px(18.)).font_weight(FontWeight::SEMIBOLD).text_color(accent).child(letter)
+                });
+                div()
+                    .flex()
+                    .gap(px(12.))
+                    // A hairline between letters.
+                    .when(n + 1 < count, |d| d.border_b_1().border_color(gpui::Hsla { a: 0.08, ..solid(self.look.palette.foreground) }))
+                    .child(div().flex_none().w(px(26.)).pt(px(19.)).flex().justify_center().child(mark))
+                    .child(div().flex_1().min_w_0().flex().flex_col().children(rows))
+            }))
+            .into_any_element()
     }
 
     fn card_page(&self, i: usize, cx: &mut Context<Self>) -> Vec<AnyElement> {
@@ -406,13 +473,13 @@ impl Contacts {
                                     .child(div().text_size(px(14.)).text_color(self.secondary()).child(say(kind.label()).to_string())),
                             )
                             .child(self.round(("message", n), Icon::Message, 48., false).on_click(cx.listener(move |this, _, _, cx| {
-                                if let Err(e) = open_with(MESSAGES, &text) {
+                                if let Err(e) = open_with(&app("messages"), &text) {
                                     this.problem = Some(e);
                                     cx.notify();
                                 }
                             })))
                             .child(self.round(("call", n), Icon::Phone, 48., true).on_click(cx.listener(move |this, _, _, cx| {
-                                if let Err(e) = open_with(CALLS, &call) {
+                                if let Err(e) = open_with(&app("calls"), &call) {
                                     this.problem = Some(e);
                                     cx.notify();
                                 }
@@ -447,9 +514,18 @@ impl Contacts {
                 .flex()
                 .justify_center()
                 .child(
-                    self.pill("delete", "Delete contact", false)
-                        .text_color(solid(self.look.accent_text))
-                        .on_click(cx.listener(move |this, _, _, cx| this.delete(i, cx))),
+                    self.pill("delete", if self.deleting { "Tap again to delete" } else { "Delete contact" }, self.deleting)
+                        .when(!self.deleting, |d| d.text_color(solid(self.look.palette.error)))
+                        .when(self.deleting, |d| d.bg(solid(denial_look::palette::DESTRUCTIVE)).text_color(solid(0xFFFFFF)))
+                        .on_click(cx.listener(move |this, _, _, cx| {
+                            if this.deleting {
+                                this.deleting = false;
+                                this.delete(i, cx);
+                            } else {
+                                this.deleting = true;
+                                cx.notify();
+                            }
+                        })),
                 )
                 .into_any_element(),
         );
@@ -606,10 +682,17 @@ impl Render for Contacts {
 }
 
 fn main() {
-    if std::env::args().nth(1).as_deref() == Some("--selftest") {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    if args.first().map(String::as_str) == Some("--selftest") {
         store::selftest();
+        style::selftest();
         return println!("contacts selftest ok");
     }
+    // `--add NUMBER` (Calls' "Add to contacts"): a new instance, straight on the form.
+    let add = match args.as_slice() {
+        [flag, number] if flag == "--add" => Some(number.trim().to_string()),
+        _ => None,
+    };
     application().with_assets(denial_look_gpui::Assets).run(|cx: &mut App| {
         denial_look_gpui::zoom_app(denial_look::Surface::Window);
         denial_look_gpui::input::bind_keys(cx);
@@ -627,7 +710,10 @@ fn main() {
         );
         cx.spawn(async move |cx| {
             let Ok(window) = open.await else { return };
-            let _ = window.update(cx, |view, window, cx| window.focus(&view.focus_handle(cx), cx));
+            let _ = window.update(cx, |view, window, cx| match add {
+                Some(number) => view.add(number, window, cx),
+                None => window.focus(&view.focus_handle(cx), cx),
+            });
         })
         .detach();
         cx.on_window_closed(|cx, _| cx.quit()).detach();

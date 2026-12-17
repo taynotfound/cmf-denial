@@ -248,6 +248,11 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
    session, the Sign in card, a spoken request answered aloud (Piper), the bottom sheet opened from the bottom-left
    pill with the edge light, pull-down to close. Android control through adb (`tetris-do android …`, music keys,
    YT Music search) is built; not seen working on a real app yet.
+22. **Phone apps in the CMF look (2026-12-17):** Contacts, and our builds of Denial's Calls and Messages
+   (`devices/tetris/apps/cmf-style.patch`): grey avatars, orange call button, a centred call screen with a
+   dot-matrix clock, dots for the typed number and the contact letters, "Add to contacts" from Calls. Switches in
+   Style (CMF) (`tetris_apps.*`). Seen with sample data and a stand-in call; not seen in a real call; the Settings
+   rows need the shell plugin rebuilt.
 
 ### Phase 8: Track B and the official image (2)
 

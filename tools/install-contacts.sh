@@ -14,7 +14,12 @@ SRC=$TOP/devices/tetris/contacts
 rm -rf "$OUT/apps/denial-apps/apps/contacts"
 cp -r "$SRC/app" "$OUT/apps/denial-apps/apps/contacts"
 cp "$WS/Cargo.toml" "$WS/Cargo.lock" "$OUT/apps/"
-restore() { cp "$OUT/apps/Cargo.toml" "$OUT/apps/Cargo.lock" "$WS/"; }
+# The copies go again too: the apps/* workspace (Calls, Messages) would take apps/contacts for one of its own, and
+# braun would take a Cargo.toml left in out/apps for its workspace.
+restore() {
+    cp "$OUT/apps/Cargo.toml" "$OUT/apps/Cargo.lock" "$WS/"
+    rm -rf "$OUT/apps/Cargo.toml" "$OUT/apps/Cargo.lock" "$OUT/apps/denial-apps/apps/contacts"
+}
 trap restore EXIT
 sed -i 's|^members = \[".",|members = [".", "../contacts",|' "$WS/Cargo.toml"
 
