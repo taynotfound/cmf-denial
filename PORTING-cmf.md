@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0056` (our cmf-mainline build) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0060` (Track B, linux-perpetua 7.3, Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -31,6 +31,50 @@ Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-1
 patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-17: charge limit and bypass charging in the kernel (`tetris-0060`)
+
+Kernel: perpetua `tetris/v7.3` `93404d2b8b82` "power: supply: cmf-mt6375: charge limit and bypass charging" (patch
+0047, exported alone with `format-patch -N` like 0046). `cmf-battery` gets writable `charge_control_start_threshold`
+and `charge_control_end_threshold` (percent, 0/100 at boot = no limit) and `charge_behaviour` (`auto`,
+`inhibit-charge`; others refused). Charging stops at the end threshold and resumes below the start one (below the
+end one when start is 0 or not below end); end 100 is no limit. Both paths clear the MT6375 charge enable (PMU 0x120
+bit 0), which JEITA already drives: enable = not JEITA stop, not at the limit, behaviour auto. A write polls at once.
+The hysteresis was checked on the host with the driver's own function. Built with
+`KERNEL_BRANCH=tetris/v7.3 PHONEWAVE_RAMDISK=vault/phonewave/ramdisk-0058.lz4 tools/build-kernel.sh 0060`
+(sha256 `a35f0ce7…`), dd to `boot_a` from Linux (read back the same), sysrq reboot.
+
+What the userland needs (found, no change made): UPower 1.91.5's `60-upower-battery.rules` imports the hwdb for a
+battery that has the threshold files, and Phonewave's `61-phonewave-battery.hwdb` gives every phone battery
+`CHARGE_LIMIT=75,80`. Denial Settings shows a charge-limit card for a UPower battery with `ChargeThresholdSupported`
+and "Bypass charging" when a Battery supply's `charge_behaviour` offers `inhibit-charge`; deniald writes `auto` /
+`inhibit-charge` (setting `charging.bypass`), allowed by Phonewave's `70-phone-session.rules` (group `video`, g+w).
+
+Observed (`tetris-0060`, on the USB cable, screen on, capacity reading 100 %):
+- Booted; `denial.service` active, Wi-Fi connected, modem registered, `/dev/wwan0at0`. `systemctl --failed` empty
+  (`NFailedUnits=0`) yet `is-system-running` says `degraded`. Cause found for one part: an ordering cycle,
+  `tetris-sleeptest.service` (`After=cmf-power.service`) against `cmf-power.service` (`After=multi-user.target`),
+  both `WantedBy=multi-user.target`; systemd deleted tetris-sleeptest's start job, so it did not start this boot
+  (enabled; it had been started by hand at 18:06 before). Not fixed here.
+- sysfs: end 95 clears 0x120 bit 0 (0x33 to 0x32) and logs `100 %: charge limit reached, not charging`; end 100 sets
+  it again. `inhibit-charge` clears it, `auto` sets it. `force-discharge`, `bogus` and 101 are refused (EINVAL). The
+  `charge_behaviour` file is `root:video` 664; tay can write it.
+- UPower: `ChargeThresholdSupported` true, `ChargeThresholdSettingsSupported` 3, start/end 75/80.
+  `EnableChargeThreshold true` writes 75/80 (bit 0 clears at 100 %), `false` writes 0/100 (bit 0 set, `below the
+  charge limit, charging`).
+- deniald: `charging.bypass` true in tay's settings.json made deniald log `bypass charging ... held=true` and the file
+  read `inhibit-charge` (bit 0 clear); removed again: `held=false`, `auto`. settings.json is as before apart from
+  Denial's `revision`.
+- Not seen: the battery current going to 0 while held. On this cable the phone drew 0.4-0.8 A from the battery
+  whether charging was on or off (screen on, battery at 4.45-4.49 V), and the status stayed `Discharging`. A held
+  battery reads `Not charging` only when the current is within 30 mA. Needs a stronger charger and a battery below
+  CV to see.
+- Not seen on screen: the Settings → Battery controls (no screenshot; the phone was just rebooted and may have been
+  at the lock screen). UPower's properties and `charge_behaviour` meet every condition the Settings code checks.
+- Left: limit off (UPower `ChargeThresholdEnabled` false, 0/100), `charge_behaviour` auto, charging enabled. The
+  user's Denial settings had no charging keys before.
+- Not yet: thresholds survive a reboot only through UPower's own state (`/var/lib/upower/charging-threshold-status`),
+  not tried across a reboot.
 
 ### 2026-12-17: motion gestures (`tetris-gestures`, no new image); Denial 0.7.4 build
 
@@ -2754,3 +2798,4 @@ Seen on the phone:
 | `tetris-0057` | 2026-12-16 | Track B: our 43 kernel commits on linux-perpetua `perpetua-v7.3` (Linux 7.3.7), `devices/tetris/perpetua/patches` | `boot_a` | boots; Denial, GPU, Wi-Fi, BT, modem, audio, sensors, TEE up; sleep on battery not tested |
 | `tetris-0058` | 2026-12-16 | Track B kernel as `0057`, built-in initramfs is Phonewave's `image/init-boot --ramdisk` (`PHONEWAVE_RAMDISK`) | `boot_a` | boots; Phonewave's init mounts the tail from `boot_a`, roots `userdata`; same as `0057` otherwise |
 | `tetris-0059` | 2026-12-17 | as `0058` plus the panel's 60 Hz mode (perpetua patch 0046) | `boot_a` | boots; both modes offered, Denial switches 60/120 at run time (vblanks 59.6 / 119.2 Hz) |
+| `tetris-0060` | 2026-12-17 | as `0059` plus charge limit and bypass charging on `cmf-battery` (perpetua patch 0047) | `boot_a` | boots; thresholds and `inhibit-charge` switch the charge enable, through sysfs, UPower and deniald; `tetris-sleeptest` not started (ordering cycle) |

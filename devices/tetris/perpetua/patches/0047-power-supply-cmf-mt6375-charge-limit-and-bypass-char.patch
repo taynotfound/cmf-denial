@@ -1,0 +1,178 @@
+From 93404d2b8b82464ae6f6706291b1eecd17224d8a Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Thu, 17 Dec 2026 22:19:11 +0100
+Subject: [PATCH] power: supply: cmf-mt6375: charge limit and bypass charging
+
+cmf-battery gets writable charge_control_start_threshold and
+charge_control_end_threshold (percent, 0 and 100 by default: no limit)
+and charge_behaviour (auto, inhibit-charge). Charging stops at the end
+threshold and resumes below the start one (below the end one when start
+is 0 or not below end); inhibit-charge stops it while the charger keeps
+running the phone. Both clear the MT6375 charge enable (0x120 bit 0)
+that the JEITA rules already drive, so a temperature stop still wins.
+UPower offers its charge limit through the thresholds, and Denial's
+bypass charging writes charge_behaviour.
+---
+ drivers/power/supply/cmf-mt6375-battery.c | 87 ++++++++++++++++++++++-
+ 1 file changed, 84 insertions(+), 3 deletions(-)
+
+diff --git a/drivers/power/supply/cmf-mt6375-battery.c b/drivers/power/supply/cmf-mt6375-battery.c
+index 01d9cc3af92c..06b11c349cba 100644
+--- a/drivers/power/supply/cmf-mt6375-battery.c
++++ b/drivers/power/supply/cmf-mt6375-battery.c
+@@ -281,10 +281,36 @@ static int set_bits(u8 reg, u8 mask, u8 value)
+ 	return i2c_smbus_write_byte_data(pmu, reg, (ret & ~mask) | value);
+ }
+ 
++/*
++ * Charge limit (charge_control_*_threshold, percent; 0/100 is no limit) and
++ * bypass (charge_behaviour inhibit-charge): charging stops, the charger
++ * still runs the phone. With a limit, charging stops at the end threshold
++ * and resumes below the start threshold (below the end one if start is 0
++ * or not below end). Set from sysfs, applied by the next poll.
++ */
++static int start_threshold, end_threshold = 100, behaviour;
++static bool limit_held;
++
++static bool hold_at_limit(int capacity)
++{
++	int start = READ_ONCE(start_threshold), end = READ_ONCE(end_threshold);
++
++	if (end >= 100)
++		limit_held = false;
++	else if (capacity >= end)
++		limit_held = true;
++	else if (capacity < (start && start < end ? start : end))
++		limit_held = false;
++	return limit_held;
++}
++
+ static void apply_limits(const struct cmf_sample *reading)
+ {
++	bool was_held = limit_held, held = hold_at_limit(reading->capacity);
+ 	int before = temp_state, state = jeita(reading->temp);
+ 	int cv = state == TEMP_WARM ? 4100 : 4480;
++	bool enable = state != TEMP_STOP && !held &&
++		      READ_ONCE(behaviour) == POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO;
+ 	int ret;
+ 
+ 	if (state != before)
+@@ -292,6 +318,9 @@ static void apply_limits(const struct cmf_sample *reading)
+ 			reading->temp < 0 ? "-" : "", abs(reading->temp) / 10,
+ 			abs(reading->temp) % 10, state == TEMP_STOP ? "not charging" :
+ 			state == TEMP_WARM ? "charging to 4.10 V" : "charging normally");
++	if (held != was_held)
++		pr_info("cmf-battery: %d %%: %s\n", reading->capacity,
++			held ? "charge limit reached, not charging" : "below the charge limit, charging");
+ 	/* AICR (mA - 100) / 25 + 2, CV (mV - 3900) / 10, ICHG (mA - 300) / 50 + 6 */
+ 	ret = set_bits(0x22, 0x7f, (1500 - 100) / 25 + 2);
+ 	if (!ret)
+@@ -299,7 +328,7 @@ static void apply_limits(const struct cmf_sample *reading)
+ 	if (!ret)
+ 		ret = set_bits(0x26, 0x3f, (1500 - 300) / 50 + 6);
+ 	if (!ret)
+-		ret = set_bits(0x20, BIT(0), state == TEMP_STOP ? 0 : BIT(0));
++		ret = set_bits(0x20, BIT(0), enable ? BIT(0) : 0);
+ 	if (ret)
+ 		pr_warn_ratelimited("cmf-battery: charger limits not set: %d\n", ret);
+ }
+@@ -310,7 +339,8 @@ static enum power_supply_property battery_props[] = {
+ 	POWER_SUPPLY_PROP_CAPACITY, POWER_SUPPLY_PROP_CHARGE_NOW,
+ 	POWER_SUPPLY_PROP_CHARGE_FULL, POWER_SUPPLY_PROP_CHARGE_FULL_DESIGN,
+ 	POWER_SUPPLY_PROP_VOLTAGE_MIN_DESIGN, POWER_SUPPLY_PROP_TEMP,
+-	POWER_SUPPLY_PROP_HEALTH,
++	POWER_SUPPLY_PROP_HEALTH, POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD,
++	POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD, POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR,
+ };
+ 
+ static int battery_property(struct power_supply *psy,
+@@ -319,6 +349,19 @@ static int battery_property(struct power_supply *psy,
+ {
+ 	int ret = 0;
+ 
++	switch (prop) {
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
++		val->intval = READ_ONCE(start_threshold);
++		return 0;
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
++		val->intval = READ_ONCE(end_threshold);
++		return 0;
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		val->intval = READ_ONCE(behaviour);
++		return 0;
++	default:
++		break;
++	}
+ 	mutex_lock(&sample_lock);
+ 	if (!sample_valid) {
+ 		ret = -ENODATA;
+@@ -373,6 +416,39 @@ static int battery_property(struct power_supply *psy,
+ 	return ret;
+ }
+ 
++static int battery_set_property(struct power_supply *psy,
++				enum power_supply_property prop,
++				const union power_supply_propval *val)
++{
++	switch (prop) {
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD:
++	case POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD:
++		if (val->intval < 0 || val->intval > 100)
++			return -EINVAL;
++		WRITE_ONCE(*(prop == POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD ?
++			     &start_threshold : &end_threshold), val->intval);
++		break;
++	case POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR:
++		if (val->intval != POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO &&
++		    val->intval != POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE)
++			return -EINVAL;
++		WRITE_ONCE(behaviour, val->intval);
++		break;
++	default:
++		return -EINVAL;
++	}
++	/* apply it now rather than at the next poll */
++	mod_delayed_work(system_wq, &poll, 0);
++	return 0;
++}
++
++static int battery_writeable(struct power_supply *psy, enum power_supply_property prop)
++{
++	return prop == POWER_SUPPLY_PROP_CHARGE_CONTROL_START_THRESHOLD ||
++	       prop == POWER_SUPPLY_PROP_CHARGE_CONTROL_END_THRESHOLD ||
++	       prop == POWER_SUPPLY_PROP_CHARGE_BEHAVIOUR;
++}
++
+ static enum power_supply_property usb_props[] = { POWER_SUPPLY_PROP_ONLINE };
+ 
+ static int usb_property(struct power_supply *psy, enum power_supply_property prop,
+@@ -397,6 +473,10 @@ static const struct power_supply_desc battery_desc = {
+ 	.properties = battery_props,
+ 	.num_properties = ARRAY_SIZE(battery_props),
+ 	.get_property = battery_property,
++	.set_property = battery_set_property,
++	.property_is_writeable = battery_writeable,
++	.charge_behaviours = BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_AUTO) |
++			     BIT(POWER_SUPPLY_CHARGE_BEHAVIOUR_INHIBIT_CHARGE),
+ };
+ 
+ static const struct power_supply_desc usb_desc = {
+@@ -527,13 +607,14 @@ static int cmf_battery_probe(struct i2c_client *client)
+ 	apply_limits(&sample);
+ 	sample_valid = true;
+ 
++	/* before the battery's sysfs exists: a write to it queues a poll */
++	INIT_DELAYED_WORK(&poll, poll_battery);
+ 	battery = devm_power_supply_register(dev, &battery_desc, &config);
+ 	if (IS_ERR(battery))
+ 		return PTR_ERR(battery);
+ 	usb = devm_power_supply_register(dev, &usb_desc, &config);
+ 	if (IS_ERR(usb))
+ 		return PTR_ERR(usb);
+-	INIT_DELAYED_WORK(&poll, poll_battery);
+ 	if (client->irq > 0) {
+ 		ret = cmf_battery_irq_setup(client);
+ 		if (ret) {
+-- 
+2.56.1
+
