@@ -129,7 +129,8 @@ SMS:
   `failed`. Peer matching is dmail's (last 9 digits). No MMS: the parts calls return empty.
 - Seen: the one SMS on the SIM was imported ("sms 1 stored") and then gone from `mmcli --messaging-list-sms`;
   `ListConversations` shows one conversation, 1 unread. 19 host tests pass.
-- Not tested yet: a live incoming SMS, Send from the Messages app, the notifier's notification.
+- User (2026-12-17, later): the test SMS sent from this phone arrived, and the phone received one. Not checked:
+  Send from the Messages app itself, the notifier's notification.
 
 Call audio (facts from refs/titan2-tools/tools/speechd and our patch 0019):
 - The modem's speech is switched by `t2-speechd` over `/dev/ccci_aud` (speech on 0x2F20, off 0x2F21, gains), not by
