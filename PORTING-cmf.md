@@ -32,6 +32,18 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: proximity in calls already in Denial; reset check
+
+Proximity at the ear: deniald (`call_proximity.rs`, Denial 0.7.3) turns the panel off while a `call` notification of
+`lockScreen.callsApp` (`org.denialwm.Calls`) stands and the proximity sensor says near; touches are dropped while
+dark. calls-manager posts that notification during a call. Seen: a hand-made `call` notification (desktop-entry
+`org.denialwm.Calls`) made deniald log `claimed a system sensor sensor="proximity"`; closed again after. Seen
+earlier (`tetris-0012`): steinerd's proximity goes near/far when covered. Not seen: the panel going dark at the ear.
+
+Resets: the 22 boots in the journal end either with `Journal stopped` (clean) or with a root ssh login (our
+dd + sysrq reboots for test images). The only crash is still 2026-12-16 11:13 (Vulkan `ErrorDeviceLost` 1 s after
+a wake); no panthor error in any boot since. Sleep only happens on battery, so it cannot be repeated on the cable.
+
 ### 2026-12-17: Privacy switches, drivers off (`tetris-privacy`, no new image, uncommitted)
 
 New: `devices/tetris/privacy/` (Rust daemon + `switch` shell script), `tetris-privacy.service`, D-Bus policy
