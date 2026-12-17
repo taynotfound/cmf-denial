@@ -74,20 +74,20 @@ def history():
     return out
 
 
-def hero(rows, commits, images):
+def hero(rows, commits, images, days, patches):
     done = sum(r[2] for r in rows)
     w, h = 920, 330
     b = [text(0, 112, f"{done} %", "acc", 100, weight=700),
          text(4, 150, "of the phone works under Denial", "t1", 22, weight=600),
-         text(4, 176, "21 areas, credited only when seen working", "t2", 15)]
+         text(4, 176, f"{len(rows)} areas, credited only when seen working", "t2", 15)]
     # 100 points as a dot matrix, filled area by area.
     x0, y0, step = 528, 40, 20
     for k in range(100):
         cx, cy = x0 + (k % 20) * step, y0 + (k // 20) * step
         b.append(f'<circle cx="{cx}" cy="{cy}" r="7.5" class="{"acc" if k < done else "off"}"/>')
     b.append(text(x0 - 8, y0 + 5 * step + 6, "one dot per point of 100 · orange: working", "t2", 13))
-    stats = [("4 days", "first boot to now"), (f"{commits}", "commits"), (f"{images}", "kernel test images"),
-             ("31", "kernel and DT patches")]
+    stats = [(f"{days} days", "first commit to now"), (f"{commits}", "commits"), (f"{images}", "kernel test images"),
+             (f"{patches}", "kernel and DT patches")]
     for i, (big, small) in enumerate(stats):
         x = i * 232
         b.append(f'<rect x="{x}" y="226" width="216" height="78" rx="10" class="card"/>')
@@ -209,7 +209,7 @@ def night():
     svg("night.svg", w, 300, "".join(b), f"One night on battery: {share:.0f} % asleep")
 
 
-def architecture():
+def architecture(patches):
     w, h = 920, 520
     b = [text(0, 24, "What runs on the phone", "t1", 18, weight=700),
          text(0, 46, "orange: written or patched in this repository", "t2", 13)]
@@ -222,12 +222,12 @@ def architecture():
             b.append(text(x + 14, y + 45 + i * 17, line, "t2", 12))
 
     box(0, 66, 290, 92, "Denial shell", ["deniald compositor, Flutter UI", "6 patches: denial-cmf"], True)
-    box(305, 66, 300, 92, "Apps for the port", ["Clock, Camera, Calls, Weather, Notes,", "Assistant, Settings → Style"], True)
+    box(305, 66, 300, 92, "Apps for the port", ["Contacts, Clock, Camera, Weather, Notes,", "Settings: Style, Power, Privacy (CMF)"], True)
     box(620, 66, 300, 92, "Android apps", ["Droidloom container", "GPS through tetris-dmail"], True)
     box(0, 172, 920, 76, "Arch Linux ARM · systemd · phonewave services",
-        ["tetris-modem, tetris-dmail, tetris-btpower, tetris-watch, tetris-lmk, cmf-bluetooth, cmf-gnss …"], True)
-    box(0, 262, 920, 76, "Linux 7.2: cmf-mainline (MT6878-Mainline series)",
-        ["+ 18 driver patches and 13 device-tree patches: Panthor GPU, display, UFS, Wi-Fi, BT, modem, sensors"], True)
+        ["tetris-modem, tetris-dmail, t2-speechd, tetris-privacy, tetris-watch, tetris-lmk, cmf-bluetooth …"], True)
+    box(0, 262, 920, 76, "Linux 7.3: linux-perpetua (Denial's kernel) + the MT6878 series",
+        [f"+ {patches} patches (cmf-mainline's MT6878 base and ours): Panthor GPU, display, UFS, Wi-Fi, BT, modem, audio"], True)
     box(0, 352, 445, 76, "Boot shim on boot_a", ["LK hands over; modem reservations checked"], True)
     box(475, 352, 445, 76, "Stock bootloader (LK, preloader)", ["never written: no fastboot boot, flash only"])
     box(0, 442, 920, 70, "CMF Phone 1 · MediaTek Dimensity 7300 (MT6878) · Mali-G615 MC2 · 8 GB · UFS",
@@ -282,7 +282,7 @@ def banner():
     b.append(dots("CMF", 74, 70, 17, 6, "bw"))
     b.append(dots("DENIAL", 74, 210, 17, 6, "bo"))
     b.append('<text x="68" y="364" class="bt" font-size="26" font-weight="600">Denial on the Nothing CMF Phone 1</text>')
-    b.append('<text x="68" y="396" class="bs" font-size="17">Mainline Linux 7.2 · Arch Linux ARM · MediaTek Dimensity 7300 · Mali-G615</text>')
+    b.append('<text x="68" y="396" class="bs" font-size="17">Linux 7.3 (perpetua) · Arch Linux ARM · MediaTek Dimensity 7300 · Mali-G615</text>')
     # A phone: the home screen as it looks on the device, top 3/4 shown.
     b.append('<rect x="912" y="28" width="240" height="410" rx="34" fill="#1a1a1a" stroke="#333" stroke-width="2"/>')
     b.append(f'<image x="924" y="40" width="216" height="480" clip-path="url(#screen)" '
@@ -331,7 +331,7 @@ def flows():
     flow("boot.svg", "Boot", "the stock bootloader cannot fastboot boot, so every kernel is flashed to boot_a",
          {"pl": (x(0), 70, w, "Preloader", "stock", False), "lk": (x(1), 70, w, "LK", "stock bootloader", False),
           "sh": (x(2), 70, w, "Boot shim", "checks LK's handover", True),
-          "k": (x(3), 70, w, "Linux 7.2", "cmf-mainline + ours", True),
+          "k": (x(3), 70, w, "Linux 7.3", "perpetua + ours", True),
           "sd": (x(4), 70, w, "systemd", "Arch Linux ARM", True), "d": (x(5), 70, w, "Denial", "shell and apps", True),
           "m": (x(3), 182, w, "tetris-modem", "CCCI fs and RPC", True),
           "a": (x(5), 182, w, "Droidloom", "Android apps", True)},
@@ -377,15 +377,15 @@ def cards(name, title, sub, items, cols, ch, h=None):
 def bottom():
     cards("tracks.svg", "Three tracks", "how this port reaches an official Denial image",
           [("A · Fast proof", ["cmf-mainline's kernel (Linux 7.2)", "+ Arch Linux ARM + Denial",
-                               "What runs on the phone today"], True, ("done", True)),
+                               "first boot, 2026-12-13"], True, ("done", True)),
            ("B · Real port", ["tetris in linux-perpetua 7.3", "and phonewave, Denial's own image",
-                              "boots Denial on phonewave (tetris-0058)"], True, ("done", True)),
+                              "what runs on the phone today"], True, ("done", True)),
            ("C · Upstream", ["Pull requests to perpetua and phonewave", "CMF Phone 1 in Denial's",
                              "Install table"], False, ("next", False))], 3, 112)
     w, g = 160, 30
     x = lambda i: i * (w + g)
     flow("pipeline.svg", "From source to phone", "two pipelines, one per layer; the phone pulls Denial like any other pacman package",
-         {"k1": (x(0), 70, w, "cmf-mainline", "Linux 7.2 (Track A)", False),
+         {"k1": (x(0), 70, w, "linux-perpetua", "Linux 7.3", False),
           "k2": (x(1), 70, w, "devices/tetris", "kernel + DT patches", True),
           "k3": (x(2), 70, w, "build-kernel.sh", "Image, DTB, shim", True),
           "k4": (x(3), 70, w, "boot_a", "signed boot image", True),
@@ -426,12 +426,16 @@ def main():
                              check=True).stdout.strip()
     porting = (TOP / "PORTING-cmf.md").read_text()
     images = max(int(n) for n in re.findall(r"`tetris-(0\d{3})`", porting))
-    hero(rows, commits, images)
+    first = subprocess.run(["git", "-C", TOP, "log", "--reverse", "--format=%aI"], capture_output=True, text=True,
+                           check=True).stdout.split()[0]
+    days = (dt.date.today() - dt.date.fromisoformat(first[:10])).days + 1
+    patches = len(list((TOP / "devices/tetris/perpetua/patches").glob("*.patch")))
+    hero(rows, commits, images, days, patches)
     score(rows)
     progress(history())
     power()
     night()
-    architecture()
+    architecture(patches)
     flows()
     banner()
     bottom()

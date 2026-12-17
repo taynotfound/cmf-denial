@@ -5,7 +5,7 @@ Mali-G615 MC2). Linux 7.3 ([linux-perpetua](https://github.com/denialwm/linux-pe
 Denial as the phone's shell. Android apps run in a container on
 top; Android itself does not boot.
 
-<p align="center"><img src="docs/media/charts/hero.svg" alt="76 % of the phone works under Denial: 4 days, 176 commits, 58 kernel test images, 31 kernel and DT patches" width="920"></p>
+<p align="center"><img src="docs/media/charts/hero.svg" alt="84 % of the phone works under Denial: 5 days, 200 commits, 59 kernel test images, 46 kernel and DT patches" width="920"></p>
 
 <p align="center">
 <img src="docs/media/screens/home.jpg" width="19%" alt="Home screen with the dot-matrix clock">
@@ -111,11 +111,11 @@ Denial's own shell plus apps written for this port, all in its dot-matrix look w
 
 ## Under the hood
 
-<p align="center"><img src="docs/media/charts/architecture.svg" alt="Software stack: Denial, apps and Android on Arch Linux ARM, on Linux 7.2, on the boot shim and stock LK" width="920"></p>
+<p align="center"><img src="docs/media/charts/architecture.svg" alt="Software stack: Denial, apps and Android on Arch Linux ARM, on Linux 7.3 (perpetua), on the boot shim and stock LK" width="920"></p>
 
-<p align="center"><img src="docs/media/charts/boot.svg" alt="Boot: preloader, stock LK, boot shim, Linux 7.2, systemd, then Denial, tetris-modem and Droidloom" width="920"></p>
+<p align="center"><img src="docs/media/charts/boot.svg" alt="Boot: preloader, stock LK, boot shim, Linux 7.3, systemd, then Denial, tetris-modem and Droidloom" width="920"></p>
 
-<p align="center"><img src="docs/media/charts/location.svg" alt="Location: GNSS engine, tetris-location over D-Bus, droidloom-devices, the Android GNSS HAL and the maps app; GeoClue for Linux apps" width="920"></p>
+<p align="center"><img src="docs/media/charts/location.svg" alt="Location: GNSS engine, tetris-dmail over D-Bus, droidloom-devices, the Android GNSS HAL and the maps app; GeoClue for Linux apps" width="920"></p>
 
 ## Battery
 
