@@ -1,0 +1,50 @@
+diff --color -ru a/modemd/src/modem.c b/modemd/src/modem.c
+--- a/modemd/src/modem.c	2026-12-17 14:09:38.387643924 +0100
++++ b/modemd/src/modem.c	2026-12-17 14:09:38.399023301 +0100
+@@ -17,6 +17,7 @@
+ #include <unistd.h>
+ 
+ #include "modemd.h"
++#include "mipc.h"
+ 
+ #define SIM_BUSY_RETRY_MS	1000
+ 
+@@ -623,6 +624,29 @@
+ 
+ /* --- commands --- */
+ 
++/*
++ * DATA_SET_DATA_ALLOW_REQ (0x020D, no TLVs) on the data SIM's slot after radio-on, as Android's RIL and
++ * titan2's ModemManager plugin do (mm-titan2 DESIGN.md section 12, group 1): without it the modem
++ * never does the EPS attach, so LTE stays at "searching / not registered" with no reject cause
++ * (seen on the CMF Phone 1, MT6878, 2026-12-17).
++ */
++static void modem_data_allow(struct md *m)
++{
++	struct mipc_cnf c;
++	enum mipc_res mr;
++	uint32_t res = 0;
++
++	if (!mipc_ready(m)) {
++		md_log(m, 0, "data allow: no MIPC session, not sent");
++		return;
++	}
++	mr = mipc_request(m, 0x020D, mipc_slot(m), NULL, 0, m->cfg.mipc_timeout_ms, &c);
++	if (mr == MIPC_OK)
++		mipc_tlv_result(c.payload, c.len, &res);
++	md_log(m, 0, "data allow: DATA_SET_DATA_ALLOW_REQ slot 0x%02x -> %s, result 0x%x",
++	       mipc_slot(m), mipc_res_str(mr), (unsigned)res);
++}
++
+ int modem_set_radio(struct md *m, int on, const char *mask, char *err, size_t cap)
+ {
+ 	struct at_resp r;
+@@ -648,6 +672,8 @@
+ 	}
+ 	m->radio_user_off = !on;	/* radio_on_at_start respects a "radio off" */
+ 	modem_refresh_sim(m);
++	if (on)
++		modem_data_allow(m);
+ 	return 0;
+ }
+ 

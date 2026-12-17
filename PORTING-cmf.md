@@ -61,6 +61,27 @@ Power (CMF), new (`devices/tetris/power`, `tools/install-power.sh`; page and til
   screen, and the automatic level not yet tried on battery.
 - Guess, not measured: the saving. The panel's share at 60 Hz and the caps' share need a battery run each.
 
+### 2026-12-17: registered on Vodafone 2G, mobile data over EDGE; LTE does not attach
+
+Observed (`tetris-0059`, SIM PIN lock turned off by the user, `+CLCK: 0`):
+- The card is activated (tried in another phone by the user). LTE: `+CEREG` level 3 shows searching, then denied
+  (3) with AcT 13 or not registered (0) with AcT 7, reject cause always 0, `+CEER: 0,NONE`. LTE only
+  (`AT+ERAT=3`): searching, then not registered, never denied. Reboots (fresh NVRAM working copy) change nothing.
+- 2G only (`AT+ERAT=0`): registered at once, `vodafone.de`, home, EDGE, -57 dBm. So SIM, account and the modem's
+  transmitter work; the problem is LTE.
+- t2-modemd now sends MIPC `DATA_SET_DATA_ALLOW_REQ` (0x020D) on slot 1 after every radio-on, as titan2's
+  ModemManager plugin does (`devices/tetris/modem/0001-*.patch`, applied by `tools/build-modem.sh`): accepted
+  (result 0); LTE still fails.
+- `/etc/t2-modemd.conf` (`devices/tetris/rootfs/etc`): `data_apn = web.vodafone.de` (the APN list before radio-on now
+  carries an internet profile), `init_cmds = AT+ERAT=6,4` (LTE first, 2G fallback; the modem's own `+ERAT: 255,...`
+  never fell back).
+- `t2-modemd data up`: `wwan0-1` with an address from Vodafone, DNS given, `ping -I wwan0-1 1.1.1.1` answered
+  (200-630 ms, 1 of 3-4 lost). Same after a reboot, with nothing typed: registered on 2G at 1 min uptime.
+- IMEI: 15 digits, Luhn ok, the same in `+CGSN` and `+EGMR` 7 and 10 (digits not copied). The file server refused the
+  modem's restore of `NVD_IMEI/NV01_000` at start (write-protected); guess: the modem's routine check.
+- Guesses for LTE, unchecked: something the modem gets under Android that t2-modemd does not send (titan2 saw LTE
+  attach through ModemManager with mm-titan2, NR-first RAT 22/128 over MIPC, EFUN), or the LTE RF set (DRDI).
+
 ### 2026-12-17: modem through t2-modemd; Vodafone seen, attach still fails (`tetris-0059`)
 
 Observed:

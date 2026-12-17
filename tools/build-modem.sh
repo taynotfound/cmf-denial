@@ -13,6 +13,10 @@ mkdir -p "$SRC"
 git -C "$SRC/titan2-tools" fetch -q origin "$TITAN2_TOOLS_REV" 2>/dev/null || true
 git -C "$SRC/titan2-tools" checkout -q -f "$TITAN2_TOOLS_REV"
 git -C "$SRC/titan2-tools" clean -qfdx
+# Our patches to the tools (devices/tetris/modem), against tools/ of that revision.
+for p in "$TOP"/devices/tetris/modem/*.patch; do
+    git -C "$SRC/titan2-tools" apply --directory=tools -p1 "$p"
+done
 tar -C "$SRC/titan2-tools/tools" -czf - ccci-fsd ccci-rpcd modemd | "${SSH[@]}" 'set -e
     pacman -Q gcc make >/dev/null 2>&1 || pacman -S --noconfirm --needed gcc make
     B=/var/tmp/cmf-modem-build; rm -rf $B; mkdir -p $B; tar -xzf - -C $B
