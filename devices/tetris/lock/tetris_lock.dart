@@ -400,6 +400,34 @@ final class TetrisPowerSettings implements ShellSettingsPage {
   ];
 }
 
+/// Settings → Gestures (CMF): motion gestures, run by tetris-gestures.py (devices/tetris/gestures) as a user service.
+const tetrisGesturesFlip = SwitchOption('tetris_gestures.flip', initial: true);
+const tetrisGesturesChop = SwitchOption('tetris_gestures.chop', initial: false);
+
+final class TetrisGesturesSettings implements ShellSettingsPage {
+  const TetrisGesturesSettings();
+
+  @override
+  String get id => 'tetris_gestures.settings';
+
+  @override
+  String title(BuildContext context) => 'Gestures (CMF)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) => const [
+    SettingsRow(
+      tetrisGesturesFlip,
+      label: 'Face down for Do Not Disturb',
+      description: 'Lay the phone on its screen for 2 s; picking it up ends it again',
+    ),
+    SettingsRow(
+      tetrisGesturesChop,
+      label: 'Chop twice for the torch',
+      description: 'Two quick chops along the phone switch the torch on or off; reads the sensor 20 times a second',
+    ),
+  ];
+}
+
 /// Settings → Privacy (CMF): tetris-privacy's kill switches (devices/tetris/privacy, org.tetris.Privacy1 on the
 /// system bus). Each switch is a plugin option so Settings can draw it; [_Privacy] sends a change to the daemon
 /// and sets the option back to what the daemon reports, so the switch shows the real state.

@@ -4,6 +4,7 @@
 # udev rules in /etc/udev/rules.d. Same ModemManager commit as titan2's build; the plugin is built into that tree.
 # Without QMI/MBIM/QRTR: Arch's libqmi 1.38 is older than this snapshot wants, and the CCCI modem uses neither.
 # rpath /usr/local/lib: Arch's older libmm-glib in /usr/lib (NetworkManager uses it) would be loaded first.
+# Then our own fixes, devices/tetris/modem/mm-*.patch.
 # NetworkManager's wwan plugin and Denial's mobile network page talk to it over D-Bus.
 # usage: tools/build-mm.sh [root@10.77.71.2]
 set -euo pipefail
@@ -20,12 +21,14 @@ git -C "$SRC/titan2-tools" checkout -q -f "$TITAN2_TOOLS_REV"
 T=$SRC/ModemManager-$MM_COMMIT.tar.gz
 [ -f "$T" ] || curl -fsSL -o "$T" \
     "https://gitlab.freedesktop.org/mobile-broadband/ModemManager/-/archive/$MM_COMMIT/ModemManager-$MM_COMMIT.tar.gz"
-cat "$T" "$SRC/titan2-tools/tools/mm-titan2/mm-mtk-ccci.patch" | "${SSH[@]}" "set -e
+MTK=$SRC/titan2-tools/tools/mm-titan2/mm-mtk-ccci.patch
+cat "$T" "$MTK" "$TOP"/devices/tetris/modem/mm-*.patch | "${SSH[@]}" "set -e
     pacman -S --noconfirm --needed meson ninja gcc pkgconf glib2-devel >/dev/null
     B=/var/tmp/mm-build; rm -rf \$B; mkdir -p \$B; cd \$B
-    head -c $(stat -c %s "$T") > mm.tar.gz; cat > mtk-ccci.patch
+    head -c $(stat -c %s "$T") > mm.tar.gz; head -c $(stat -c %s "$MTK") > mtk-ccci.patch; cat > ours.patch
     tar -xzf mm.tar.gz; cd ModemManager-$MM_COMMIT
     git apply -p1 ../mtk-ccci.patch
+    git apply -p1 ../ours.patch
     meson setup build --prefix=/usr/local --sysconfdir=/etc --localstatedir=/var \
         -Dudevdir=/etc/udev -Dsystemdsystemunitdir=/etc/systemd/system -Ddbus_policy_dir=/etc/dbus-1/system.d \
         -Dgtk_doc=false -Dpolkit=permissive -Dsystemd_journal=true -Dsystemd_suspend_resume=true \

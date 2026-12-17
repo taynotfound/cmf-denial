@@ -1,0 +1,24 @@
+--- a/src/mm-broadband-modem.c	2026-12-17 22:52:43.845354523 +0100
++++ b/src/mm-broadband-modem.c	2026-12-17 22:52:43.856015134 +0100
+@@ -2085,11 +2085,16 @@
+         mm_3gpp_pdp_context_format_list_free (formats);
+     }
+ 
+-    if (error)
+-        g_task_return_error (task, error);
+-    else
+-        g_task_return_int (task, mask);
+-
++    if (error || mask == MM_BEARER_IP_FAMILY_NONE) {
++        /* The CCCI modem can still be starting when this runs at boot: the test command fails and the families
++         * stay unset for the whole run, so NetworkManager refuses an IPv4+IPv6 connection. The modem answers
++         * IP, IPV6 and IPV4V6 once it is up; assume those instead of none. */
++        mm_obj_msg (self, "couldn't load supported IP families (%s); assuming IPv4, IPv6 and IPv4v6",
++                    error ? error->message : "empty answer");
++        g_clear_error (&error);
++        mask = MM_BEARER_IP_FAMILY_IPV4 | MM_BEARER_IP_FAMILY_IPV6 | MM_BEARER_IP_FAMILY_IPV4V6;
++    }
++    g_task_return_int (task, mask);
+     g_object_unref (task);
+ }
+ 

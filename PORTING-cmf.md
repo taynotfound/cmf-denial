@@ -32,6 +32,21 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17 late: mobile data after boot (ModemManager patch); Gestures (CMF) page written
+
+Cause, from the journal of the `tetris-0060` boot: NetworkManager's `mobile` connection asks for IPv4 and IPv6;
+the first ModemManager left `SupportedIpFamilies` unset (generic `+CGDCONT=?` probe at init, modem still starting,
+guess: it failed or timed out; MM logs that only at debug level), so NetworkManager refused every connect ("dual-stack
+addressing is unsupported"). After a ModemManager restart the property reads ipv4, ipv6, ipv4v6 and data connects.
+Fix: `devices/tetris/modem/mm-0001-ip-families-fallback.patch` (applied by `tools/build-mm.sh` after the mtk-ccci
+patch): a failed or empty probe falls back to all three and logs "assuming IPv4, IPv6 and IPv4v6" at message level.
+Built and installed on the phone; rebooted 22:55. Result of that boot: see the next entry (not checked yet when
+this was written).
+
+Denial 0.7.4-1.19 installed with `pacman -Syu` (53 packages: Denial, Flutter engine, Denial apps, Mesa); runs
+from this reboot. Gestures (CMF) Settings page (`TetrisGesturesSettings`, switches `tetris_gestures.flip`/`.chop`)
+added to `tetris_lock.dart` and `fork.py`: not built (needs `tools/install-keyboard.sh`), not seen.
+
 ### 2026-12-17: Hotspot (CMF) page and tile (no new image)
 
 Wi-Fi hotspot as our add-on (Denial's Settings shows a greyed Hotspot row without a backend):
