@@ -32,6 +32,24 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: motion gestures (`tetris-gestures`, no new image); Denial 0.7.4 build
+
+`devices/tetris/gestures/tetris-gestures.py`, user service `tetris-gestures.service` (enabled globally),
+`tools/install-gestures.sh`. Reads the accelerometer (`iio:device0`, icm4n607 behind the SCP, scale 0.001 m/s²,
+about 16 new values a second, a 3-axis read costs about 0.5 ms). Options in `settings.json` plugins:
+- `tetris_gestures.flip` (default on): face down for 2 s turns Denial's Do Not Disturb on
+  (`notifications.doNotDisturb`, written as an outside edit); picking the phone up turns it off again, only if
+  the gesture turned it on. Polls at 2 Hz.
+- `tetris_gestures.chop` (default off): two swings along the long axis, 1.2 g away from the running mean,
+  0.15-0.7 s apart, toggle the torch through `/run/tetris-torch.sock`. Polls at 20 Hz while on.
+Seen: selftest on made-up samples passes; on the phone the service runs, 0 CPU ticks in 20 s at rest with the
+flip only. Not seen: a real flip or chop (nobody moved the phone), Denial following the outside edit of
+`doNotDisturb` (DND is kept on for the tests, so the flip changes nothing now). No Settings page yet.
+
+Denial 0.7.4 (upstream, 2026-12-17 16:17): our `denial-cmf` patch 0001 (keep saving settings after an outside
+edit) is upstream as #428 and no longer applies; dropped. The other five apply in order on 0.7.4 (checked with
+`git am` on `v0.7.4`). CI run 50159648186 failed on 0001; rebuilt after the drop.
+
 ### 2026-12-17: proximity in calls already in Denial; reset check
 
 Proximity at the ear: deniald (`call_proximity.rs`, Denial 0.7.3) turns the panel off while a `call` notification of

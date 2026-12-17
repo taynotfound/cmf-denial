@@ -1,0 +1,10 @@
+[Unit]
+Description=Motion gestures (Settings → Gestures (CMF)): face down for Do Not Disturb, chop twice for the torch
+
+[Service]
+ExecStart=/usr/bin/python3 -I /usr/local/lib/tetris-gestures/tetris-gestures.py
+Restart=on-failure
+RestartSec=10
+
+[Install]
+WantedBy=default.target
