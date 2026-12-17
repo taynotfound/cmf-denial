@@ -1,0 +1,13 @@
+[Unit]
+Description=Modem control (titan2-tools t2-modemd): IMS and APN profiles before the radio, then registration
+Requires=tetris-modem.service
+After=tetris-modem.service
+
+[Service]
+# The radio stays at CFUN 4 until the IMS configuration and the APN profiles are in (t2-modemd README, "IMS / VoLTE").
+ExecStart=/usr/local/lib/cmf-modem/t2-modemd -d /dev/wwan0at0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

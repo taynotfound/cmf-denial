@@ -61,6 +61,22 @@ Power (CMF), new (`devices/tetris/power`, `tools/install-power.sh`; page and til
   screen, and the automatic level not yet tried on battery.
 - Guess, not measured: the saving. The panel's share at 60 Hz and the caps' share need a battery run each.
 
+### 2026-12-17: modem through t2-modemd; Vodafone seen, attach still fails (`tetris-0059`)
+
+Observed:
+- The AT port hung after `AT+COPS=0`: queue 5 (AT and MIPC) kept 0x210 bytes the modem never read (`queues`:
+  `tx r/w 0xcc8/0xed8`), RX and status lines still flowed, CCIF not busy (`ccif_state`: `ap busy: -`), the file
+  server still served NVRAM writes (`MR9B_000` every 30-60 s, no errors). Guess: the modem's AT task waits on the
+  COPS that neither registers nor fails. Only a reboot cleared it. Do not send `AT+COPS=0` by hand.
+- New `tetris-modemd.service` (`devices/tetris/rootfs/etc/systemd/system`): titan2-tools `t2-modemd` (built by
+  `tools/build-modem.sh`) after `tetris-modem`. On boot: MIPC session on `wwan0mipc1`, IMS config and APN profiles
+  (without internet yet), then radio on. SMS init (`AT+CMGF`, `AT+CNMI`) and `AT+CMOD`/`AT+CMUT` refused.
+- The user entered the PIN through `t2-modemd pin`: accepted. SIM network 26202 (Vodafone DE; a brand-new card).
+  `AT+COPS=?`: 26202 available (1), 26203 and 26201 forbidden (3). `+CEREG` goes searching / not registered on the
+  Vodafone cell, `+CEER: 0,NONE`, Vodafone not put on the forbidden list.
+- Guesses, in order: the card is not activated yet; something in the modem set-up (operator config, IMS) is still
+  missing. Test: the card in another phone.
+
 ### 2026-12-17: SIM unlocked; LTE does not attach (`tetris-0059`)
 
 Observed: the reboot into `0059` left the radio at `+CFUN: 4`, where `AT+CPIN=` answers ERROR (no attempt used,
