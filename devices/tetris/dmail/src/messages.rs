@@ -7,7 +7,8 @@
 //! and settles it as `sent` or `failed`. No MMS: ListParts and ListConversationParts are empty, OpenPart fails.
 //!
 //! Modem1 follows Modem, Modem.Modem3gpp and the SIM presence every 1.5 s: State, Technology, Signal,
-//! Operator, Roaming and SimSlot (always 1).
+//! Operator, Roaming, PinRetries, Number, Attached and RadioPowered; SimSlot is always 1, Ims off, LastReject
+//! empty. Methods: UnlockPin (SIM.SendPin), SetRadioPower and RestartRadio (Modem.Enable); Restart is refused.
 //! Logs carry no numbers or text.
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, MutexGuard};
@@ -43,11 +44,11 @@ fn lock(s: &Shared) -> MutexGuard<'_, Store> {
     s.lock().unwrap_or_else(|p| p.into_inner())
 }
 
-/// ModemManager's modem with the Messaging interface.
+/// ModemManager's modem (its Messaging interface only exists once the SIM is unlocked).
 fn modem(mm: &Connection) -> zbus::Result<Option<String>> {
     let reply = mm.call_method(Some(MM), MM_PATH, Some("org.freedesktop.DBus.ObjectManager"), "GetManagedObjects", &())?;
     let objects: HashMap<OwnedObjectPath, HashMap<String, HashMap<String, OwnedValue>>> = reply.body().deserialize()?;
-    Ok(objects.into_iter().find(|(_, i)| i.contains_key(MESSAGING)).map(|(p, _)| p.as_str().to_owned()))
+    Ok(objects.into_iter().find(|(_, i)| i.contains_key(MODEM)).map(|(p, _)| p.as_str().to_owned()))
 }
 
 fn get_all(mm: &Connection, path: &str, iface: &str) -> zbus::Result<HashMap<String, OwnedValue>> {
@@ -248,11 +249,25 @@ pub struct Info {
     signal: u8,
     operator: String,
     roaming: bool,
+    pin_retries: u32,
+    number: String,
+    attached: bool,
+    radio_powered: bool,
 }
 
 impl Default for Info {
     fn default() -> Info {
-        Info { state: "starting", technology: "none", signal: 0, operator: String::new(), roaming: false }
+        Info {
+            state: "starting",
+            technology: "none",
+            signal: 0,
+            operator: String::new(),
+            roaming: false,
+            pin_retries: 0,
+            number: String::new(),
+            attached: false,
+            radio_powered: true,
+        }
     }
 }
 
@@ -285,6 +300,20 @@ fn technology(bits: u32) -> &'static str {
     }
 }
 
+/// PIN tries left: none once the SIM asks for the PUK (MMModemLock 4), else ModemManager's count for the
+/// SIM PIN (lock 2); the shell reads 0 while locked as "PUK needed".
+fn pin_retries(required: u32, retries: &HashMap<u32, u32>) -> u32 {
+    if required == 4 {
+        return 0;
+    }
+    retries.get(&2).copied().unwrap_or(0)
+}
+
+/// Registered, and the packet service is not reported detached (MMModem3gppPacketServiceState 1).
+fn attached(registered: bool, packet_service: u32) -> bool {
+    registered && packet_service != 1
+}
+
 fn read_info(mm: &Connection, modem: &str) -> zbus::Result<Info> {
     let m = get_all(mm, modem, MODEM)?;
     let g = get_all(mm, modem, MODEM3GPP).unwrap_or_default();
@@ -292,23 +321,47 @@ fn read_info(mm: &Connection, modem: &str) -> zbus::Result<Info> {
     let state = m.get("State").and_then(|v| i32::try_from(&**v).ok()).unwrap_or(0);
     let registration = uint(&g, "RegistrationState");
     let (quality, _): (u32, bool) = m.get("SignalQuality").and_then(|v| <(u32, bool)>::try_from(v.try_clone().ok()?).ok()).unwrap_or((0, false));
-    let registered = state_name(state, uint(&m, "StateFailedReason"), sim, registration) == "registered";
+    let name = state_name(state, uint(&m, "StateFailedReason"), sim, registration);
+    let registered = name == "registered";
+    let retries: HashMap<u32, u32> = m.get("UnlockRetries").and_then(|v| HashMap::try_from(v.try_clone().ok()?).ok()).unwrap_or_default();
+    let number: Vec<String> = m.get("OwnNumbers").and_then(|v| Vec::try_from(v.try_clone().ok()?).ok()).unwrap_or_default();
     Ok(Info {
-        state: state_name(state, uint(&m, "StateFailedReason"), sim, registration),
+        state: name,
         technology: if registered { technology(uint(&m, "AccessTechnologies")) } else { "none" },
         signal: if registered { quality.min(100) as u8 } else { 0 },
         operator: if registered { string(&g, "OperatorName") } else { String::new() },
         roaming: registered && matches!(registration, 5 | 7 | 10),
+        pin_retries: pin_retries(uint(&m, "UnlockRequired"), &retries),
+        number: number.into_iter().next().unwrap_or_default(),
+        attached: attached(registered, uint(&g, "PacketServiceState")),
+        radio_powered: !matches!(state, 3 | 4),
     })
+}
+
+/// Whether Modem1 says the modem is registered (Data1 uses it).
+pub fn registered(server: &Connection) -> bool {
+    zbus::block_on(async {
+        let iface = server.inner().object_server().interface::<_, Modem>(PATH).await.ok()?;
+        let m = iface.get().await;
+        Some(m.info.state == "registered")
+    })
+    .unwrap_or(false)
 }
 
 pub struct Modem {
     info: Info,
+    mm: Connection,
 }
 
 impl Modem {
-    pub fn new() -> Modem {
-        Modem { info: Info::default() }
+    pub fn new(mm: Connection) -> Modem {
+        Modem { info: Info::default(), mm }
+    }
+
+    fn enable(&self, on: bool) -> fdo::Result<()> {
+        let m = modem(&self.mm).map_err(failed)?.ok_or_else(|| failed("no modem"))?;
+        self.mm.call_method(Some(MM), m.as_str(), Some(MODEM), "Enable", &(on,)).map_err(failed)?;
+        Ok(())
     }
 }
 
@@ -339,16 +392,81 @@ impl Modem {
         self.info.roaming
     }
 
+    #[zbus(property)]
+    fn pin_retries(&self) -> u32 {
+        self.info.pin_retries
+    }
+
     /// This phone has one SIM slot in use.
     #[zbus(property)]
     fn sim_slot(&self) -> u8 {
         1
     }
 
+    /// The SIM's own number as it holds it; empty if none.
+    #[zbus(property)]
+    fn number(&self) -> String {
+        self.info.number.clone()
+    }
+
+    #[zbus(property)]
+    fn attached(&self) -> bool {
+        self.info.attached
+    }
+
+    /// No VoLTE registration is reported here.
+    #[zbus(property)]
+    fn ims(&self) -> String {
+        "off".into()
+    }
+
+    /// False in airplane mode (ModemManager's modem disabled).
+    #[zbus(property)]
+    fn radio_powered(&self) -> bool {
+        self.info.radio_powered
+    }
+
+    /// Not known to ModemManager: empty and 0.
+    #[zbus(property)]
+    fn last_reject(&self) -> (String, i64) {
+        (String::new(), 0)
+    }
+
     fn set_sim_slot(&self, slot: u8) -> fdo::Result<()> {
         if slot != 1 {
             return Err(fdo::Error::InvalidArgs("only SIM slot 1".into()));
         }
+        Ok(())
+    }
+
+    /// Airplane mode: the modem disabled (radio off) or enabled.
+    fn set_radio_power(&self, powered: bool) -> fdo::Result<()> {
+        self.enable(powered)
+    }
+
+    /// Radio off and on; answers once it is back on.
+    fn restart_radio(&self) -> fdo::Result<()> {
+        self.enable(false)?;
+        self.enable(true)
+    }
+
+    /// A modem restart is tetris-modem's, not this service's.
+    fn restart(&self) -> fdo::Result<()> {
+        Err(fdo::Error::NotSupported("restart the tetris-modem service instead".into()))
+    }
+
+    /// One attempt, to ModemManager's SIM. The PIN is never logged or kept.
+    fn unlock_pin(&self, pin: &str) -> fdo::Result<()> {
+        if !(4..=8).contains(&pin.len()) || !pin.bytes().all(|b| b.is_ascii_digit()) {
+            return Err(fdo::Error::InvalidArgs("a PIN is 4 to 8 digits".into()));
+        }
+        let m = modem(&self.mm).map_err(failed)?.ok_or_else(|| failed("no modem"))?;
+        let sim = get_all(&self.mm, &m, MODEM).map_err(failed)?;
+        let sim = sim.get("Sim").and_then(|v| <ObjectPath>::try_from(&**v).ok()).map(|p| p.as_str().to_owned()).filter(|p| p != "/");
+        let sim = sim.ok_or_else(|| failed("no SIM"))?;
+        self.mm
+            .call_method(Some(MM), sim.as_str(), Some("org.freedesktop.ModemManager1.Sim"), "SendPin", &(pin,))
+            .map_err(|_| failed("the SIM refused the PIN"))?;
         Ok(())
     }
 }
@@ -446,6 +564,18 @@ fn update_info(server: &Connection, info: Info) {
         if old.roaming != m.info.roaming {
             m.roaming_changed(e).await?;
         }
+        if old.pin_retries != m.info.pin_retries {
+            m.pin_retries_changed(e).await?;
+        }
+        if old.number != m.info.number {
+            m.number_changed(e).await?;
+        }
+        if old.attached != m.info.attached {
+            m.attached_changed(e).await?;
+        }
+        if old.radio_powered != m.info.radio_powered {
+            m.radio_powered_changed(e).await?;
+        }
         Ok(())
     });
     if let Err(e) = result {
@@ -468,6 +598,15 @@ mod tests {
         assert_eq!(state_name(6, 0, true, 1), "registered");
         assert_eq!(state_name(6, 0, true, 3), "searching");
         assert_eq!(state_name(11, 0, true, 1), "registered");
+    }
+
+    #[test]
+    fn pin_and_attach() {
+        let r: HashMap<u32, u32> = [(2, 3), (4, 10)].into();
+        assert_eq!(pin_retries(2, &r), 3);
+        assert_eq!(pin_retries(4, &r), 0);
+        assert_eq!(pin_retries(1, &HashMap::new()), 0);
+        assert!(attached(true, 0) && attached(true, 2) && !attached(true, 1) && !attached(false, 2));
     }
 
     #[test]
