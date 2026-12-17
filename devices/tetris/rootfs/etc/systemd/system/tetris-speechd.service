@@ -1,0 +1,17 @@
+[Unit]
+Description=Call audio: modem speech on/off over CCCI and the Voice Call PCM during calls (t2-speechd)
+# ModemManager's mtk-ccci plugin sends call-start/call-stop to /run/t2-speechd.sock.
+After=tetris-modem.service sound.target
+Wants=tetris-modem.service
+Before=ModemManager.service
+
+[Service]
+ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do [ -c /dev/ccci_aud ] && [ -c /dev/ccci_raw_audio ] && exit 0; sleep 1; done; exit 1'
+# -r 0: only the PCM 1 switches and the Voice Call PCM (hw:C1,2); cmf-audio-mixer sets the earpiece and the mics.
+# -A 0: no FS199x smart amplifier (this phone has an AW88261). As cmf-mainline runs it.
+ExecStart=/usr/local/lib/cmf-modem/t2-speechd -d /dev/ccci_aud -m /dev/ccci_raw_audio -S /sys/kernel/debug/d180000.mddriver/fsm -a -c hw:C1 -P hw:C1,2 -f 48000 -r 0 -A 0
+Restart=on-failure
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target

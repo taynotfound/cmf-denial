@@ -1,5 +1,5 @@
 [Unit]
-Description=phonewave's org.dmail: GNSS fix (Location1) and the modem's calls (Voice1, through ModemManager)
+Description=org.dmail for Denial: GNSS fix (Location1), calls (Voice1), SMS (Messages1) and modem state (Modem1), through ModemManager
 After=cmf-gnss.service ModemManager.service dbus.service
 Wants=cmf-gnss.service
 # dmail serves the same name on phonewave's phones; it has no MediaTek modem support and is off here.

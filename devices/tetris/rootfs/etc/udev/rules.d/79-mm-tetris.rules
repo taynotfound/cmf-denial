@@ -1,11 +1,10 @@
 # tetris: settings for ModemManager's mtk-ccci plugin (77-mm-mtk-ccci.rules, tools/build-mm.sh), after that rule.
 # One modem object (SIM1; the second slot is empty), radio for SIM1 only, Vodafone Germany's internet APN before
-# attach, no t2-speechd (not running yet).
+# attach; call audio through t2-speechd (tetris-speechd.service) on the plugin's default socket.
 SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", ENV{ID_MM_MTK_CCCI_DUAL_MODEM}="0"
 SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", KERNEL=="wwan*mipc2", ENV{ID_MM_PHYSDEV_UID}="mtk-ccci", ENV{ID_MM_MTK_CCCI_SIM_ANCHOR}=""
 SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", KERNEL=="wwan*at0", ENV{ID_MM_MTK_CCCI_RADIO_MASK}="1"
 SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", KERNEL=="wwan*at0", ENV{ID_MM_MTK_CCCI_DATA_APN}="web.vodafone.de"
-SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", ENV{ID_MM_MTK_CCCI_SPEECHD_SOCKET}=""
 # LTE start-up requests Android sends before radio-on (DESIGN.md section 12, groups 2 and 3), reject causes in
 # +CREG/+CGREG/+CEREG, read-only network diagnostics.
 SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", KERNEL=="wwan*at0", ENV{ID_MM_MTK_CCCI_RADIO_CONFIG}="1", ENV{ID_MM_MTK_CCCI_PREFER_SBP}="1"
