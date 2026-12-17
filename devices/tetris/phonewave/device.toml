@@ -1,16 +1,29 @@
-# Nothing CMF Phone 1. DRAFT: facts from cmf-mainline docs/status.md (2026-12-11);
-# confirm each against the device tree and the stock firmware of this phone.
+# Nothing CMF Phone 1. Hardware read from the running linux-perpetua 7.3 kernel
+# (7.3.7-cmf-wifi-pmic+, tetris-0058) and its device tree.
 codename = "tetris"
 model = "Nothing CMF Phone 1"
-chassis = "phone"
+chassis = "handset"
 soc = "mt6878"
+# Planned name in linux-perpetua; the test images still build cmf-mainline's
+# mt6878-cmf-phone-1.dts.
 dtb = "mediatek/mt6878-nothing-tetris.dtb"
 
 [display]
+# Samsung AMOLED on DSI0 (mediatek,mt6878-dsi). The kernel
+# offers one mode: 1080x2400 at 120 Hz (377.349 MHz, 1293x2432 total).
 panel = "samsung,s6e8fc3x02"
 resolution = [1080, 2400]
-# Panel modes not confirmed yet (stock offers up to 120 Hz).
-refresh_hz = [60]
+refresh_hz = [120]
 
 [touch]
+# FocalTech FT3519 on I2C (0x38), edt-ft5x06.
 controller = "focaltech,ft3519"
+
+[gpu]
+# Mali-G615 (id 0xb8a3, Valhall CSF), on panthor and PanVK.
+compatible = "mediatek,mt6878-mali"
+
+[haptics]
+# ICS RichTap LRA driver (ics,haptic_rt at I2C 0x5f). No force-feedback
+# input: hapticd drives /sys/class/leds/vibrator (tail hapticd/config.json).
+actuator = "ICS haptic_rt (RichTap)"
