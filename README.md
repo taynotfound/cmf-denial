@@ -61,6 +61,12 @@ unbinds the camera drivers, microphone off cuts the codec's input paths and lock
 GNSS device nodes, cellular off stops the modem, Wi-Fi and Bluetooth off power the chips down. The state is kept
 across restarts. Camera, Microphone and Location have quick tiles.
 
+<p align="center">
+<img src="docs/media/screens/privacy.jpg" width="30%" alt="Settings: Privacy (CMF), one switch per driver class with what off means">
+<img src="docs/media/screens/mobile.jpg" width="30%" alt="Settings: Mobile network served by tetris-dmail; carrier, APN and addresses blurred">
+</p>
+<p align="center"><sub>Taken on the phone, 2026-12-17. Carrier, APN and addresses are blurred.</sub></p>
+
 **Apps of our own.** Contacts (save numbers from Calls), Clock, Weather, Calculator, Notes, Recorder, Gallery,
 Sensors, Camera with QR codes, and the Assistant (Claude Code with a voice sheet).
 
