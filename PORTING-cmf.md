@@ -61,6 +61,32 @@ Power (CMF), new (`devices/tetris/power`, `tools/install-power.sh`; page and til
   screen, and the automatic level not yet tried on battery.
 - Guess, not measured: the saving. The panel's share at 60 Hz and the caps' share need a battery run each.
 
+### 2026-12-17: the modem's carrier files (MCF) served; modem restart without a reboot; LTE still not attached
+
+The user: LTE worked on this phone under Android. No Android boot for a comparison (it would mount `userdata`,
+where Linux lives); Android's partitions only read: `super`'s table parsed, `vendor_a` and `mcf_ota_a` mounted
+through read-only loops with `ro,noload`.
+
+Observed:
+- Android's vendor: `ro.vendor.mtk_single_bin_modem_support=1`, `persist.vendor.radio.mtk_dsbp_support=3`; the
+  fstab mounts `mcf_ota` at `/mcf_ota`. `mcf_ota_a` (ext4, 3.9 MB) holds the MCF carrier files
+  (`mtk_default/MTK_MD_OTA_CONFIG.ini` says `T:\mtk_default`, `MTK_OTA.mcfota`, `MTK_OPOTA_SBPID_*`,
+  `MTK_NWOTA_SBPID_*`) and `misc_data` (PLMN tables, certificates). Our file server had no `T:` (mdota) and no `R:`
+  (etc_md = Android's `/vendor/etc/md`).
+- `tetris-modem-start` now copies `mcf_ota_a` to `T:`; `tools/copy-modem-vendor.sh` copies `/vendor/etc/md` once to
+  `/usr/local/lib/cmf-modem/etc_md` (not in git), served as `R:`. With `t2-ccci-fsd -v` for one boot: the modem
+  opened `MTK_MD_OTA_CONFIG.ini`, `MTK_OTA.mcfota`, `MTK_OPOTA_GENERAL`, `MTK_OPOTA_SBPID_6`,
+  `MTK_NWOTA_SBPID_6` and `misc_data/plmn/TS25/2/62.txt`; `AT+ESBP?` gives SBP 6; `SBP_L5_AUTO_DEACT_RSP` went from
+  0 to 1. First EPS report went from "denied" to "unknown" (AcT 13); still 2G (EDGE) in the end.
+- Modem restart without rebooting the phone: `echo stop > /sys/kernel/debug/d180000.mddriver/fsm`, then
+  `systemctl start tetris-modem` (the check of the idle voltages after "stop" now matches the prefix only:
+  vmodem was 531250 uV, not 575000) and ModemManager: back to ready, registered on EDGE. Stopping the service
+  alone leaves the FSM at "ready" and the next start refuses it. After the restart with the MCF state in RAM:
+  EPS not registered (0), 2G.
+
+Guesses, unchecked: Android's RIL applies MCF and then resets the modem (`+EMCFRPT: 3,1, reset modem` in
+libmtk-ril.so); a restart did not change the result here. Other things Android's RIL sends are still unknown.
+
 ### 2026-12-17: ModemManager owns the modem; mobile data through NetworkManager; LTE still refused
 
 Observed (`tetris-0059`, cold boots):

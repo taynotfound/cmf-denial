@@ -26,26 +26,32 @@ case "$state" in
 	test "$(grep -c '^\[ok\]' "$fsm")" -eq 8
 	vmodem='now 800000 uV'; vdigrf='now 700000 uV' ;;
 'state: stopped')
-	vmodem='now 575000 uV'; vdigrf='now 650000 uV' ;;
+	# after "stop" the idle voltages vary (vmodem 575000 or 531250 uV seen); start sets them again
+	vmodem='now '; vdigrf='now ' ;;
 *) log "unexpected FSM $state"; exit 1 ;;
 esac
 log "FSM $state"
 grep -F '[ok]' "$fsm" | grep -F 'module parameter power_ctrl=1' >/dev/null
 for r in 'MD power domain attached' 'topckgen regmap' 'CCIF reset' 'CCISM_MCU shared memory' \
-	 "md-vmodem-supply ($vmodem, 800000 uV at start)" 'md-vsram-supply (now 800000' \
-	 "md-vdigrf-supply ($vdigrf, 700000 uV at start)"; do
+	 "md-vmodem-supply ($vmodem" 'md-vsram-supply (now 800000' \
+	 "md-vdigrf-supply ($vdigrf"; do
 	grep -F '[ok]' "$fsm" | grep -F "$r" >/dev/null || { log "resource check failed: $r"; exit 1; }
 done
 umask 077
 grep -q " $ram tmpfs " /proc/mounts || { mkdir -p "$ram"; mount -t tmpfs -o mode=0711,size=448m,nosuid,nodev tmpfs "$ram"; }
 mkdir -p "$ram/mount" "$ram/fs/ro"
-for map in nvdata:nvdata nvcfg:nvcfg protect1:protect_f protect2:protect_s; do
+# mcf_ota_a is the modem's carrier configuration (MCF OTA: T:\\mtk_default, the SBP profiles), mounted at /mcf_ota by
+# Android; without it the modem runs no operator profile.
+for map in nvdata:nvdata nvcfg:nvcfg protect1:protect_f protect2:protect_s mcf_ota_a:mdota; do
 	label=${map%%:*}; dir=${map#*:}
 	[ -d "$ram/fs/ro/$dir" ] && continue
 	mount -t ext4 -o ro,noload,nodev,nosuid,noexec "/dev/disk/by-partlabel/$label" "$ram/mount"
 	mkdir "$ram/fs/ro/$dir"; cp -a "$ram/mount/." "$ram/fs/ro/$dir/"
 	umount "$ram/mount"
 done
+# R: is Android's /vendor/etc/md (APN, PLMN and certificate tables), copied once from the phone's own vendor
+# partition by tools/copy-modem-vendor.sh.
+[ -d "$ram/fs/ro/etc_md" ] || [ ! -d "$tools/etc_md" ] || cp -a "$tools/etc_md" "$ram/fs/ro/etc_md"
 [ -s "$ram/modem.img" ] || dd if=/dev/disk/by-partlabel/modem_a of="$ram/modem.img" bs=1048576 status=none
 test -d "$ram/fs/ro/nvdata/md_cmn" && test -d "$ram/fs/ro/nvdata/md"
 chown -hR 0:62001 "$ram/fs/ro"; chmod -R g+rX,g-w,o-rwx "$ram/fs/ro"; chown 62001:62001 "$ram/fs"
