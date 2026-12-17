@@ -1,0 +1,14 @@
+# Settings → Hotspot (CMF)'s way to its root helper (devices/tetris/hotspot/tetris-hotspot): only the phone's user
+# (group wheel) may start or stop the hotspot.
+[Unit]
+Description=Hotspot requests
+
+[Socket]
+ListenStream=/run/tetris-hotspot.sock
+SocketGroup=wheel
+SocketMode=0660
+Accept=yes
+RemoveOnStop=yes
+
+[Install]
+WantedBy=sockets.target

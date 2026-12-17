@@ -512,6 +512,213 @@ final class TetrisPrivacySettings implements ShellSettingsPage {
   ];
 }
 
+/// Settings → Hotspot (CMF): a Wi-Fi access point beside the phone's own Wi-Fi, as NetworkManager's connection
+/// `tetris-hotspot` on ap0 (mode ap, ipv4 shared: NM runs dnsmasq and the NAT out of the default route, so mobile
+/// data, or the phone's Wi-Fi while that is connected). The shell makes and edits the connection as tay (polkit:
+/// settings.modify.system for local wheel users); ap0 needs root, so start and stop go to tetris-hotspot
+/// (devices/tetris/hotspot, /run/tetris-hotspot.sock). NM keeps name, password and band; the options mirror them so
+/// Settings can show and edit them.
+const tetrisHotspotOn = SwitchOption('tetris_hotspot.on');
+const tetrisHotspotName = TextOption('tetris_hotspot.name', initial: 'CMF Phone 1');
+const tetrisHotspotPassword = TextOption('tetris_hotspot.password');
+const tetrisHotspotBand = ChoiceOption('tetris_hotspot.band', initial: 'bg');
+
+/// "on", "off", "busy" or "error" (why in [error]), and the devices joined. Null until NetworkManager answered.
+typedef TetrisHotspotState = ({String state, int devices, String error});
+final tetrisHotspotProvider = NotifierProvider<_Hotspot, TetrisHotspotState?>(_Hotspot.new);
+
+class _Hotspot extends Notifier<TetrisHotspotState?> {
+  static const _con = 'tetris-hotspot';
+  Timer? _poll;
+
+  @override
+  TetrisHotspotState? build() {
+    ref.listen(shellSettingsProvider.select(tetrisHotspotOn.read), (_, on) => unawaited(_switch(on)));
+    for (final o in [tetrisHotspotName, tetrisHotspotPassword, tetrisHotspotBand]) {
+      ref.listen(shellSettingsProvider.select(o.read), (_, _) => unawaited(_apply()));
+    }
+    ref.onDispose(() => _poll?.cancel());
+    unawaited(_load());
+    return null;
+  }
+
+  static Future<ProcessResult> _nmcli(List<String> args) =>
+      Process.run('nmcli', ['-w', '40', ...args]).timeout(const Duration(seconds: 45));
+
+  static String _why(ProcessResult r) => '${r.stderr}'.trim().replaceFirst(RegExp(r'^Error: '), '');
+
+  /// "start" or "stop" to the root helper; its answer ("ok" or why not).
+  static Future<String> _ask(String word) async {
+    try {
+      final socket = await Socket.connect(
+        InternetAddress('/run/tetris-hotspot.sock', type: InternetAddressType.unix),
+        0,
+        timeout: const Duration(seconds: 2),
+      );
+      socket.write('$word\n');
+      await socket.flush();
+      final reply = await utf8.decoder.bind(socket).join().timeout(const Duration(seconds: 80));
+      socket.destroy();
+      return reply.trim().isEmpty ? 'no answer from tetris-hotspot' : reply.trim();
+    } catch (e) {
+      return 'tetris-hotspot is not running ($e)';
+    }
+  }
+
+  void _set(String s, {String error = '', int? devices}) =>
+      state = (state: s, devices: devices ?? state?.devices ?? 0, error: error);
+
+  /// Name, password and band from NM, made with a random password the first time.
+  Future<List<String>?> _saved() async {
+    final r = await _nmcli(['-s', '-g', '802-11-wireless.ssid,802-11-wireless-security.psk,802-11-wireless.band', 'c', 'show', _con]);
+    // 10: no such connection. One add even when _load and _apply both get here.
+    if (r.exitCode == 10) return _adding ??= _add();
+    if (r.exitCode != 0) {
+      _set('error', error: _why(r));
+      return null;
+    }
+    // -g puts each field on its own line, with ':' and '\' escaped.
+    final v = '${r.stdout}'.trimRight().split('\n').map((l) => l.replaceAllMapped(RegExp(r'\\(.)'), (m) => m[1]!)).toList();
+    return v.length == 3 ? v : null;
+  }
+
+  Future<List<String>?>? _adding;
+
+  Future<List<String>?> _add() async {
+    // 12 letters and digits without look-alikes: about 60 bits.
+    const abc = 'abcdefghijkmnpqrstuvwxyz23456789';
+    final rnd = math.Random.secure();
+    final pw = String.fromCharCodes([for (var i = 0; i < 12; i++) abc.codeUnitAt(rnd.nextInt(abc.length))]);
+    final add = await _nmcli([
+      'c', 'add', 'type', 'wifi', 'ifname', 'ap0', 'con-name', _con, 'autoconnect', 'no',
+      'ssid', tetrisHotspotName.read(ref.read(shellSettingsProvider)), '802-11-wireless.mode', 'ap',
+      '802-11-wireless.band', 'bg', 'ipv4.method', 'shared', 'ipv6.method', 'ignore',
+      'wifi-sec.key-mgmt', 'wpa-psk', 'wifi-sec.psk', pw,
+    ]);
+    _adding = null;
+    if (add.exitCode == 0) return _saved();
+    _set('error', error: _why(add));
+    return null;
+  }
+
+  Future<void> _load() async {
+    try {
+      final saved = await _saved();
+      if (saved == null) return;
+      final settings = ref.read(shellSettingsProvider);
+      final n = ref.read(shellSettingsProvider.notifier);
+      for (final (o, v) in [(tetrisHotspotName, saved[0]), (tetrisHotspotPassword, saved[1]), (tetrisHotspotBand, saved[2])]) {
+        if (o.read(settings) != v) n.setPluginOption(o.id, v);
+      }
+      final a = await _nmcli(['-g', 'GENERAL.STATE', 'c', 'show', _con]);
+      final s = '${a.stdout}'.trim();
+      var devices = 0;
+      if (s == 'activated') {
+        final st = await Process.run('iw', ['dev', 'ap0', 'station', 'dump']);
+        devices = RegExp(r'^Station ', multiLine: true).allMatches('${st.stdout}').length;
+      }
+      if (state?.state == 'error' && s.isEmpty) return; // keep showing why it failed
+      _set(s == 'activated' ? 'on' : (s.isEmpty ? 'off' : 'busy'), devices: devices);
+      final on = s.isNotEmpty;
+      if (tetrisHotspotOn.read(ref.read(shellSettingsProvider)) != on) n.setPluginOption(tetrisHotspotOn.id, on);
+      // Only while on: to count devices and to see it end (Privacy's Wi-Fi switch, or NM).
+      _poll?.cancel();
+      _poll = on ? Timer(const Duration(seconds: 5), () => unawaited(_load())) : null;
+    } catch (e) {
+      _set('error', error: '$e');
+    }
+  }
+
+  /// The switch (page or tile) moved. While busy the flip is dropped; _load puts the switch back.
+  Future<void> _switch(bool on) async {
+    final s = state?.state;
+    if (s == 'busy' || s == (on ? 'on' : 'off') || (!on && s == 'error')) return;
+    if (on && ref.read(tetrisPrivacyProvider)?.state['wifi'] == 'off') return _fail('Wi-Fi is off in Privacy (CMF)');
+    _set('busy');
+    final r = await _ask(on ? 'start' : 'stop');
+    if (r != 'ok') return _fail(r);
+    await _load();
+  }
+
+  void _fail(String why) {
+    _set('error', error: why);
+    ref.read(shellSettingsProvider.notifier).setPluginOption(tetrisHotspotOn.id, false);
+  }
+
+  /// Name, password or band changed in Settings: into NM, and the hotspot restarted with them if it is on.
+  Future<void> _apply() async {
+    final settings = ref.read(shellSettingsProvider);
+    final saved = await _saved();
+    if (saved == null) return;
+    final want = [tetrisHotspotName.read(settings), tetrisHotspotPassword.read(settings), tetrisHotspotBand.read(settings)];
+    if (want[0] == saved[0] && want[1] == saved[1] && want[2] == saved[2]) return;
+    final r = await _nmcli(['c', 'modify', _con, '802-11-wireless.ssid', want[0], 'wifi-sec.psk', want[1],
+        '802-11-wireless.band', want[2]]);
+    if (r.exitCode != 0) {
+      // NM refuses e.g. a password under 8 characters; the options go back to what NM has.
+      _set('error', error: _why(r));
+      final n = ref.read(shellSettingsProvider.notifier);
+      n.setPluginOption(tetrisHotspotName.id, saved[0]);
+      n.setPluginOption(tetrisHotspotPassword.id, saved[1]);
+      n.setPluginOption(tetrisHotspotBand.id, saved[2]);
+      return;
+    }
+    if (state?.state == 'on') {
+      _set('busy');
+      final up = await _nmcli(['c', 'up', _con]);
+      if (up.exitCode != 0) _set('error', error: _why(up));
+    }
+    await _load();
+  }
+}
+
+final class TetrisHotspotSettings implements ShellSettingsPage {
+  const TetrisHotspotSettings(this.now, this.privacy);
+
+  final TetrisHotspotState? now;
+  final TetrisPrivacyState? privacy;
+
+  @override
+  String get id => 'tetris_hotspot.settings';
+
+  @override
+  String title(BuildContext context) => 'Hotspot (CMF)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) {
+    final p = privacy?.state;
+    final what = [
+      if (p?['wifi'] == 'off') 'Wi-Fi is off in Privacy (CMF): no hotspot.',
+      if (p?['cellular'] == 'off') 'Cellular is off in Privacy (CMF): no mobile data to share.',
+      'Shares the phone\'s connection (mobile data, or its Wi-Fi while that is connected) with up to 16 devices. '
+          'The phone stays on its own Wi-Fi; turning the hotspot off restarts Wi-Fi (about 10 s). Also a tile in '
+          'quick settings',
+    ].join(' ');
+    final n = now?.devices ?? 0;
+    return [
+      SettingsRow(
+        tetrisHotspotOn,
+        label: 'Hotspot',
+        description: switch (now?.state) {
+          null => 'NetworkManager has not answered yet. $what',
+          'busy' => 'Switching… $what',
+          'error' => 'Failed: ${now!.error}. $what',
+          'on' => '${n == 1 ? '1 device' : '$n devices'} connected. $what',
+          _ => what,
+        },
+      ),
+      const SettingsRow(tetrisHotspotName, label: 'Network name'),
+      const SettingsRow(tetrisHotspotPassword, label: 'Password', description: 'WPA2, 8 to 63 characters'),
+      const SettingsRow(
+        tetrisHotspotBand,
+        label: 'Band',
+        description: '2.4 GHz reaches further and every device has it; 5 GHz is faster',
+        choices: {'bg': '2.4 GHz', 'a': '5 GHz'},
+      ),
+    ];
+  }
+}
+
 /// Settings → Tests (CMF): hardware tests that run in the background (devices/tetris/tests, cmf-tests.path).
 const tetrisTestGps = SwitchOption('tetris_tests.gps', initial: false);
 
@@ -4204,3 +4411,40 @@ const tetrisPrivacyTilesList = [
   TetrisPrivacyTile('microphone', 'Microphone', Icons.mic_rounded, Icons.mic_off_rounded),
   TetrisPrivacyTile('location', 'Location', Icons.location_on_rounded, Icons.location_off_rounded),
 ];
+
+/// Quick settings tile for Settings → Hotspot (CMF): flips the same switch; shows how many devices joined.
+final class TetrisHotspotTile implements ShellQuickTile {
+  const TetrisHotspotTile();
+
+  @override
+  String get id => 'tetris_hotspot.tile';
+
+  @override
+  QuickTileState? watch(BuildContext context, WidgetRef ref) {
+    final h = ref.watch(tetrisHotspotProvider);
+    final p = ref.watch(tetrisPrivacyProvider)?.state;
+    final s = h?.state;
+    final n = h?.devices ?? 0;
+    final off = p?['wifi'] == 'off';
+    return QuickTileState(
+      icon: s == 'on' ? Icons.wifi_tethering_rounded : Icons.wifi_tethering_off_rounded,
+      title: 'Hotspot',
+      subtitle: switch (s) {
+        'on' => n == 1 ? '1 device' : '$n devices',
+        'busy' => 'Switching',
+        _ when p?['wifi'] == 'off' => 'Wi-Fi off',
+        _ when p?['cellular'] == 'off' => 'No mobile data',
+        'error' => 'Failed',
+        null => 'Unavailable',
+        _ => 'Off',
+      },
+      active: s == 'on',
+      enabled: s != null && s != 'busy' && (s == 'on' || !off),
+      busy: s == 'busy',
+    );
+  }
+
+  @override
+  void activate(WidgetRef ref) =>
+      tetrisHotspotOn.save(ref, !tetrisHotspotOn.read(ref.read(shellSettingsProvider)));
+}

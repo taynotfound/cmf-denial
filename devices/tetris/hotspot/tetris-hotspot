@@ -1,0 +1,32 @@
+#!/bin/sh
+# tetris-hotspot: the root half of Settings → Hotspot (CMF). One word per connection on /run/tetris-hotspot.sock
+# (tetris-hotspot.socket, group wheel): "start" or "stop". Answers "ok" or a one-line reason.
+# The access point runs on ap0 beside wlan0, so the phone keeps its own Wi-Fi: gen4m refuses AP mode on wlan0
+# ("Failed to start AP functionality") but makes ap0 on request (iw ... interface add, root only). It can't delete
+# ap0 again (EINVAL), and Denial's Settings takes ap0 for the phone's Wi-Fi while it exists, so "stop" drops ap0
+# with a Wi-Fi power cycle (tetris-privacy's switch); the phone rejoins its network after about 10 s.
+# The connection tetris-hotspot (ssid, password, band; mode ap, ipv4 shared) is made and edited by the shell as tay.
+set -u
+off=/var/lib/tetris-privacy/off
+answer() { echo "$*"; [ "$*" = ok ] || echo "$*" >&2; exit 0; }
+read -r word || exit 0
+case "$word" in
+start)
+	[ -e $off/wifi ] && answer "Wi-Fi is off in Privacy (CMF)"
+	[ -e /sys/class/net/ap0 ] || iw dev wlan0 interface add ap0 type __ap >/dev/null 2>&1 ||
+		answer "the Wi-Fi driver made no ap0"
+	# NetworkManager has to have ap0 ready (wpa_supplicant on it) before the connection can start there.
+	n=40; until nmcli -t -f DEVICE,STATE d | grep -Eqx 'ap0:(disconnected|connected)'; do
+		n=$((n - 1)); [ $n -gt 0 ] || answer "NetworkManager does not see ap0"; sleep 0.5
+	done
+	e=$(nmcli -w 40 c up tetris-hotspot ifname ap0 2>&1 >/dev/null) || answer "$(echo "${e#Error: }" | head -1)"
+	answer ok ;;
+stop)
+	nmcli -w 20 c down tetris-hotspot >/dev/null 2>&1
+	if [ -e /sys/class/net/ap0 ] && [ ! -e $off/wifi ]; then
+		e=$(/usr/local/lib/tetris-privacy/switch wifi off 2>&1 && /usr/local/lib/tetris-privacy/switch wifi on 2>&1) ||
+			answer "Wi-Fi power cycle failed: $(echo "$e" | tail -1)"
+	fi
+	answer ok ;;
+*) answer "start or stop" ;;
+esac

@@ -32,6 +32,43 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: Hotspot (CMF) page and tile (no new image)
+
+Wi-Fi hotspot as our add-on (Denial's Settings shows a greyed Hotspot row without a backend):
+- Driver facts: `iw list` combinations are `managed <= 3, P2P-client/GO <= 1, #channels <= 2`, no AP entry. AP mode on
+  wlan0 fails (wpa_supplicant: "Failed to start AP functionality", NM times out). `iw dev wlan0 interface add ap0
+  type __ap` (root) makes ap0, and NM runs the AP there while wlan0 stays on its network (seen, 2.4 and 5 GHz
+  accepted). ap0 cannot be deleted (`iw dev ap0 del`: EINVAL, also when down); a Wi-Fi power cycle (tetris-privacy's
+  `switch wifi off/on`) removes it. While ap0 exists Denial's Settings Wi-Fi page reads it as the phone's Wi-Fi:
+  it takes the first Wi-Fi device in `GetManagedObjects` path order, and `Devices/18` sorts before `Devices/4`
+  (read in the source, not seen on screen).
+- NM's connection `tetris-hotspot` (ifname ap0, mode ap, `ipv4.method shared`, WPA-PSK, autoconnect no). Name,
+  password and band live in NM (system connection file); the plugin options mirror them so Settings can show and
+  edit them. First run makes it with name "CMF Phone 1" and a random 12-character password (`Random.secure`).
+  `shared` needs dnsmasq: installed with pacman (`tools/install-hotspot.sh`).
+- polkit: tay (wheel, local seat session) may add/modify system connections (Arch's NetworkManager.rules) and
+  up/down them (network-control yes for active), so the shell runs nmcli itself. Only ap0 needs root:
+  `devices/tetris/hotspot/tetris-hotspot` behind `tetris-hotspot.socket` (`/run/tetris-hotspot.sock`, group wheel,
+  Accept=yes; words `start`/`stop`, answer `ok` or a reason). start: refuses when `/var/lib/tetris-privacy/off/wifi`
+  exists, makes ap0, waits for NM, `nmcli c up`. stop: `nmcli c down`, then the Wi-Fi power cycle to drop ap0.
+- Shell plugin (`tetris_lock.dart`, `fork.py`): Settings → Plugins → Hotspot (CMF) with switch, Network name,
+  Password (text rows, Settings' edit dialog), Band (2.4/5 GHz), and a Hotspot tile (after Low power). `_Hotspot`
+  polls NM and `iw dev ap0 station dump` every 5 s only while on (device count). A name/password/band change is
+  written with `nmcli c modify` and the hotspot re-upped if on; NM refusing (e.g. a short password) puts the
+  options back. Privacy Wi-Fi off: no hotspot (page says so, tile greyed); Cellular off: the page says there is
+  no mobile data to share (not blocked: the NAT goes out of the default route, so the phone's Wi-Fi when connected).
+
+Seen on the phone: page drawn with the generated password; switch on from the page: ap0 type AP with the name,
+wlan0 still connected, wwan connected, `ping -I wwan0-3` 3/3, page "0 devices connected"; band to 5 GHz while on:
+NM band `a`, re-activated; a 5-char password written into settings.json went back to NM's 12-char one; tile showed
+on, tap: busy, then off, ap0 gone, wlan0 reconnected in 6 s, ping over wlan0 ok; Privacy Wi-Fi off: page says "no
+hotspot" and nothing started. Left: hotspot off, band 2.4 GHz, Wi-Fi and mobile data connected.
+Not seen: a client joining (the PC has no Wi-Fi), so the device count above 0, DHCP and NAT for a client, and the
+AP really beaconing on 5 GHz (iw shows no channel for ap0); the "Failed: ..." text on screen (the 5 s poll replaces
+it); the tile's subtitle (the shade shows icons only); Denial's Wi-Fi page while ap0 exists. The plugin does not
+notice a hotspot started outside it (nmcli by hand) until the shell restarts. After the other agent's reboot at
+22:21 ModemManager refused to connect ("dual-stack addressing is unsupported", known); restarting it fixed data.
+
 ### 2026-12-17: charge limit and bypass charging in the kernel (`tetris-0060`)
 
 Kernel: perpetua `tetris/v7.3` `93404d2b8b82` "power: supply: cmf-mt6375: charge limit and bypass charging" (patch

@@ -55,6 +55,7 @@ unchanged. `tetris-callaudio` serves `org.callaudio` so the call screen's speake
 | Style (CMF) | Orange or wallpaper accent, launch animation, edge light, dot icons; Calls, Messages and Contacts in the CMF look (dot type, unread dots, avatars mono, accent or colour) |
 | Power (CMF) | Low power mode: CPU and GPU caps, 60 Hz panel, on at a battery level of your choice |
 | Privacy (CMF) | Switches that turn the driver off, not just the permission (see below) |
+| Hotspot (CMF) | Wi-Fi hotspot beside the phone's own Wi-Fi (Denial's Hotspot row has no backend yet): name, password, 2.4 or 5 GHz, devices connected; quick tile |
 
 **Privacy switches that switch off hardware.** `tetris-privacy` does more than a software permission: camera off
 unbinds the camera drivers, microphone off cuts the codec's input paths and locks them, location off removes the

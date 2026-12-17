@@ -1,0 +1,9 @@
+[Unit]
+Description=Hotspot request
+
+[Service]
+ExecStart=/usr/local/lib/tetris-hotspot/tetris-hotspot
+StandardInput=socket
+StandardOutput=socket
+StandardError=journal
+TimeoutStartSec=90
