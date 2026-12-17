@@ -44,6 +44,29 @@ Resets: the 22 boots in the journal end either with `Journal stopped` (clean) or
 dd + sysrq reboots for test images). The only crash is still 2026-12-16 11:13 (Vulkan `ErrorDeviceLost` 1 s after
 a wake); no panthor error in any boot since. Sleep only happens on battery, so it cannot be repeated on the cable.
 
+### 2026-12-17: Privacy (CMF) page and tiles; Location1 says "off" (no new image, uncommitted)
+
+Shell plugin (`tetris_lock.dart`, registered by `fork.py`; rebuilt with `install-keyboard.sh`, "Your plugins are
+running"):
+- Settings → Plugins → Privacy (CMF): one switch per class with what off means, and "Quick settings tiles".
+  Settings pages are declarative (plugin options in settings.json, drawn by the Settings app), so each switch is
+  the option `tetris_privacy.CLASS`; `_Privacy` (a provider in the shell, D-Bus through `package:dbus`) calls
+  `Set` when the option changes and sets the option back to the daemon's on/off on every PropertiesChanged.
+  Busy and error go into the row's description ("Switching…", "Failed: reason"); `DenialShell` watches the
+  provider so the page is published again. The Settings app can't show a spinner or disable a switch: a flip
+  while busy is dropped and the switch snaps back to the daemon's state.
+- Quick tiles Camera, Microphone, Location (after Torch and Low power; icon only in the shade, grey when off,
+  greyed while switching). Hidden by the page's tiles switch. No Cellular/Wi-Fi/Bluetooth tiles (Denial has its
+  own Wi-Fi/Bluetooth/Mobile data tiles; cellular takes 2 minutes).
+- Seen: camera and mic off from the page (status off, no `/dev/video*`), back on from the tiles (status on,
+  `/dev/video0` back); settings.json switches follow. Busy and error text not seen on screen (too fast / no error).
+  Cellular, Wi-Fi, Bluetooth not switched from the UI.
+- Camera off: Denial's camera app fails to open (no device); nothing added for it.
+
+tetris-dmail: Location1 State is "off" (empty position and satellites) while `/var/lib/tetris-privacy/off/location`
+exists (test `privacy_off_hides_the_fix`; 23 tests, no warnings). Installed; seen: location off gives State "off",
+on gives "searching" again.
+
 ### 2026-12-17: Privacy switches, drivers off (`tetris-privacy`, no new image, uncommitted)
 
 New: `devices/tetris/privacy/` (Rust daemon + `switch` shell script), `tetris-privacy.service`, D-Bus policy
@@ -66,7 +89,7 @@ Observed per class (each cycled off and on through the daemon, ending on):
 - location: cmf-gnss and cmf-mnld stopped, `/dev/gpsdl0`, `/dev/gpsdl1`, `/dev/gps_emi` removed; kernel logs
   the GDL link CLOSED. On: nodes made again from sysfs, services active in 1 s. Unbinding `18c00000.gps` would not
   help: the vendor `gps_dl_remove` only clears a pointer and the char devices come from module init.
-  tetris-dmail's Location1 State stays "searching" while off (stale).
+  tetris-dmail's Location1 State stays "searching" while off (stale; fixed above: now "off").
 - cellular: ModemManager stopped, FSM `stop`, tetris-modem stopped: FSM `stopped`, no `/dev/wwan0at0`, Data1
   "off". On: 102 s to "on", Data1 connected at 110 s. A raw restart earlier saw `AT+EFUN=1: no answer` and a
   180 s start timeout; the second start worked, so the switch retries once. After each modem restart (twice

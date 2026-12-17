@@ -15,6 +15,7 @@ import 'package:flutter/rendering.dart';
 import 'package:flutter/services.dart' show TextInputAction;
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:dbus/dbus.dart';
 
 import 'package:denial_clock_ui/clock_face.dart' show HomeClockPart;
 import 'package:denial_flutter_sdk/applications.dart' show HomeClockInfo, HomeWeatherInfo;
@@ -395,6 +396,118 @@ final class TetrisPowerSettings implements ShellSettingsPage {
       tetrisPowerCpu,
       label: 'Slower processor and graphics',
       description: 'Caps the cores at 1.4 and 1.6 GHz and the GPU at 553 MHz',
+    ),
+  ];
+}
+
+/// Settings → Privacy (CMF): tetris-privacy's kill switches (devices/tetris/privacy, org.tetris.Privacy1 on the
+/// system bus). Each switch is a plugin option so Settings can draw it; [_Privacy] sends a change to the daemon
+/// and sets the option back to what the daemon reports, so the switch shows the real state.
+const _privacyClasses = [
+  // class, D-Bus property, label, what off means
+  ('camera', 'Camera', 'Camera', 'Off: the camera driver is detached, so no camera device exists'),
+  ('microphone', 'Microphone', 'Microphone',
+      'Off: the mics are powered down and locked in the sound driver (not removed: the same chip drives the '
+      'speaker); calls send silence'),
+  ('location', 'Location', 'Location',
+      'Off: the GNSS chip\'s link is closed and its device nodes removed; cell-based location is still possible '
+      'while Cellular is on'),
+  ('cellular', 'Cellular', 'Cellular',
+      'Off: the modem is stopped; no calls, SMS or mobile data. Turning it back on takes about 2 minutes'),
+  ('wifi', 'Wifi', 'Wi-Fi',
+      'Off: the radio is powered off at the driver; Denial\'s own Wi-Fi switch can\'t turn it back on while this is off'),
+  ('bluetooth', 'Bluetooth', 'Bluetooth',
+      'Off: the radio is powered off at the driver; Denial\'s own Bluetooth switch can\'t turn it back on while this '
+      'is off'),
+];
+final _privacyOptions = {for (final c in _privacyClasses) c.$1: SwitchOption('tetris_privacy.${c.$1}', initial: true)};
+const tetrisPrivacyTiles = SwitchOption('tetris_privacy.tiles', initial: true);
+
+/// Per class "on", "off", "busy" or "error", and the reason per class in error. Null while the daemon can't be reached.
+typedef TetrisPrivacyState = ({Map<String, String> state, Map<String, String> errors});
+final tetrisPrivacyProvider = NotifierProvider<_Privacy, TetrisPrivacyState?>(_Privacy.new);
+
+class _Privacy extends Notifier<TetrisPrivacyState?> {
+  static const _iface = 'org.tetris.Privacy1';
+  final _obj = DBusRemoteObject(DBusClient.system(), name: _iface, path: DBusObjectPath('/org/tetris/Privacy1'));
+
+  @override
+  TetrisPrivacyState? build() {
+    final sub = _obj.propertiesChanged.listen((s) {
+      if (s.propertiesInterface == _iface) unawaited(_load());
+    });
+    ref.onDispose(sub.cancel);
+    for (final MapEntry(key: c, value: o) in _privacyOptions.entries) {
+      ref.listen(shellSettingsProvider.select(o.read), (_, want) => unawaited(_want(c, want)));
+    }
+    unawaited(_load());
+    return null;
+  }
+
+  Future<void> _load() async {
+    try {
+      final p = await _obj.getAllProperties(_iface);
+      final now = (
+        state: {for (final c in _privacyClasses) c.$1: '${p[c.$2]?.toNative() ?? ''}'},
+        errors: {for (final e in ((p['Errors']?.toNative() as Map?) ?? {}).entries) '${e.key}': '${e.value}'},
+      );
+      state = now;
+      final settings = ref.read(shellSettingsProvider);
+      for (final MapEntry(key: c, value: o) in _privacyOptions.entries) {
+        final s = now.state[c];
+        if ((s == 'on' || s == 'off') && o.read(settings) != (s == 'on')) {
+          ref.read(shellSettingsProvider.notifier).setPluginOption(o.id, s == 'on');
+        }
+      }
+    } catch (_) {
+      state = null;
+    }
+  }
+
+  /// The user flipped [c]'s switch (in Settings or a tile): ask the daemon unless it is there already.
+  Future<void> _want(String c, bool on) async {
+    if (state == null) await _load();
+    final now = state?.state[c];
+    // While busy (or unreachable) the change is dropped; _load puts the switch back once the daemon reports.
+    if (now == null || now == '' || now == 'busy' || now == (on ? 'on' : 'off')) return;
+    try {
+      await _obj.callMethod(_iface, 'Set', [DBusString(c), DBusBoolean(on)], replySignature: DBusSignature(''));
+    } catch (e) {
+      await _load();
+      final s = state;
+      if (s != null) state = (state: s.state, errors: {...s.errors, c: '$e'});
+    }
+  }
+}
+
+final class TetrisPrivacySettings implements ShellSettingsPage {
+  const TetrisPrivacySettings(this.now);
+
+  final TetrisPrivacyState? now;
+
+  @override
+  String get id => 'tetris_privacy.settings';
+
+  @override
+  String title(BuildContext context) => 'Privacy (CMF)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) => [
+    for (final (c, _, label, off) in _privacyClasses)
+      SettingsRow(
+        _privacyOptions[c]!,
+        label: label,
+        description: switch (now?.state[c]) {
+          null || '' => 'tetris-privacy is not running. $off',
+          'busy' => 'Switching… $off',
+          'error' => 'Failed: ${now!.errors[c] ?? 'unknown'}. $off',
+          _ => off,
+        },
+      ),
+    const SettingsRow(
+      tetrisPrivacyTiles,
+      label: 'Quick settings tiles',
+      description: 'Camera, Microphone and Location tiles in quick settings',
     ),
   ];
 }
@@ -4046,3 +4159,48 @@ final class TetrisPowerTile implements ShellQuickTile {
   @override
   void activate(WidgetRef ref) => tetrisPowerOn.save(ref, !tetrisPowerOn.read(ref.read(shellSettingsProvider)));
 }
+
+/// Quick settings tile for one of Settings → Privacy (CMF)'s switches; it flips the same option.
+final class TetrisPrivacyTile implements ShellQuickTile {
+  const TetrisPrivacyTile(this.kind, this.label, this.onIcon, this.offIcon);
+
+  final String kind;
+  final String label;
+  final IconData onIcon;
+  final IconData offIcon;
+
+  @override
+  String get id => 'tetris_privacy.tile.$kind';
+
+  @override
+  QuickTileState? watch(BuildContext context, WidgetRef ref) {
+    if (!tetrisPrivacyTiles.watch(ref)) return null;
+    final s = ref.watch(tetrisPrivacyProvider)?.state[kind] ?? '';
+    return QuickTileState(
+      icon: s == 'off' ? offIcon : onIcon,
+      title: label,
+      subtitle: switch (s) {
+        'on' => 'On',
+        'off' => 'Off',
+        'busy' => 'Switching',
+        'error' => 'Failed',
+        _ => 'Unavailable',
+      },
+      active: s == 'on',
+      enabled: s != '' && s != 'busy',
+      busy: s == 'busy',
+    );
+  }
+
+  @override
+  void activate(WidgetRef ref) {
+    final o = _privacyOptions[kind]!;
+    o.save(ref, !o.read(ref.read(shellSettingsProvider)));
+  }
+}
+
+const tetrisPrivacyTilesList = [
+  TetrisPrivacyTile('camera', 'Camera', Icons.videocam_rounded, Icons.videocam_off_rounded),
+  TetrisPrivacyTile('microphone', 'Microphone', Icons.mic_rounded, Icons.mic_off_rounded),
+  TetrisPrivacyTile('location', 'Location', Icons.location_on_rounded, Icons.location_off_rounded),
+];

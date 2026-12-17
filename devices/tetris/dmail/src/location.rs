@@ -12,6 +12,8 @@ use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 const SOCKET: &str = "/run/t2-gnss/nmea.sock";
+/// tetris-privacy's marker (devices/tetris/privacy): while it exists, Location1 says "off".
+const PRIVACY_OFF: &str = "/var/lib/tetris-privacy/off/location";
 use crate::PATH;
 
 type Position = (f64, f64, f64, f64, f64, f64, i64);
@@ -248,6 +250,15 @@ impl Epoch {
     }
 }
 
+/// [props], or an empty "off" while location privacy is off.
+fn gate(props: Props, off: bool) -> Props {
+    if off { Props { state: "off".into(), ..Props::default() } } else { props }
+}
+
+fn privacy_off() -> bool {
+    std::path::Path::new(PRIVACY_OFF).exists()
+}
+
 fn publish(conn: &zbus::blocking::Connection, props: Props) -> zbus::Result<()> {
     zbus::block_on(async {
         let iface = conn.inner().object_server().interface::<_, Location>(PATH).await?;
@@ -283,6 +294,9 @@ pub fn run(conn: zbus::blocking::Connection) -> zbus::Result<()> {
             Ok(s) => s,
             Err(e) => {
                 eprintln!("tetris-dmail: location: {SOCKET}: {e}");
+                if privacy_off() {
+                    publish(&conn, gate(Props::default(), true))?;
+                }
                 std::thread::sleep(Duration::from_secs(5));
                 continue;
             }
@@ -293,7 +307,7 @@ pub fn run(conn: zbus::blocking::Connection) -> zbus::Result<()> {
             let Ok(line) = line else { break };
             // GGA opens an epoch: publish the one before it.
             if line.get(3..6) == Some("GGA") && epoch.gga.is_some() {
-                let props = epoch.props();
+                let props = gate(epoch.props(), privacy_off());
                 if props.state != last_state {
                     eprintln!("tetris-dmail: location: {}", props.state);
                     last_state = props.state.clone();
@@ -343,5 +357,14 @@ mod tests {
         e.add("$GNGGA,063421.301,,,,,0,0,,,M,,M,,*72");
         let p = e.props();
         assert_eq!((p.state.as_str(), p.position, p.used), ("searching", None, 0));
+    }
+
+    #[test]
+    fn privacy_off_hides_the_fix() {
+        let mut e = Epoch::default();
+        e.add("$GNGGA,063421.301,5230.0000,N,01324.0000,E,1,10,1.11,179.7,M,47.6,M,,*72");
+        let p = gate(e.props(), true);
+        assert_eq!((p.state.as_str(), p.position, p.used, p.satellites.len()), ("off", None, 0, 0));
+        assert_eq!(gate(e.props(), false).state, "fixed");
     }
 }

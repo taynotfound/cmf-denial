@@ -89,17 +89,17 @@ patch("lib/src/core/denial_shell.dart",
        "import '../widgets/fingerprint_mark.dart';\n"
        "import '../widgets/osk/tetris_keyboard.dart' show TetrisKeyboardSettings;\n"
        "import '../widgets/osk/tetris_pad_settings.dart' show TetrisPadSettings;\n"
-       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings, TetrisStyleSettings, TetrisHomeClockSettings, TetrisPowerSettings, TetrisTestsSettings;\n"),
+       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings, TetrisStyleSettings, TetrisHomeClockSettings, TetrisPowerSettings, TetrisTestsSettings, TetrisPrivacySettings, tetrisPrivacyProvider;\n"),
       (re.escape("pages: settingsPages,"),
-       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisStyleSettings(), const TetrisLockSettings(), const TetrisHomeClockSettings(), const TetrisPowerSettings(), const TetrisTestsSettings(), ...settingsPages],"))
+       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisStyleSettings(), const TetrisLockSettings(), const TetrisHomeClockSettings(), const TetrisPowerSettings(), TetrisPrivacySettings(ref.watch(tetrisPrivacyProvider)), const TetrisTestsSettings(), ...settingsPages],"))
 
 # Our quick tiles, before the ones plugins bring.
 patch("lib/src/features/default_shell/default_shell_app.dart",
       (re.escape("import '../../core/denial_shell.dart';\n"),
        "import '../../core/denial_shell.dart';\n"
-       "import '../../widgets/lock/tetris_lock.dart' show TetrisTorchTile, TetrisPowerTile;\n"),
+       "import '../../widgets/lock/tetris_lock.dart' show TetrisTorchTile, TetrisPowerTile, tetrisPrivacyTilesList;\n"),
       (re.escape("quickTilesProvider.overrideWithValue(quickTiles),"),
-       "quickTilesProvider.overrideWithValue([const TetrisTorchTile(), const TetrisPowerTile(), ...quickTiles]),"))
+       "quickTilesProvider.overrideWithValue([const TetrisTorchTile(), const TetrisPowerTile(), ...tetrisPrivacyTilesList, ...quickTiles]),"))
 
 # The keyboard layer puts the chosen height where the metrics read it, and lays the panel out
 # again when it changes.
