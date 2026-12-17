@@ -1,0 +1,17 @@
+[Unit]
+Description=Privacy switches (camera, microphone, location, cellular, Wi-Fi, Bluetooth drivers off) as org.tetris.Privacy1
+# At start it puts every switch that is off in force again: the mic controls after cmf-audio-mixer set them,
+# Wi-Fi and the GNSS nodes after cmf-wifi-calibrate brought connsys up. The services a switch feeds do not wait
+# for it: their drop-ins (50-tetris-privacy.conf) skip them while /var/lib/tetris-privacy/off/CLASS exists.
+After=dbus.service cmf-audio-mixer.service cmf-wifi-calibrate.service
+
+[Service]
+Type=dbus
+BusName=org.tetris.Privacy1
+ExecStart=/usr/local/bin/tetris-privacy daemon
+Restart=on-failure
+RestartSec=2
+StateDirectory=tetris-privacy
+
+[Install]
+WantedBy=multi-user.target

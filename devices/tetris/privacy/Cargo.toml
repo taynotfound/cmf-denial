@@ -1,0 +1,13 @@
+[package]
+name = "tetris-privacy"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "Privacy switches for the CMF Phone 1: drivers and radios off, served as org.tetris.Privacy1"
+
+[dependencies]
+zbus = "5.18"
+
+[profile.release]
+strip = true
+lto = true

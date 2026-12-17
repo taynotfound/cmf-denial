@@ -32,6 +32,43 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: Privacy switches, drivers off (`tetris-privacy`, no new image, uncommitted)
+
+New: `devices/tetris/privacy/` (Rust daemon + `switch` shell script), `tetris-privacy.service`, D-Bus policy
+`etc/dbus-1/system.d/org.tetris.Privacy1.conf`, drop-ins `50-tetris-privacy.conf` (braun, cmf-mnld, cmf-gnss,
+tetris-modem, ModemManager, cmf-bluetooth: `ConditionPathExists=!/var/lib/tetris-privacy/off/CLASS`),
+`tools/install-privacy.sh`. Installed on the phone and running.
+Interface: system bus `org.tetris.Privacy1` `/org/tetris/Privacy1`, properties Camera, Microphone, Location,
+Cellular, Wifi, Bluetooth (s: on/off/busy/error), Errors (a{ss}), `Set(s class, b on)` (returns at once, result
+by PropertiesChanged). Reads open to all; Set only for group `wheel` (tay). CLI `tetris-privacy status|set CLASS on|off`.
+
+Facts found: `CONFIG_MODULE_UNLOAD` is off, so no module can be unloaded; every switch is an unbind or a power-off.
+
+Observed per class (each cycled off and on through the daemon, ending on):
+- camera: `cmf-cam` unbound from `soc@0:camera-power-test` and held by `driver_override`: `/dev/video0`,
+  `/dev/media0`, all subdevs gone; holders are killed first (tested with a process holding `/dev/video0`).
+  On: bind in <1 s, braun lists both sensors.
+- microphone: DAPM pins `Mic input 0/1/2` off. During a capture: Mic input, MIC_BIAS_0, PGA_L, ADC_L Off; 1 s
+  of capture all zeros. The daemon holds `SNDRV_CTL_IOCTL_ELEM_LOCK` on the three switches: amixer writes (root
+  and tay) are refused. Playback unaffected. Not a driver unbind: the card is shared with speaker and earpiece.
+- location: cmf-gnss and cmf-mnld stopped, `/dev/gpsdl0`, `/dev/gpsdl1`, `/dev/gps_emi` removed; kernel logs
+  the GDL link CLOSED. On: nodes made again from sysfs, services active in 1 s. Unbinding `18c00000.gps` would not
+  help: the vendor `gps_dl_remove` only clears a pointer and the char devices come from module init.
+  tetris-dmail's Location1 State stays "searching" while off (stale).
+- cellular: ModemManager stopped, FSM `stop`, tetris-modem stopped: FSM `stopped`, no `/dev/wwan0at0`, Data1
+  "off". On: 102 s to "on", Data1 connected at 110 s. A raw restart earlier saw `AT+EFUN=1: no answer` and a
+  180 s start timeout; the second start worked, so the switch retries once. After each modem restart (twice
+  seen) the first ModemManager refused every connect ("dual-stack addressing is unsupported") until it was
+  restarted; the switch restarts it when Data1 is not connected 30 s after (lowered from 90 s, not re-tested).
+- wifi: rfkill soft block, then `0` to `/dev/wmtWifi` ("WMT turn off WIFI success"): p2p0/p2p1 go, wlan0 stays
+  as a down interface whose scans fail. On: `1`, unblock, NetworkManager's radio flipped off/on (without it
+  wlan0 stayed "unavailable", wpa_supplicant had dropped it); connected in 6 s. NetworkManager's own Wi-Fi
+  setting is kept in `/var/lib/tetris-privacy/wifi-radio` while off.
+- bluetooth: tetris-btpower and cmf-bluetooth stopped: `BT turn off OK`, ConnInfra power off for BT, no hci0.
+  tetris-btpower must stop first, or it saves the vanishing adapter as the user's "off" (seen once; fixed by hand).
+- Boot path, without a reboot: daemon restarted with camera and mic off: both re-applied, mic lock back; braun
+  start skipped by its condition. A real reboot with switches off is not tested. Not tested: the "error" state.
+
 ### 2026-12-17: Data1 and the rest of Modem1; mobile icon and Settings' Mobile network page work
 
 Commit 7e0e019. Denial's shell reads dmail, not ModemManager, as soon as `org.dmail` has an owner, so after

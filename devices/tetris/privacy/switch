@@ -1,0 +1,133 @@
+#!/bin/sh
+# tetris-privacy switch CLASS on|off: one privacy switch, run by tetris-privacy (root) and checked at the end.
+# Exit 0 when the class is in the asked state; otherwise a one-line reason on stderr and exit 1.
+# What "off" means per class (see PORTING-cmf.md, "Privacy switches"):
+#   camera      cmf-cam unbound from soc@0:camera-power-test and held off by driver_override: no /dev/video0,
+#               /dev/media0 or sensor subdevs exist; sensors unpowered. braun stopped.
+#   microphone  the codec's three mic inputs (DAPM pins) off: mic bias, preamps and ADCs stay unpowered, capture
+#               and the call uplink give silence. tetris-privacy also locks the three controls (ALSA ELEM_LOCK).
+#   location    GNSS engine (mnld, t2-gnssd) stopped and /dev/gpsdl0, /dev/gpsdl1, /dev/gps_emi removed; the GNSS
+#               part of connsys is powered only while those are open. The driver module stays loaded.
+#   cellular    ModemManager stopped and the modem CPU stopped through the CCCI FSM: no AT port, no radio.
+#   wifi        Wi-Fi function of connsys powered off (WLAN_OPID_FUNC_OFF through /dev/wmtWifi); wlan0 stays as
+#               a dead interface (down, no scan), p2p0/p2p1 go.
+#   bluetooth   the stpbt bridge stopped: /dev/stpbt closed, BT function and its connsys power off, no hci0.
+# The units these classes feed carry ConditionPathExists=!/var/lib/tetris-privacy/off/CLASS, so a class that is
+# off stays off from the start of the next boot.
+set -u
+class=${1:?class}; want=${2:?on|off}
+case "$want" in on|off) ;; *) echo "on or off" >&2; exit 2 ;; esac
+fail() { echo "$*" >&2; exit 1; }
+wait_for() { # seconds, test...
+	n=$1; shift
+	while [ "$n" -gt 0 ]; do "$@" && return 0; sleep 1; n=$((n - 1)); done
+	"$@"
+}
+# Stop whatever still has the device nodes open (an app reading the camera, a recorder).
+release() {
+	fuser -s "$@" 2>/dev/null || return 0
+	fuser -s -k -TERM "$@" 2>/dev/null; sleep 1
+	fuser -s -k -KILL "$@" 2>/dev/null; sleep 0.5
+	! fuser -s "$@" 2>/dev/null || fail "still open: $*"
+}
+absent() { for f; do [ ! -e "$f" ] || return 1; done; }
+
+case "$class" in
+camera)
+	dev=soc@0:camera-power-test; d=/sys/bus/platform/devices/$dev
+	[ -d "$d" ] || fail "no $dev"
+	if [ "$want" = off ]; then
+		systemctl stop braun.service
+		echo tetris-privacy-off > "$d/driver_override"
+		set -- /dev/video* /dev/media* /dev/v4l-subdev*
+		for f; do [ -e "$f" ] && release "$f"; done
+		[ ! -e "$d/driver" ] || echo "$dev" > "$d/driver/unbind" || fail "unbind failed"
+		absent "$d/driver" /dev/video0 /dev/v4l-subdev0 || fail "camera still bound"
+	else
+		echo > "$d/driver_override"
+		[ -e "$d/driver" ] || echo "$dev" > /sys/bus/platform/drivers/cmf-cam/bind 2>/dev/null ||
+			echo "$dev" > /sys/bus/platform/drivers_probe
+		wait_for 5 test -c /dev/video0 || fail "cmf-cam did not bind (no /dev/video0)"
+		systemctl start braun.service || fail "braun did not start"
+	fi ;;
+microphone)
+	for i in 0 1 2; do amixer -q -c 0 cset "name=Mic input $i Switch" "$want" || fail "Mic input $i: write refused"; done
+	for i in 0 1 2; do
+		amixer -c 0 cget "name=Mic input $i Switch" | grep -q ": values=$want" || fail "Mic input $i not $want"
+	done ;;
+location)
+	set -- /dev/gpsdl0 /dev/gpsdl1 /dev/gps_emi
+	if [ "$want" = off ]; then
+		systemctl stop cmf-gnss.service cmf-mnld.service
+		for f; do [ -e "$f" ] && release "$f"; done
+		rm -f "$@"
+		absent "$@" || fail "GNSS nodes still there"
+	else
+		for c in gpsdl0/gpsdl0 gpsdl1/gpsdl1 gpsemi/gps_emi; do
+			n=/dev/${c#*/}; [ -e "$n" ] && continue
+			mm=$(cat "/sys/class/$c/dev") || fail "no $c in sysfs"
+			mknod -m 600 "$n" c "${mm%:*}" "${mm#*:}" || fail "mknod $n"
+		done
+		systemctl start cmf-mnld.service cmf-gnss.service || fail "GNSS services did not start"
+	fi ;;
+cellular)
+	fsm=/sys/kernel/debug/d180000.mddriver/fsm
+	if [ "$want" = off ]; then
+		systemctl stop ModemManager.service
+		[ "$(head -1 $fsm)" != "state: ready" ] || echo stop > $fsm || fail "FSM stop refused"
+		systemctl stop tetris-modem.service; systemctl reset-failed tetris-modem.service 2>/dev/null
+		[ "$(head -1 $fsm)" != "state: ready" ] || fail "modem still running"
+		absent /dev/wwan0at0 || fail "AT port still there"
+	else
+		start_modem() {
+			systemctl reset-failed tetris-modem.service 2>/dev/null
+			systemctl start tetris-modem.service && [ "$(head -1 $fsm)" = "state: ready" ]
+		}
+		# Seen once (2026-12-17): AT+EFUN=1 unanswered after a restart, start timed out; the second start worked.
+		if ! start_modem; then
+			systemctl stop ModemManager.service tetris-modem.service
+			[ "$(head -1 $fsm)" != "state: ready" ] || echo stop > $fsm
+			start_modem || fail "modem did not start ($(head -1 $fsm))"
+		fi
+		systemctl start ModemManager.service || fail "ModemManager did not start"
+		systemctl start tetris-speechd.service
+		# Seen twice (2026-12-17): the first ModemManager after a modem restart refused every connect ("dual-stack addressing
+		# is unsupported") until it was restarted. Only when mobile data is meant to be on.
+		data() { busctl get-property org.dmail /org/dmail org.dmail.Data1 "$1" 2>/dev/null; }
+		if [ "$(data Enabled)" != "b false" ] && ! wait_for 30 sh -c '[ "$(busctl get-property org.dmail /org/dmail org.dmail.Data1 State)" = "s \"connected\"" ]'; then
+			systemctl restart ModemManager.service
+		fi
+	fi ;;
+wifi)
+	[ -c /dev/wmtWifi ] || fail "no /dev/wmtWifi"
+	m=/var/lib/tetris-privacy/wifi-radio
+	if [ "$want" = off ]; then
+		# NetworkManager's own Wi-Fi switch, kept for "on"; at boot it is already kept (NetworkManager may not run yet)
+		[ -s "$m" ] || nmcli radio wifi > "$m" 2>/dev/null || :
+		# soft block first: NetworkManager drops wlan0 cleanly (else it shows a stale "connected")
+		rfkill block wlan
+		printf 0 > /dev/wmtWifi || fail "Wi-Fi power off refused"
+		wait_for 5 absent /sys/class/net/p2p0 || fail "Wi-Fi still powered (p2p0 there)"
+	else
+		printf 1 > /dev/wmtWifi || fail "Wi-Fi power on refused"
+		wait_for 10 test -e /sys/class/net/p2p0 || fail "Wi-Fi did not come back (no p2p0)"
+		rfkill unblock wlan
+		# NetworkManager keeps wlan0 "unavailable" after the power cycle until its radio switch flips once
+		# (wpa_supplicant dropped the interface); leave it off when the user had Wi-Fi off there.
+		if [ "$(nmcli radio wifi 2>/dev/null)" = enabled ]; then nmcli radio wifi off; sleep 1; fi
+		[ "$(cat "$m" 2>/dev/null)" = disabled ] || nmcli radio wifi on
+		rm -f "$m"
+	fi ;;
+bluetooth)
+	if [ "$want" = off ]; then
+		# tetris-btpower would record the vanishing adapter as the user's "off"
+		systemctl stop tetris-btpower.service cmf-bluetooth.service
+		absent /sys/class/bluetooth/hci0 || fail "hci0 still there"
+		! fuser -s /dev/stpbt 2>/dev/null || fail "/dev/stpbt still open"
+	else
+		systemctl start cmf-bluetooth.service || fail "cmf-bluetooth did not start"
+		wait_for 20 test -e /sys/class/bluetooth/hci0 || fail "no hci0"
+		systemctl start tetris-btpower.service
+	fi ;;
+*) echo "unknown class $class" >&2; exit 2 ;;
+esac
