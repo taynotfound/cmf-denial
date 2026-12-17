@@ -1,7 +1,8 @@
 <p align="center"><img src="docs/media/charts/banner.svg" alt="cmf-denial: Denial on the Nothing CMF Phone 1" width="100%"></p>
 
 **[Denial](https://github.com/denialwm) on the Nothing CMF Phone 1** (`tetris`, A015, MediaTek Dimensity 7300 / MT6878,
-Mali-G615 MC2). Mainline Linux 7.2, Arch Linux ARM, Denial as the phone's shell. Android apps run in a container on
+Mali-G615 MC2). Linux 7.3 ([linux-perpetua](https://github.com/denialwm/linux-perpetua) with our patches), Arch Linux ARM,
+Denial as the phone's shell. Android apps run in a container on
 top; Android itself does not boot.
 
 <p align="center"><img src="docs/media/charts/hero.svg" alt="76 % of the phone works under Denial: 4 days, 176 commits, 58 kernel test images, 31 kernel and DT patches" width="920"></p>
@@ -29,24 +30,63 @@ Every phone shot in them is a real screen recording from the phone ([how they we
 |---|---|
 | ![The unlock on the drop](docs/media/destroy-drop.jpg) | ![A notification and the edge light](docs/media/destroy-notify.jpg) |
 
+## What this adds to Denial
+
+This is an add-on to Denial, not a fork that competes with it. Denial's shell, Settings and apps run as upstream
+ships them; everything below sits next to them. Every style we add has its own switch in Settings, and each one can
+go back to Denial's stock look.
+
+**Hardware Denial does not cover yet.** The kernel patches for the MT6878 (display, GPU power, modem, audio, PMIC,
+charger, sensors) and the system pieces this phone needs: `tetris-modem` (starts the MediaTek modem), `t2-speechd`
+(call audio through the modem's speech DSP), `cmf-bluetooth`, `braun` (camera), `cmf-mnld` (GPS), the fingerprint
+reader, `cmf-vnc` and `tetris-watch`.
+
+**`org.dmail` for MediaTek.** Phonewave's `dmail` has no MediaTek modem support, so `tetris-dmail` serves the same
+D-Bus API from ModemManager, NetworkManager and the GPS engine: Location1, Voice1 (calls), Messages1 (SMS),
+Modem1 and Data1. Denial's own Calls and Messages apps, the mobile icon and Settings → Mobile network work through it
+unchanged. `tetris-callaudio` serves `org.callaudio` so the call screen's speaker and mute buttons reach the modem.
+
+**The CMF look, as options.** Settings pages added through a shell plugin, each with its own switches:
+
+| Page | What it changes |
+|---|---|
+| Lock screen (CMF) | Dot-matrix lock clock, unlock seam, depth effect |
+| Home clock (CMF) | The dot clock on the home screen |
+| Style (CMF) | Orange or wallpaper accent, launch animation, edge light, dot icons; Calls, Messages and Contacts in the CMF look (dot type, unread dots, avatars mono, accent or colour) |
+| Power (CMF) | Low power mode: CPU and GPU caps, 60 Hz panel, on at a battery level of your choice |
+| Privacy (CMF) | Switches that turn the driver off, not just the permission (see below) |
+
+**Privacy switches that switch off hardware.** `tetris-privacy` does more than a software permission: camera off
+unbinds the camera drivers, microphone off cuts the codec's input paths and locks them, location off removes the
+GNSS device nodes, cellular off stops the modem, Wi-Fi and Bluetooth off power the chips down. The state is kept
+across restarts. Camera, Microphone and Location have quick tiles.
+
+**Apps of our own.** Contacts (save numbers from Calls), Clock, Weather, Calculator, Notes, Recorder, Gallery,
+Sensors, Camera with QR codes, and the Assistant (Claude Code with a voice sheet).
+
+**Patches to Denial itself** ([`denial-cmf/`](denial-cmf)), rebuilt daily from upstream's release and offered
+upstream: settings saved after an outside edit, output rebuilds while Flutter is busy, a switch to keep new apps
+in the drawer, a launcher reflow fix, and a quiet return to sleep after a wake nobody asked for.
+
 ## Status
 
-**76 % under Denial** (`tetris-0058`, 2026-12-16). The phone works as a daily driver for everything but the cellular
-network. Only what was seen working on the phone counts; [ROADMAP-cmf.md](ROADMAP-cmf.md) has the score per area and
+**84 % under Denial** (`tetris-0059`, 2026-12-17). The phone works as a daily driver, mobile data, calls and SMS
+included; call audio in a real call is not confirmed yet. Only what was seen working on the phone counts; [ROADMAP-cmf.md](ROADMAP-cmf.md) has the score per area and
 [PORTING-cmf.md](PORTING-cmf.md) the full log.
 
 <p align="center"><img src="docs/media/charts/score.svg" alt="Score per area, from ROADMAP-cmf.md" width="920"></p>
 
 | Works | Partly | Not yet |
 |---|---|---|
-| Boot (LK → shim → 7.2 on `boot_a`, dual boot menu), UFS, microSD | Display (7 of 8 in the score) | Calls, SMS, mobile data (the modem is up; waiting for a SIM) |
-| GPU: Panthor, GLES and Vulkan (PanVK) | Sleep: suspends and wakes, floor ~70 mA | Earpiece and call audio (need the modem) |
-| Denial 0.7.3 shell and Settings | Stability: rare resets, logged by `tetris-watch` | Official Denial image (perpetua + phonewave) |
+| Boot (LK → shim → 7.3 on `boot_a`, dual boot menu), UFS, microSD | Display (7 of 8 in the score) | Call audio in a real call (path wired, not heard yet) |
+| GPU: Panthor, GLES and Vulkan (PanVK) | Sleep: suspends and wakes, floor ~70 mA |
+| Denial 0.7.3 shell and Settings | Stability: one reset after a GPU loss on wake (12-16), being chased | Image built Phonewave's way (Track C) |
 | Touch, Power and volume keys, fingerprint unlock | Camera: rear and front photos, tap to focus | |
-| Wi-Fi, Bluetooth (A2DP music, HFP calls) | Sensors: rotation and auto brightness; proximity not in a call | |
-| Speaker, microphone, vibration | GPS: fixes up to 26 satellites; reaches Android apps, live fix in an app not seen yet | |
+| Wi-Fi, Bluetooth (A2DP music, HFP calls) | Sensors: rotation and auto brightness; proximity claimed in a call | |
+| Speaker, microphone, vibration | GPS: fixes up to 26 satellites; reaches Android apps, live fix in an app not seen yet | Screen off at the ear in a call (Denial's, not seen) |
 | Battery gauge and charging, USB serial | Android apps through Droidloom | |
-| Modem: boots, IMEI and LTE signal over AT (no SIM yet) | | |
+| Mobile data (5G/LTE), calls, SMS both ways | | |
+| Linux-perpetua 7.3 kernel, Phonewave's ramdisk | | |
 
 <p align="center"><img src="docs/media/charts/progress.svg" alt="Score over time" width="920"></p>
 
