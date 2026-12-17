@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**82 % under Denial** (`tetris-0059`, 2026-12-17). Most of what is open: cellular (14), call audio (4), sleep (3).
+**83 % under Denial** (`tetris-0059`, 2026-12-17). Most of what is open: cellular (14), call audio (4), sleep (3).
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -21,7 +21,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Stability | 5 | 2 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem |
 | Sleep and battery life | 7 | 6 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time); 7.3 (`tetris-0058`) overnight: 99 mA average over 17 h, 510 suspends, no reset; USB network needs a gadget rebind after it |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
-| Cellular data, calls, SMS | 14 | 8 | works: 5G/LTE data, VoLTE; SMS untested. Ours (2026-12-17): Vodafone DE SIM on LTE from a cold boot, ModemManager with the mtk-ccci plugin, mobile data through NetworkManager (ping, 25 MB/s download); 5G, calls and SMS untested |
+| Cellular data, calls, SMS | 14 | 9 | works: 5G/LTE data, VoLTE; SMS untested. Ours (2026-12-17): Vodafone DE SIM on LTE from a cold boot, ModemManager with the mtk-ccci plugin, mobile data through NetworkManager (ping, 25 MB/s download); calls in and out ring and connect, Denial's call screen comes up (tetris-dmail Voice1) but no call audio; SMS in and out at the modem, not yet in Denial's Messages; 5G untested |
 | Speaker and vibration | 3 | 3 | speaker works; vibration felt (Discord notifications), now off at the user's request |
 | Microphone, earpiece, headset | 4 | 2 | phone mic works in Discord calls (user, 2026-12-14); earpiece and call audio need the modem |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |

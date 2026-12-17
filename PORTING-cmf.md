@@ -61,6 +61,25 @@ Power (CMF), new (`devices/tetris/power`, `tools/install-power.sh`; page and til
   screen, and the automatic level not yet tried on battery.
 - Guess, not measured: the saving. The panel's share at 60 Hz and the caps' share need a battery run each.
 
+### 2026-12-17: calls and SMS at the modem; Denial's call screen through tetris-dmail
+
+Observed (Vodafone DE, LTE, `+CIREG: 2,1,5`, CS registered on AcT 13):
+- The user sent an SMS and called: ModemManager received the SMS (stored on the SIM, `deliver`) and the call
+  (`ringing-in`, then terminated when the caller hung up). Denial showed neither.
+- With the user's OK, to the number that called: an SMS from `mmcli` (`sent`; arrival not confirmed yet) and a
+  call (`ringing-out` about 18 s, then `active`).
+- Denial's Calls app, `calls-manager` (ringing banner, call over the lock screen) and Messages use phonewave's
+  dmail API (`org.dmail.Voice1`, `Messages1`, `Modem1`). dmail itself drives only QMI and Samsung SIT modems
+  and is off here; the name `org.dmail` was `tetris-location`'s (Location1). `tetris-location` is now
+  `tetris-dmail` (`devices/tetris/dmail`, `tools/install-dmail.sh`): Location1 as before plus Voice1 from
+  ModemManager (calls read every 500 ms; Dial, Answer, Hangup, SendDtmf, Hold/Resume through HoldAndAccept;
+  call log in `/var/lib/tetris-dmail/calls`). Unit tests pass. The user called again: the call screen came
+  up and the call connected (user: "ugly but works"); no sound.
+- `callaudio` (user unit) stays "activating": `failed to import hw:0 use case configuration -2` (no UCM profile
+  for the sound card). Call audio: open.
+
+Not done: Messages1 (SMS in Denial's Messages), call audio, `Modem1`.
+
 ### 2026-12-17: LTE mobile data from a cold boot
 
 Observed on the phone (Vodafone DE SIM, same place as before):
