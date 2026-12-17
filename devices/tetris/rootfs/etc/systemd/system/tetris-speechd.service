@@ -10,6 +10,8 @@ ExecStartPre=/bin/sh -c 'for i in $(seq 1 30); do [ -c /dev/ccci_aud ] && [ -c /
 # -r 0: only the PCM 1 switches and the Voice Call PCM (hw:C1,2); cmf-audio-mixer sets the earpiece and the mics.
 # -A 0: no FS199x smart amplifier (this phone has an AW88261). As cmf-mainline runs it.
 ExecStart=/usr/local/lib/cmf-modem/t2-speechd -d /dev/ccci_aud -m /dev/ccci_raw_audio -S /sys/kernel/debug/d180000.mddriver/fsm -a -c hw:C1 -P hw:C1,2 -f 48000 -r 0 -A 0
+# The user's tetris-callaudio (group audio) drives the socket.
+ExecStartPost=/bin/sh -c 'for i in $(seq 1 50); do [ -S /run/t2-speechd.sock ] && exec chgrp audio /run/t2-speechd.sock; sleep 0.1; done; exit 1'
 Restart=on-failure
 RestartSec=5
 

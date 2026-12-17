@@ -1,0 +1,12 @@
+[Unit]
+Description=org.callaudio.CallAudio1 for the CMF Phone 1 (speaker, mute and volume through t2-speechd)
+After=pipewire.service
+Wants=pipewire.service
+
+[Service]
+ExecStart=/usr/local/bin/tetris-callaudio
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target

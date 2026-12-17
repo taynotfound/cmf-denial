@@ -1,0 +1,13 @@
+[package]
+name = "tetris-callaudio"
+version = "0.1.0"
+edition = "2021"
+license = "GPL-3.0-or-later"
+description = "org.callaudio.CallAudio1 on the CMF Phone 1: speaker, mute and volume through t2-speechd"
+
+[dependencies]
+zbus = "5.18"
+
+[profile.release]
+strip = true
+lto = true

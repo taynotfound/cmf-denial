@@ -32,6 +32,41 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: SMS into Denial's Messages (Messages1); call audio path through t2-speechd (not yet heard)
+
+Commit 2a833e5.
+
+SMS:
+- `tetris-dmail` serves `org.dmail.Messages1` (`devices/tetris/dmail/src/messages.rs`, store in `sms.rs`, file
+  `/var/lib/tetris-dmail/sms`) and a small `Modem1` (State, Technology, Signal, Operator, Roaming, SimSlot).
+- Received SMS (ModemManager state 3) are written to the store first, then deleted from ModemManager. If the write
+  fails, the SMS stays there. Send: ModemManager Create + Send; the message is stored as `sending`, then `sent` or
+  `failed`. Peer matching is dmail's (last 9 digits). No MMS: the parts calls return empty.
+- Seen: the one SMS on the SIM was imported ("sms 1 stored") and then gone from `mmcli --messaging-list-sms`;
+  `ListConversations` shows one conversation, 1 unread. 19 host tests pass.
+- Not tested yet: a live incoming SMS, Send from the Messages app, the notifier's notification.
+
+Call audio (facts from refs/titan2-tools/tools/speechd and our patch 0019):
+- The modem's speech is switched by `t2-speechd` over `/dev/ccci_aud` (speech on 0x2F20, off 0x2F21, gains), not by
+  AT. ModemManager's mtk-ccci plugin sends `call-start`/`call-stop` to `/run/t2-speechd.sock` while a call is
+  dialing, ringing out, active or held. Our rule had switched that off (`SPEECHD_SOCKET=""`); now removed.
+- `tetris-speechd.service` runs it as cmf-mainline does: `-c hw:C1 -P hw:C1,2 -f 48000 -r 0 -A 0`, built by
+  `tools/build-modem.sh` (now also `speechd`; `TOOLS="speechd"` builds only that). `-r 0`: speechd sets only the
+  PCM 1 switches and holds the Voice Call PCM (`hw:C1,2`, the hostless front end of patch 0019). The codec routes
+  (RCV Mux, Earpiece Switch, Handset Volume 7, the mic muxes) are `cmf-audio-mixer`'s, set at boot; read back
+  on the phone as set.
+- Seen: speechd up, `modem alive: header version 0xaa55, speech version 0x3000`, `status` = modem ready,
+  call off. LTE came back after the ModemManager restart that picked up the rule.
+- Speaker and Mute on Denial's call screen: phonewave's `callaudio` failed (no UCM for the card) and is masked
+  for the user; `tetris-callaudio` (`devices/tetris/callaudio`, `tools/install-callaudio.sh`, user unit) serves
+  `org.callaudio.CallAudio1` (Muted, Speaker, Volume, VolumeMax, Active) and passes them to speechd (`mute`,
+  `device`, `volume`). The socket is `root:audio` 0660 for it. Seen without a call: setting Muted/Speaker
+  changed speechd's `status` and back. While Speaker is on in a call it plays silence at 44.1 kHz through
+  PipeWire (`pw-cat`), for the AW88261's clock (guess, from cmf-mainline). If the speaker stays silent in a
+  call, try call-stop + `call-start --device speaker` as cmf-mainline does.
+- Not tested: a call with audio (the user can't test now). Guess: earpiece first; the AW88261 speaker may need a
+  silent 44.1 kHz stream during a call (cmf-mainline's cmf-callaudio.py does that).
+
 ### 2026-12-17: 60 and 120 Hz at run time (`tetris-0059`); Power (CMF) with a low power mode
 
 Kernel: perpetua `tetris/v7.3` `d5638429c6ab` "drm/panel: s6e8fc3x02: offer 60 and 120 Hz at run time"
