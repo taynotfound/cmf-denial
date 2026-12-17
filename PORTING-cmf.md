@@ -43,6 +43,10 @@ earlier (`tetris-0012`): steinerd's proximity goes near/far when covered. Not se
 Resets: the 22 boots in the journal end either with `Journal stopped` (clean) or with a root ssh login (our
 dd + sysrq reboots for test images). The only crash is still 2026-12-16 11:13 (Vulkan `ErrorDeviceLost` 1 s after
 a wake); no panthor error in any boot since. Sleep only happens on battery, so it cannot be repeated on the cable.
+Later: tried on the cable with `cmf_mt6375_battery.sleep_on_charger=Y` (the driver's test switch, set back to N
+after): 20 cycles of `pm_test=devices` (every driver's suspend and resume, no sleep) and 4 real s2idle sleeps of
+45 s woken by `rtcwake` (a fifth was refused, rc 1), with Denial drawing. No panthor error, no DeviceLost, no reset.
+Not repeated: the long sleep (6.5 min) before the 12-16 reset. Next try: sleeps of 5-10 min on battery.
 
 ### 2026-12-17: Privacy (CMF) page and tiles; Location1 says "off" (no new image, uncommitted)
 
