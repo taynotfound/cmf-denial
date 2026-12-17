@@ -32,6 +32,19 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-17: Data1 and the rest of Modem1; mobile icon and Settings' Mobile network page work
+
+Commit 7e0e019. Denial's shell reads dmail, not ModemManager, as soon as `org.dmail` has an owner, so after
+tetris-dmail took the name the mobile icon was empty until `Data1` existed.
+- `devices/tetris/dmail/src/data.rs`: Data1 through NetworkManager's modem device (Enabled, State, Interface, Apn,
+  Address, Dns, Mtu, Since, Drops, LastFailure; SetEnabled, Reconnect). The switch is kept in
+  `/var/lib/tetris-dmail/data` (no file = on). Modem1 now also has PinRetries, Number, Attached, RadioPowered, Ims
+  ("off"), LastReject; UnlockPin, SetRadioPower, RestartRadio; Restart answers NotSupported.
+- Seen: status bar shows `5G` and bars (the modem reports LTE + 5G NR). Settings > Mobile network: operator,
+  "5G · Good", Mobile data switch on and Connected, APN, address, DNS, MTU, data link, Attached. SetEnabled
+  false/true: data down, back within 5 s on a new interface name (wwan0-1, then wwan0-3), ping fine.
+- Not checked: SetRadioPower (airplane), RestartRadio, UnlockPin, the quick tile.
+
 ### 2026-12-17: CMF look for Contacts, Calls and Messages (no new image)
 
 - Calls and Messages are now our builds: `devices/tetris/apps/cmf-style.patch` on the pinned denial-apps rev
@@ -56,7 +69,8 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
   broke the denial-apps workspace build through braun).
 - Settings: three rows in Style (CMF) (`tetris_lock.dart`: "Phone apps: CMF look", "…: dot-matrix",
   "…: avatars"). Not on the phone yet: the shell plugin was not rebuilt (`tools/install-keyboard.sh`), so the
-  rows do not show until then; the apps use the defaults.
+  rows do not show until then; the apps use the defaults. Later the same day: plugin rebuilt
+  (`tools/install-keyboard.sh`, "Your plugins are running"); the rows themselves not looked at yet.
 - Seen on the phone (sample data only, in a sandbox: private session bus, no system bus, a copied settings file,
   six made-up contacts): Calls recents and keypad, a number's page with Add, Add opening Contacts' form with the
   number, Contacts list (dots, and text + colour avatars), the armed Delete, Messages list; the in-call screen
