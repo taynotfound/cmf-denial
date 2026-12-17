@@ -223,9 +223,9 @@ def architecture():
 
     box(0, 66, 290, 92, "Denial shell", ["deniald compositor, Flutter UI", "6 patches: denial-cmf"], True)
     box(305, 66, 300, 92, "Apps for the port", ["Clock, Camera, Calls, Weather, Notes,", "Assistant, Settings → Style"], True)
-    box(620, 66, 300, 92, "Android apps", ["Droidloom container", "GPS through tetris-location"], True)
+    box(620, 66, 300, 92, "Android apps", ["Droidloom container", "GPS through tetris-dmail"], True)
     box(0, 172, 920, 76, "Arch Linux ARM · systemd · phonewave services",
-        ["tetris-modem, tetris-location, tetris-btpower, tetris-watch, tetris-lmk, cmf-bluetooth, cmf-gnss …"], True)
+        ["tetris-modem, tetris-dmail, tetris-btpower, tetris-watch, tetris-lmk, cmf-bluetooth, cmf-gnss …"], True)
     box(0, 262, 920, 76, "Linux 7.2: cmf-mainline (MT6878-Mainline series)",
         ["+ 18 driver patches and 13 device-tree patches: Panthor GPU, display, UFS, Wi-Fi, BT, modem, sensors"], True)
     box(0, 352, 445, 76, "Boot shim on boot_a", ["LK hands over; modem reservations checked"], True)
@@ -341,7 +341,7 @@ def flows():
     x = lambda i: i * (w + g)
     flow("location.svg", "Location", "Android apps get the phone's GPS over the D-Bus interface Denial's own phones use",
          {"g": (x(0), 70, w, "GNSS engine", "mnld, MT6637 L1 + L5", False),
-          "l": (x(1), 70, w, "tetris-location", "NMEA in, D-Bus out", True),
+          "l": (x(1), 70, w, "tetris-dmail", "NMEA in, D-Bus out", True),
           "dd": (x(2), 70, w, "droidloom-devices", "polls and starts it", False),
           "h": (x(3), 70, w, "Android GNSS HAL", "in the container", False),
           "app": (x(4), 70, w, "Maps app", "e.g. Vela Maps", False),

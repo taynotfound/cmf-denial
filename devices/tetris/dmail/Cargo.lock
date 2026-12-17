@@ -578,7 +578,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "tetris-location"
+name = "tetris-dmail"
 version = "0.1.0"
 dependencies = [
  "zbus",

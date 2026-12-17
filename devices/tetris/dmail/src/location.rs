@@ -1,18 +1,18 @@
-//! tetris-location: publishes the CMF Phone 1's GNSS fix as phonewave's `org.dmail.Location1` on the system bus.
+//! Location1: publishes the CMF Phone 1's GNSS fix as phonewave's `org.dmail.Location1` on the system bus.
 //!
 //! Droidloom's Android GNSS HAL asks `droidloom-devices`, which reads `org.dmail.Location1` (`/org/dmail`). On
 //! phonewave's phones dmail, the modem service, serves it; on this phone dmail is off (it has no MediaTek modem
 //! support), so Android never got a location. This reads the NMEA that `t2-gnssd` writes to
 //! `/run/t2-gnss/nmea.sock` (the engine runs all the time under cmf-mnld/cmf-gnss) and serves the same properties:
 //! State, Position, Accuracies, Satellites, SatellitesUsed, SatellitesTracked, and Start/Stop (accepted; the engine
-//! is always on). Only Location1: once dmail drives this modem, it should take the name back.
+//! is always on).
 use std::collections::HashMap;
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
 use std::time::Duration;
 
 const SOCKET: &str = "/run/t2-gnss/nmea.sock";
-const PATH: &str = "/org/dmail";
+use crate::PATH;
 
 type Position = (f64, f64, f64, f64, f64, f64, i64);
 type SatelliteEntry = (String, u16, String, f64, f64, f64, f64, bool, bool, bool, bool);
@@ -27,8 +27,14 @@ struct Props {
     tracked: u32,
 }
 
-struct Location {
+pub struct Location {
     props: Props,
+}
+
+impl Location {
+    pub fn new() -> Self {
+        Location { props: Props { state: "searching".into(), ..Props::default() } }
+    }
 }
 
 #[zbus::interface(name = "org.dmail.Location1")]
@@ -269,17 +275,14 @@ fn publish(conn: &zbus::blocking::Connection, props: Props) -> zbus::Result<()> 
     })
 }
 
-fn main() -> zbus::Result<()> {
-    let conn = zbus::blocking::connection::Builder::system()?
-        .name("org.dmail")?
-        .serve_at(PATH, Location { props: Props { state: "searching".into(), ..Props::default() } })?
-        .build()?;
-    eprintln!("tetris-location: serving org.dmail.Location1 from {SOCKET}");
+/// Follows the NMEA socket for ever; `conn` serves `Location` at `PATH`.
+pub fn run(conn: zbus::blocking::Connection) -> zbus::Result<()> {
+    eprintln!("tetris-dmail: Location1 from {SOCKET}");
     loop {
         let stream = match UnixStream::connect(SOCKET) {
             Ok(s) => s,
             Err(e) => {
-                eprintln!("tetris-location: {SOCKET}: {e}");
+                eprintln!("tetris-dmail: location: {SOCKET}: {e}");
                 std::thread::sleep(Duration::from_secs(5));
                 continue;
             }
@@ -292,7 +295,7 @@ fn main() -> zbus::Result<()> {
             if line.get(3..6) == Some("GGA") && epoch.gga.is_some() {
                 let props = epoch.props();
                 if props.state != last_state {
-                    eprintln!("tetris-location: {}", props.state);
+                    eprintln!("tetris-dmail: location: {}", props.state);
                     last_state = props.state.clone();
                 }
                 publish(&conn, props)?;

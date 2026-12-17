@@ -1,0 +1,20 @@
+[Unit]
+Description=phonewave's org.dmail: GNSS fix (Location1) and the modem's calls (Voice1, through ModemManager)
+After=cmf-gnss.service ModemManager.service dbus.service
+Wants=cmf-gnss.service
+# dmail serves the same name on phonewave's phones; it has no MediaTek modem support and is off here.
+Conflicts=dmail.service
+
+[Service]
+ExecStart=/usr/local/bin/tetris-dmail
+Restart=always
+RestartSec=5
+DynamicUser=no
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+# the call log
+StateDirectory=tetris-dmail
+
+[Install]
+WantedBy=multi-user.target

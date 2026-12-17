@@ -1,9 +1,9 @@
 [package]
-name = "tetris-location"
+name = "tetris-dmail"
 version = "0.1.0"
 edition = "2021"
 license = "GPL-3.0-or-later"
-description = "org.dmail.Location1 from the GNSS engine's NMEA, for Droidloom's Android location and Denial"
+description = "phonewave's org.dmail on the CMF Phone 1: Location1 from the GNSS engine, Voice1 from ModemManager"
 
 [dependencies]
 zbus = "5.18"
