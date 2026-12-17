@@ -259,6 +259,15 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
 Perpetua kernel and an official Denial image (perpetua + phonewave), once everything on mainline is done (user,
 2026-12-14). A written install path for other owners of the phone belongs here.
 
+To do (user, 2026-12-17): **a clean image for upstream with just the hardware support, nothing additional.**
+Only what Denial needs to run on this phone: the kernel patches and device tree, firmware fetched from the
+owner's phone, and the system services that make hardware work (`tetris-modem`, `t2-speechd`, `tetris-dmail`,
+`cmf-bluetooth`, `braun`, `cmf-mnld`, the fingerprint and sensor pieces, the audio mixer setup). Left out: our
+CMF style and plugin pages (Style, Lock screen, Home clock, Power, Privacy, Hotspot), our own apps, the
+`denial-cmf` patches unless upstream takes them, `tetris-watch`, `tetris-lmk`, `cmf-vnc`, `tetris-sleeptest`,
+debug SSH keys. Built Phonewave's way (`devices/tetris/` in its layout, perpetua's `devices-build`), so it can go
+to perpetua and phonewave as pull requests. The add-ons stay installable on top as a separate package set.
+
 ### Done (details in `PORTING-cmf.md`)
 
 Wi-Fi and Bluetooth regressions (`tetris-0017`, `0018`), camera in the build (`tetris-0017`), screen access for the
