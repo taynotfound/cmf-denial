@@ -1,0 +1,17 @@
+# tetris: mobile data through ModemManager (mtk-ccci). Denial's mobile data switch is NetworkManager's WWAN switch.
+[connection]
+id=mobile
+uuid=6b0f2b52-58c4-4a53-9d0e-1f3c7a0e7c11
+type=gsm
+interface-name=wwan0at0
+autoconnect=true
+
+[gsm]
+apn=web.vodafone.de
+
+[ipv4]
+method=auto
+
+[ipv6]
+addr-gen-mode=default
+method=auto

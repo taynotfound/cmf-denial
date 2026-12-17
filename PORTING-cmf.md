@@ -61,6 +61,30 @@ Power (CMF), new (`devices/tetris/power`, `tools/install-power.sh`; page and til
   screen, and the automatic level not yet tried on battery.
 - Guess, not measured: the saving. The panel's share at 60 Hz and the caps' share need a battery run each.
 
+### 2026-12-17: ModemManager owns the modem; mobile data through NetworkManager; LTE still refused
+
+Observed (`tetris-0059`, cold boots):
+- `tools/build-mm.sh` builds ModemManager at titan2's commit (fcc9d19f, 1.25.95) with Serlk's mtk-ccci plugin on the
+  phone and installs it under `/usr/local` (rpath, so Arch's older libmm-glib in `/usr/lib` is not loaded; no
+  QMI/MBIM/QRTR, Arch's libqmi 1.38 is too old for this snapshot). The plugin's `test_nw_diag_decoders` fails at
+  d3f8385 (test fixture, log format only); the port test passes.
+- `tetris-modemd` is no longer started; `ModemManager.service` (drop-in: after `tetris-modem`) owns the AT and MIPC
+  ports. `79-mm-tetris.rules`: one modem object, radio mask 1, `web.vodafone.de`, no speech socket, titan2's
+  start-up groups 2 and 3, reject causes and network diagnostics on.
+- After a cold boot with nothing typed: `mmcli` registered, home, `vodafone.de`, EDGE, signal 100 %, SIM without
+  PIN lock (`unlock retries: sim-pin (3)`). All start-up requests were accepted (RAT 22/128, CALL_DATA_PREFER,
+  RADIO_CAPABILITY, ESBP/EIAREG/ECCAUSE, MULTI_SIM_CONFIG, DSBP, DATA_ALLOW).
+- `mobile.nmconnection` (NetworkManager, `web.vodafone.de`): `nmcli c up mobile` connected, `wwan0-2`, ping 0 % loss
+  (136-362 ms), HTTPS 200. Denial reads `UnlockRequired` and `WwanEnabled` over D-Bus: both are there now.
+- LTE: right after radio-on `+CEREG` denied on AcT 13 and AcT 7, reject cause type 0 code 0, CS denied too, while
+  `NW_CSCON_IND` stays idle (no RRC connection seen), then 2G. `modem_a` and `modem_b` are byte-identical
+  (MOLY.NR17.R1.MP3.RC.MP.V15.3.P16). cmf-mainline had LTE/5G on this phone in India (Jio) with the same stack.
+
+Not checked: Denial's SIM PIN pad (lock screen) and Settings' "Unlock the SIM" dialog need a PIN-locked SIM; the
+user turned the lock off. Guesses for LTE, unchecked: the modem refuses locally (no RRC attempt), e.g. a band or
+carrier (SBP) setting for this network that Android sets, or an EU-specific RF set; a test of this SIM on LTE under
+the stock slot would tell whether this phone gets LTE on Vodafone at all.
+
 ### 2026-12-17: registered on Vodafone 2G, mobile data over EDGE; LTE does not attach
 
 Observed (`tetris-0059`, SIM PIN lock turned off by the user, `+CLCK: 0`):
