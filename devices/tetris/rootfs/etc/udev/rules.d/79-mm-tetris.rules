@@ -10,3 +10,5 @@ SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", ENV{ID_MM_MTK_CCCI_SPEECHD_SOCKET}=""
 # +CREG/+CGREG/+CEREG, read-only network diagnostics.
 SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", KERNEL=="wwan*at0", ENV{ID_MM_MTK_CCCI_RADIO_CONFIG}="1", ENV{ID_MM_MTK_CCCI_PREFER_SBP}="1"
 SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", KERNEL=="wwan*at0", ENV{ID_MM_MTK_CCCI_REG_CAUSE}="1", ENV{ID_MM_MTK_CCCI_NW_DIAG}="1"
+# Initial-attach APN (APN_SET_IA_REQ with the internet profile) before radio-on, as Android sends AT+EIAAPN.
+SUBSYSTEM=="wwan", DRIVERS=="mtk-ccci-md", ENV{ID_MM_MTK_CCCI_IA}="1"

@@ -119,6 +119,40 @@ log "start write $rc, $state"
 [ "$rc" -eq 0 ] && [ "$state" = 'state: ready' ] || { dmesg | grep -Ei 'mtk_ccci|ccci:|modem exception' | tail -30; exit 1; }
 i=0; while [ ! -c /dev/wwan0at0 ] && [ "$i" -lt 20 ]; do sleep 1; i=$((i + 1)); done
 [ -c /dev/wwan0at0 ] || { log "no AT port"; exit 1; }
+# LTE needs two settings before the radio goes on, or the modem refuses EPS by itself ("denied", no
+# cause) and stays on 2G: a default-bearer context (it starts with none, AT+CGDCONT? empty) and
+# data-centric mode (it starts voice-centric, +CEMODE: 1, and without VoLTE a voice-centric UE leaves
+# LTE, 3GPP TS 24.301). Neither survives a reboot (the modem's NVRAM is a RAM copy). The APN is the one
+# 79-mm-tetris.rules gives ModemManager.
+at() {
+	exec 3<>/dev/wwan0at0
+	printf '%s\r' "$1" >&3
+	r=$(timeout 5 sed -n '/^\(OK\|ERROR\|+CME ERROR\)/{p;q}' <&3 | tr -d '\r')
+	exec 3>&-
+	log "$1: ${r:-no answer}"
+}
+udevadm settle -t 5 || :
+apn=$(udevadm info -q property -n /dev/wwan0at0 | sed -n 's/^ID_MM_MTK_CCCI_DATA_APN=//p')
+[ -z "$apn" ] || at "AT+CGDCONT=1,\"IPV4V6\",\"$apn\""
+at 'AT+CEMODE=2'
+# And LTE only comes with the second radio-on after a modem boot: the first one ends on 2G (EPS "unknown").
+# Guess: the modem picks its carrier profile (SBP) from the SIM during the first and applies it only at
+# the next; Android's RIL turns the radio off and on after a profile change. So: radio on once here, until
+# the first registration (60 s at most), then off; ModemManager turns it on again. AT+EFUN (the SIM
+# stacks) as ModemManager does: AT+CFUN=1 alone leaves the radio off.
+at 'AT+EFUN=1'
+i=0
+while [ "$i" -lt 30 ]; do
+	sleep 2; i=$((i + 1))
+	exec 3<>/dev/wwan0at0
+	printf 'AT+CREG?\r' >&3
+	reg=$(timeout 5 sed -n '/^+CREG:/p; /^\(OK\|ERROR\|+CME ERROR\)/q' <&3 | tr -d '\r')
+	exec 3>&-
+	case "$reg" in *+CREG:\ [0-9],[15]*) reg=registered; break ;; esac
+done
+[ "$reg" = registered ] || reg="not registered"
+log "radio warm-up: $((i * 2)) s, $reg"
+at 'AT+CFUN=4'
 systemd-notify --ready --status="modem ready; CCCI fs/rpc serving" 2>/dev/null || :
 log "modem ready"
 wait "$fspid" "$rpcpid"

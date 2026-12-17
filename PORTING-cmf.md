@@ -61,6 +61,31 @@ Power (CMF), new (`devices/tetris/power`, `tools/install-power.sh`; page and til
   screen, and the automatic level not yet tried on battery.
 - Guess, not measured: the saving. The panel's share at 60 Hz and the caps' share need a battery run each.
 
+### 2026-12-17: LTE mobile data from a cold boot
+
+Observed on the phone (Vodafone DE SIM, same place as before):
+- The modem starts with no PDP context (`AT+CGDCONT?` answers only `OK`) and voice-centric (`+CEMODE: 1`);
+  both come back after every reboot (the modem's NVRAM is a RAM copy). `AT+CEER`: `0,NONE`; `+CAVIMS: 0`.
+- By hand, ModemManager stopped: `AT+CFUN=4`, `AT+CGDCONT=1,"IPV4V6","web.vodafone.de"`, `AT+CFUN=1` (in a
+  modem session where ModemManager had already sent the initial-attach APN and had the radio on once):
+  `+CEREG: 1` with AcT 13, `+COPS: ...,13`, a default bearer as cid 0. With ModemManager started again: LTE,
+  NetworkManager connected, ping 0 % loss, 18.6 MB/s download.
+- From a cold boot, the context, `+CEMODE: 2` and the initial-attach APN (`APN_SET_IA_REQ`, accepted) all set
+  before the first radio-on: still 2G; EPS goes to "unknown" (AcT 13). A plain `AT+CFUN=4`/`AT+CFUN=1` without
+  ModemManager on that boot: 2G. Radio off (`AT+CFUN=4`) and ModemManager started again: LTE, twice.
+- So the first radio-on after a modem start ends on 2G and the second gets LTE. `tetris-modem-start` now sets
+  the context (APN from `79-mm-tetris.rules`) and `AT+CEMODE=2`, turns the radio on once (`AT+EFUN=1`; a
+  plain `AT+CFUN=1` left the radio off, no registration in 60 s, and ModemManager then stayed "searching"
+  until a modem restart) for up to 60 s, then `AT+CFUN=4`; `79-mm-tetris.rules` turns on the plugin's
+  initial-attach APN (`ID_MM_MTK_CCCI_IA=1`). Result after a modem restart: LTE. After a cold boot: LTE,
+  signal 40 %, ping 0 % loss (36 ms), 25 MB/s download, Denial running. On the cold boot the warm-up logged
+  "not registered" after the full 60 s; the modem restart registered after 44 s.
+
+Guesses, unchecked: the modem picks its carrier profile (SBP 6) from the SIM during the first radio-on and
+applies it at the next one, which is what Android's RIL radio restart after `+EMCFRPT` would do. Which of
+the three settings LTE needs was not tried one by one: the context alone, from a cold boot, was not enough.
+The warm-up delays "modem ready" by up to 60 s.
+
 ### 2026-12-17: the modem's carrier files (MCF) served; modem restart without a reboot; LTE still not attached
 
 The user: LTE worked on this phone under Android. No Android boot for a comparison (it would mount `userdata`,
