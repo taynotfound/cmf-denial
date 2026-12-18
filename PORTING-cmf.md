@@ -45,6 +45,10 @@ Seen on screen (screenshots over VNC after a USB gadget rebind; USB network had 
 Denial 0.7.5 (upstream 2026-12-18): patches 0002-0005 apply; 0006 (sleep 15 s after a quiet wake) conflicted with
 upstream's "sound holds sleep" change in `idle_policy.rs`; a 3-way merge applied cleanly, system-controls' 66 tests
 pass, the patch is re-exported on 0.7.5. CI run 50379166692.
+Built (`denial 0.7.5-1.22`), installed with `pacman -Syu` (15 packages; `networkmanager-denial 1.58.1-1.1` kept,
+Denial's phone repo has not raised it). Plugins rebuilt on the 0.7.5 kit with `tools/install-keyboard.sh`: fork.py
+applies unchanged, the const_finder placeholder is still needed (#451), "Your plugins are running". deniald 0.7.5
+runs from the next reboot.
 
 ### 2026-12-18: what Denial 0.7.4 (and its phone repo) broke: plugins, mobile data; new Wi-Fi joins
 
