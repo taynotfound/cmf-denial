@@ -49,6 +49,11 @@ Reported by the user after the 0.7.4 upgrade: plugins broken, no mobile data, ca
   plugin ("'wwan' plugin not available; creating generic device"), the `mobile` profile unloadable ("no such
   connection profile"). ModemManager meanwhile re-created the modem on every resume (modem2595 by the evening) and
   nobody enabled it. Fix: `tools/build-nm.sh` builds the same recipe on the phone with ModemManager, pkgrel 1.1.
+  Built in 2:48 min on the phone (`networkmanager-denial 1.58.1-1.1`, wwan plugin inside; Denial's wake patch kept),
+  package kept in `/var/cache/tetris/`. Seen after a reboot, 2 min up: "Loaded device plugin: NMWwanFactory",
+  `wwan0at0` connected on its own, no "dual-stack" refusal (the ModemManager fallback from 2026-12-17 holds), access
+  tech `lte, 5gnr`, 3/3 pings over `wwan0-3`; plugins running; `is-system-running` = running. Open: when Denial
+  raises networkmanager-denial's pkgrel, `pacman -Syu` takes theirs again (no wwan): rerun `tools/build-nm.sh`.
 - New Wi-Fi: two join attempts to one access point: "4-Way Handshake failed - pre-shared key may be incorrect"
   (reason WRONG_KEY), then association rejects (status 16) on the retries; known networks still connect. Guess: a
   wrong or mistyped password (keyboard plugin was down, so the stock keyboard was in use), not the update. Not

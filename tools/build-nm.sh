@@ -8,7 +8,7 @@
 set -euo pipefail
 TOP=$(cd "$(dirname "$0")/.." && pwd)
 HOST=${1:-root@10.77.71.2}
-PHONEWAVE_REV=8ad05d0a
+PHONEWAVE_REV=8ad05d07263b6338f8b6d995c986e9bc5171655b
 SRC=$TOP/out/phonewave
 SSH=(ssh -i "$TOP/vault/keys/tetris_ed25519" -o BatchMode=yes "$HOST")
 [ -d "$SRC/.git" ] || git clone -q https://github.com/denialwm/phonewave.git "$SRC"
