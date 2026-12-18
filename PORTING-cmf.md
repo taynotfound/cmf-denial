@@ -32,6 +32,20 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-18 evening: Gestures page and Denial's charge controls seen on screen; Denial 0.7.5 build
+
+Seen on screen (screenshots over VNC after a USB gadget rebind; USB network had been down since the night):
+- Settings → Plugins lists Gestures (CMF); the page shows "Face down for Do Not Disturb" (on) and "Chop twice for
+  the torch" (off) with their descriptions.
+- Settings → Battery → Charging options: "Limit battery charging" (resume below 75 %, stop at 80 %) and Bypass
+  charging "Now" / "For apps", all off (`docs/media/screens/charging.jpg`). Not toggled from the screen.
+- Denial's own Hotspot row is greyed: upstream's page is `Content::Unavailable` (catalog.rs), not a missing backend
+  here; Hotspot (CMF) stays the way in.
+
+Denial 0.7.5 (upstream 2026-12-18): patches 0002-0005 apply; 0006 (sleep 15 s after a quiet wake) conflicted with
+upstream's "sound holds sleep" change in `idle_policy.rs`; a 3-way merge applied cleanly, system-controls' 66 tests
+pass, the patch is re-exported on 0.7.5. CI run 50379166692.
+
 ### 2026-12-18: what Denial 0.7.4 (and its phone repo) broke: plugins, mobile data; new Wi-Fi joins
 
 Reported by the user after the 0.7.4 upgrade: plugins broken, no mobile data, can't join new Wi-Fi networks.
