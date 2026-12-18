@@ -1,4 +1,4 @@
-From e8e489694536c64d4230b9383af954e12b116cf4 Mon Sep 17 00:00:00 2001
+From 00fbf7bed3dba126062a1e3f2f7a0ea4b93db454 Mon Sep 17 00:00:00 2001
 From: taynotfound <marztayron@gmail.com>
 Date: Wed, 16 Dec 2026 15:38:52 +0100
 Subject: [PATCH] system-controls: after a wake nobody asked for, sleep again
@@ -15,7 +15,7 @@ suspend interval after a resume is at most 15 s.
  2 files changed, 74 insertions(+), 2 deletions(-)
 
 diff --git a/compositor/system-controls/src/idle_policy.rs b/compositor/system-controls/src/idle_policy.rs
-index b7a504f..e80d083 100644
+index b52aecbe..a0c93d34 100644
 --- a/compositor/system-controls/src/idle_policy.rs
 +++ b/compositor/system-controls/src/idle_policy.rs
 @@ -43,6 +43,10 @@ pub const DISPLAY_POWER_SESSION_ENDING: u8 = 4;
@@ -29,24 +29,24 @@ index b7a504f..e80d083 100644
  
  #[derive(Clone, Copy, Debug, Eq, PartialEq)]
  pub struct IdlePowerRequest {
-@@ -625,6 +629,8 @@ pub struct IdlePolicy {
-     /// When the dark screen locks, while `lock_after_screen_off` counts.
-     screen_off_lock_at: Option<Instant>,
+@@ -628,6 +632,8 @@ pub struct IdlePolicy {
+     /// ends unless it happens again: idling is looked at again then.
+     inhibition_lapses_at: Option<Instant>,
      phone: Option<PhoneScreen>,
 +    /// Woken from sleep with no user input since.
 +    quiet_resume: bool,
  }
  
  impl Default for IdlePolicy {
-@@ -644,6 +650,7 @@ impl Default for IdlePolicy {
-             manually_blanked: false,
+@@ -648,6 +654,7 @@ impl Default for IdlePolicy {
              screen_off_lock_at: None,
+             inhibition_lapses_at: None,
              phone: None,
 +            quiet_resume: false,
          }
      }
  }
-@@ -692,6 +699,7 @@ impl IdlePolicy {
+@@ -696,6 +703,7 @@ impl IdlePolicy {
  
      /// A finger touched the phone's panel.
      pub fn note_phone_touch(&mut self, now: Instant) {
@@ -54,7 +54,7 @@ index b7a504f..e80d083 100644
          if let Some(phone) = self.phone.as_mut() {
              phone.last_touch = now;
              phone.dpms_triggered = false;
-@@ -849,6 +857,7 @@ impl IdlePolicy {
+@@ -853,6 +861,7 @@ impl IdlePolicy {
      /// so without this the interval before the sleep would still count.
      pub fn note_resume(&mut self, now: Instant) {
          self.reset_idle_interval(now);
@@ -62,7 +62,7 @@ index b7a504f..e80d083 100644
      }
  
      /// Hold automatic sleep off, or let it come again. Sleep that the
-@@ -859,6 +868,7 @@ impl IdlePolicy {
+@@ -869,6 +878,7 @@ impl IdlePolicy {
  
      pub fn note_activity(&mut self, now: Instant) -> Vec<IdlePowerRequest> {
          self.reset_idle_interval(now);
@@ -70,7 +70,7 @@ index b7a504f..e80d083 100644
          self.wake_blanked_outputs()
      }
  
-@@ -901,6 +911,11 @@ impl IdlePolicy {
+@@ -911,6 +921,11 @@ impl IdlePolicy {
          self.blanked_outputs
              .retain(|blanked| outputs.clone().any(|(output, _)| output == *blanked));
          let elapsed = now.saturating_duration_since(self.last_activity);
@@ -82,7 +82,7 @@ index b7a504f..e80d083 100644
          let mut actions = IdlePolicyActions {
              lock: screen_off_lock,
              ..IdlePolicyActions::default()
-@@ -1041,8 +1056,15 @@ impl IdlePolicy {
+@@ -1051,8 +1066,15 @@ impl IdlePolicy {
  
      fn effective_suspend_timeout(&self) -> Option<Duration> {
          self.configuration.suspend_timeout.map(|timeout| {
@@ -101,7 +101,7 @@ index b7a504f..e80d083 100644
      }
  
 diff --git a/compositor/system-controls/src/idle_policy/tests.rs b/compositor/system-controls/src/idle_policy/tests.rs
-index 4591f2e..bd6ae30 100644
+index 86f428af..b726a9a0 100644
 --- a/compositor/system-controls/src/idle_policy/tests.rs
 +++ b/compositor/system-controls/src/idle_policy/tests.rs
 @@ -587,6 +587,56 @@ fn resume_without_input_suspends_again_after_a_fresh_interval() {
@@ -161,6 +161,3 @@ index 4591f2e..bd6ae30 100644
  #[test]
  fn equal_dpms_and_suspend_thresholds_commit_display_off_first() {
      let started = Instant::now();
--- 
-2.56.1
-
