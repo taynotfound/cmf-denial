@@ -1,0 +1,405 @@
+From de623f57184cb05fe25571344510543abc6e1a3b Mon Sep 17 00:00:00 2001
+From: taynotfound <marztayron@gmail.com>
+Date: Fri, 18 Dec 2026 21:21:26 +0100
+Subject: [PATCH] drm/panel: s6e8fc3x02: always-on display through an ambient
+ switch
+
+An ambient module parameter, set by the compositor while its lock
+screen shows the always-on picture. Blanking with it set sends the
+panel's AOD register set instead of turning the panel off, and the
+panel stays powered (prepare and unprepare are skipped) so it can keep
+the last frame lit while the host rests. An unblank keeps AOD while
+ambient stays set, so the host can draw the next minute without a flash
+at full brightness. Clearing it restores the normal register set at
+once on a lit panel, or on the next unblank.
+
+The register writes are the stock driver's panel_doze_enable_start and
+panel_doze_disable (NothingOSS android_kernel_device_modules_6.1_
+nothing_mt6878, drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c), which
+Nothing ships commented out. Changes: the frame-rate byte follows the
+mode in use, and the AOD level (stock's three) comes from the backlight
+level the compositor faded to. Backlight writes and fingerprint HBM are
+held off while in AOD.
+---
+ .../drm/panel/panel-samsung-s6e8fc3x02-fp.h   |   2 +-
+ .../gpu/drm/panel/panel-samsung-s6e8fc3x02.c  | 273 +++++++++++++++++-
+ 2 files changed, 265 insertions(+), 10 deletions(-)
+
+diff --git a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02-fp.h b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02-fp.h
+index b1b7f73f360e..cfcf1d81839c 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02-fp.h
++++ b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02-fp.h
+@@ -65,7 +65,7 @@ static int s6e8fc3x02_fp_on_locked(struct s6e8fc3x02_fp *fp)
+ 	unsigned long flags;
+ 
+ 	mutex_lock(&ctx->lock);
+-	if (!ctx->prepared || backlight_is_blank(bl) || !backlight_get_brightness(bl)) {
++	if (!ctx->prepared || ctx->idle || backlight_is_blank(bl) || !backlight_get_brightness(bl)) {
+ 		mutex_unlock(&ctx->lock);
+ 		return -EHOSTDOWN;
+ 	}
+diff --git a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
+index 0cb7edb2465e..31fd3617ada0 100644
+--- a/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
++++ b/drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c
+@@ -40,6 +40,11 @@ struct s6e8fc3x02 {
+ 	struct mutex lock;
+ 	bool prepared;
+ 	bool backlight_unblank;
++	/* Disabled with ambient set: kept powered and lit for always-on. */
++	bool retained;
++	bool enabled;
++	/* The panel runs the AOD register set. */
++	bool idle;
+ 	/* Fingerprint HBM is on; the backlight keeps its level for afterwards. */
+ 	bool hbm;
+ };
+@@ -133,6 +138,202 @@ static unsigned long s6e8fc3x02_hs_begin(struct s6e8fc3x02 *ctx)
+ 	return flags;
+ }
+ 
++static bool s6e8fc3x02_enabling_120(struct s6e8fc3x02 *ctx);
++
++/*
++ * Always-on display, set by the compositor while its lock screen shows the
++ * always-on picture. Blanking then switches the panel into its AOD register
++ * set instead of turning it off, and an unblank keeps AOD while ambient stays
++ * set so the host can update the clock. Clearing it leaves AOD at once on a
++ * lit panel or on the next unblank.
++ *
++ * The register writes are Nothing's own, from the stock driver's
++ * panel_doze_enable_start/panel_doze_disable (NothingOSS
++ * android_kernel_device_modules_6.1_nothing_mt6878,
++ * drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c), which ships with them
++ * commented out: stock never used them. Changes: the frame-rate byte (0x60)
++ * follows the mode in use instead of a fixed 0x01 (120 Hz), and the AOD
++ * brightness tier comes from the backlight level the compositor faded to.
++ */
++static bool ambient;
++static int s6e8fc3x02_set_ambient(const char *val, const struct kernel_param *kp);
++static const struct kernel_param_ops s6e8fc3x02_ambient_ops = {
++	.set = s6e8fc3x02_set_ambient,
++	.get = param_get_bool,
++};
++module_param_cb(ambient, &s6e8fc3x02_ambient_ops, &ambient, 0644);
++MODULE_PARM_DESC(ambient, "Blank into AOD mode, keeping the last frame lit");
++
++/* The one panel, for the ambient parameter. */
++static struct s6e8fc3x02 *s6e8fc3x02_panel;
++
++static void s6e8fc3x02_rate(struct s6e8fc3x02 *ctx, struct mipi_dsi_multi_context *dsi_ctx)
++{
++	if (s6e8fc3x02_enabling_120(ctx))
++		s6e8fc3x02_write_seq(dsi_ctx, 0x60, 0x01);
++	else
++		s6e8fc3x02_write_seq(dsi_ctx, 0x60, 0x21);
++}
++
++/* Stock panel_doze_enable_start. */
++static int s6e8fc3x02_idle_on(struct s6e8fc3x02 *ctx)
++{
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++	u32 level = ctx->panel.backlight->props.brightness;
++	unsigned long flags = s6e8fc3x02_hs_begin(ctx);
++
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x28);
++	mipi_dsi_msleep(&dsi_ctx, 17);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF0, 0x5A, 0x5A);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x53, 0x20);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x51, 0x03, 0xFF);
++	s6e8fc3x02_rate(ctx, &dsi_ctx);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x01, 0x17, 0xB2);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB2, 0x01);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x03, 0xF4);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF4, 0x6C);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x1B, 0xF4);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF4, 0x83);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x1D, 0xF4);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF4, 0x12);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x11, 0xB2);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB2, 0x1F);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB7, 0x01);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x86, 0xB1);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB1, 0x01);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x88, 0xB1);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB1, 0x26);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x18, 0xB6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB6, 0x81);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x2D, 0xB6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB6, 0x01);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xBC, 0xB5);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB5, 0x25);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x33);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x91, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x0B, 0x00, 0x02);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xA3, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x6D, 0x24, 0x00, 0x00, 0x04, 0x3C, 0x44, 0x3C);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xB6, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x06, 0x79);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xEE, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x44, 0x44, 0x44);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xF3, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x09, 0x09);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x32, 0xF6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF6, 0x81, 0x41);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x2F, 0xF6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF6, 0x86, 0x81);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x39, 0xF6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF6, 0x41);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x01, 0x61, 0xB2);
++	/* Stock's three AOD levels, picked by the last backlight level. */
++	if (level >= 200)
++		s6e8fc3x02_write_seq(&dsi_ctx, 0xB2, 0x01, 0x00, 0x28);
++	else if (level > 100)
++		s6e8fc3x02_write_seq(&dsi_ctx, 0xB2, 0x01, 0x04, 0xD0);
++	else
++		s6e8fc3x02_write_seq(&dsi_ctx, 0xB2, 0x01, 0x08, 0xC0);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x03, 0xCD);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xCD, 0x34);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF7, 0x0B);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF0, 0xA5, 0xA5);
++	mipi_dsi_msleep(&dsi_ctx, 17);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x29);
++	ctx->dsi->mode_flags = flags;
++
++	return dsi_ctx.accum_err;
++}
++
++/* Stock panel_doze_disable. */
++static int s6e8fc3x02_idle_off(struct s6e8fc3x02 *ctx)
++{
++	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
++	unsigned long flags = s6e8fc3x02_hs_begin(ctx);
++	u8 dbv[3];
++
++	s6e8fc3x02_dbv(ctx, dbv);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x28);
++	mipi_dsi_msleep(&dsi_ctx, 17);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF0, 0x5A, 0x5A);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x53, 0x20);
++	s6e8fc3x02_write(&dsi_ctx, dbv, sizeof(dbv));
++	s6e8fc3x02_rate(ctx, &dsi_ctx);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x01, 0x17, 0xB2);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB2, 0x00);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x03, 0xF4);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF4, 0x4A);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x1B, 0xF4);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF4, 0x9A);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x1D, 0xF4);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF4, 0x1C);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x11, 0xB2);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB2, 0x16);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB7, 0x02);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x86, 0xB1);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB1, 0x02);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x88, 0xB1);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB1, 0x27);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x18, 0xB6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB6, 0x82);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x2D, 0xB6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB6, 0x0E);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xBC, 0xB5);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB5, 0x26);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x22);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x91, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x07, 0x00, 0x06);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xA3, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x2A, 0x24, 0x00, 0x00, 0x07, 0x16, 0x22, 0x20);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xB6, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x0C, 0x1A);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xEE, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x04, 0x04, 0x04);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0xF3, 0xC3);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xC3, 0x1C, 0x1C);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x32, 0xF6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF6, 0x45, 0x20);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x2F, 0xF6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF6, 0x48, 0x4A);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x39, 0xF6);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF6, 0x01);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x01, 0x61, 0xB2);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB2, 0x00);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xB0, 0x00, 0x03, 0xCD);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xCD, 0x14);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF7, 0x0B);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0xF0, 0xA5, 0xA5);
++	mipi_dsi_msleep(&dsi_ctx, 17);
++	s6e8fc3x02_write_seq(&dsi_ctx, 0x29);
++	ctx->dsi->mode_flags = flags;
++
++	return dsi_ctx.accum_err;
++}
++
++static int s6e8fc3x02_set_ambient(const char *val, const struct kernel_param *kp)
++{
++	struct s6e8fc3x02 *ctx = READ_ONCE(s6e8fc3x02_panel);
++	bool on;
++	int ret;
++
++	ret = kstrtobool(val, &on);
++	if (ret)
++		return ret;
++	WRITE_ONCE(ambient, on);
++	if (on || !ctx)
++		return 0;
++
++	mutex_lock(&ctx->lock);
++	if (ctx->enabled && ctx->idle) {
++		ret = s6e8fc3x02_idle_off(ctx);
++		if (!ret)
++			ctx->idle = false;
++	}
++	mutex_unlock(&ctx->lock);
++
++	return ret;
++}
++
+ static void s6e8fc3x02_power_off(struct s6e8fc3x02 *ctx)
+ {
+ 	gpiod_set_value_cansleep(ctx->reset, 1);
+@@ -169,7 +370,7 @@ static int s6e8fc3x02_prepare(struct drm_panel *panel)
+ 	u8 pps_cmd[1 + sizeof(struct drm_dsc_picture_parameter_set)];
+ 
+ 	mutex_lock(&ctx->lock);
+-	if (ctx->prepared)
++	if (ctx->prepared || ctx->retained)
+ 		goto out;
+ 
+ 	gpiod_set_value_cansleep(ctx->vddi_en, 1);
+@@ -201,10 +402,7 @@ static int s6e8fc3x02_prepare(struct drm_panel *panel)
+ 	s6e8fc3x02_write_seq(&dsi_ctx, 0xB1, 0x2D);
+ 
+ 	/* Frame-rate select (vendor dfps table): 0x01 = 120 Hz, 0x21 = 60 Hz. */
+-	if (s6e8fc3x02_enabling_120(ctx))
+-		s6e8fc3x02_write_seq(&dsi_ctx, 0x60, 0x01);
+-	else
+-		s6e8fc3x02_write_seq(&dsi_ctx, 0x60, 0x21);
++	s6e8fc3x02_rate(ctx, &dsi_ctx);
+ 	s6e8fc3x02_write_seq(&dsi_ctx, 0xF7, 0x0B);
+ 
+ 	/* VINT Voltage control */
+@@ -233,10 +431,12 @@ static int s6e8fc3x02_prepare(struct drm_panel *panel)
+ 	s6e8fc3x02_write_seq(&dsi_ctx, 0xf0, 0xa5, 0xa5);
+ 	s6e8fc3x02_write_seq(&dsi_ctx, 0xfc, 0xa5, 0xa5);
+ 
+-	if (dsi_ctx.accum_err)
++	if (dsi_ctx.accum_err) {
+ 		s6e8fc3x02_power_off(ctx);
+-	else
++	} else {
+ 		ctx->prepared = true;
++		ctx->idle = false;
++	}
+ out:
+ 	mutex_unlock(&ctx->lock);
+ 	return dsi_ctx.accum_err;
+@@ -248,7 +448,7 @@ static int s6e8fc3x02_unprepare(struct drm_panel *panel)
+ 	struct mipi_dsi_multi_context dsi_ctx = { .dsi = ctx->dsi };
+ 
+ 	mutex_lock(&ctx->lock);
+-	if (ctx->prepared) {
++	if (ctx->prepared && !ctx->retained) {
+ 		mipi_dsi_dcs_set_display_off_multi(&dsi_ctx);
+ 		mipi_dsi_msleep(&dsi_ctx, 20);
+ 		mipi_dsi_dcs_enter_sleep_mode_multi(&dsi_ctx);
+@@ -257,12 +457,62 @@ static int s6e8fc3x02_unprepare(struct drm_panel *panel)
+ 		ctx->prepared = false;
+ 		ctx->backlight_unblank = false;
+ 		ctx->hbm = false;
++		ctx->idle = false;
+ 	}
+ 	mutex_unlock(&ctx->lock);
+ 
+ 	return dsi_ctx.accum_err;
+ }
+ 
++static int s6e8fc3x02_enable(struct drm_panel *panel)
++{
++	struct s6e8fc3x02 *ctx = container_of(panel, struct s6e8fc3x02, panel);
++	int ret;
++
++	mutex_lock(&ctx->lock);
++	/* While ambient stays set the host only woke to draw. */
++	if (ctx->retained) {
++		ctx->retained = false;
++		if (ctx->idle && !READ_ONCE(ambient)) {
++			ret = s6e8fc3x02_idle_off(ctx);
++			if (ret)
++				dev_err(&ctx->dsi->dev, "failed to leave AOD mode: %d\n", ret);
++			else
++				ctx->idle = false;
++		}
++	}
++	ctx->enabled = true;
++	mutex_unlock(&ctx->lock);
++
++	return 0;
++}
++
++static int s6e8fc3x02_disable(struct drm_panel *panel)
++{
++	struct s6e8fc3x02 *ctx = container_of(panel, struct s6e8fc3x02, panel);
++	int ret;
++
++	mutex_lock(&ctx->lock);
++	ctx->enabled = false;
++	if (!READ_ONCE(ambient) || !ctx->prepared || ctx->hbm ||
++	    system_state > SYSTEM_RUNNING)
++		goto out;
++
++	if (!ctx->idle) {
++		ret = s6e8fc3x02_idle_on(ctx);
++		if (ret) {
++			dev_err(&ctx->dsi->dev, "failed to enter AOD mode: %d\n", ret);
++			goto out;
++		}
++		ctx->idle = true;
++	}
++	ctx->retained = true;
++out:
++	mutex_unlock(&ctx->lock);
++
++	return 0;
++}
++
+ /* Keep the vendor pixel clock and extend VFP for exactly 60 Hz. */
+ static const struct drm_display_mode s6e8fc3x02_mode = {
+ 	.clock = 377349,
+@@ -321,6 +571,8 @@ static int s6e8fc3x02_get_modes(struct drm_panel *panel,
+ 
+ static const struct drm_panel_funcs s6e8fc3x02_panel_funcs = {
+ 	.prepare = s6e8fc3x02_prepare,
++	.enable = s6e8fc3x02_enable,
++	.disable = s6e8fc3x02_disable,
+ 	.unprepare = s6e8fc3x02_unprepare,
+ 	.get_modes = s6e8fc3x02_get_modes,
+ };
+@@ -334,7 +586,8 @@ static int s6e8fc3x02_bl_update_status(struct backlight_device *bl)
+ 	bool unblank = !backlight_is_blank(bl);
+ 
+ 	mutex_lock(&ctx->lock);
+-	if (!ctx->prepared)
++	/* AOD keeps its own level; a blank with ambient set is the way into it. */
++	if (!ctx->prepared || ctx->idle || (READ_ONCE(ambient) && !unblank))
+ 		goto out;
+ 	/* Fingerprint HBM restores the new level when it ends; blanking ends it now. */
+ 	if (ctx->hbm && unblank)
+@@ -426,6 +679,7 @@ static int s6e8fc3x02_probe(struct mipi_dsi_device *dsi)
+ 		drm_panel_remove(&ctx->panel);
+ 		return dev_err_probe(dev, ret, "Failed to attach DSI device\n");
+ 	}
++	WRITE_ONCE(s6e8fc3x02_panel, ctx);
+ 
+ 	return 0;
+ }
+@@ -435,6 +689,7 @@ static void s6e8fc3x02_remove(struct mipi_dsi_device *dsi)
+ 	struct s6e8fc3x02 *ctx = mipi_dsi_get_drvdata(dsi);
+ 	int ret;
+ 
++	WRITE_ONCE(s6e8fc3x02_panel, NULL);
+ 	ret = mipi_dsi_detach(dsi);
+ 	if (ret)
+ 		dev_warn(&dsi->dev, "Failed to detach DSI device: %d\n", ret);
+-- 
+2.56.1
+

@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0060` (Track B, linux-perpetua 7.3, Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0062` (Track B, linux-perpetua 7.3 with perpetua patches up to 0048, always-on display switch; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -31,6 +31,52 @@ Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-1
 patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-18: always-on display (`tetris-0061`, `tetris-0062`)
+
+Source of the panel commands: Nothing's own stock driver, NothingOSS `android_kernel_device_modules_6.1_nothing_mt6878`,
+`drivers/gpu/drm/panel/panel-samsung-s6e8fc3x02.c`: `panel_doze_enable_start` (AOD enter) and `panel_doze_disable` (AOD
+exit), about 50 register writes each (B2, F4, B1, B6, B5, C3, F6, CD pages behind `B0` offsets, plus `B7 01/02`). Nothing
+ships both **commented out** and `doze_get_mode_flags = NULL` (stock has no AOD), so these writes were never used on
+a shipped phone. AOD brightness has three stock levels (`B2` at offset 0x161) picked by the last backlight level
+(>= 200, > 100, else).
+
+Kernel: perpetua `tetris/v7.3` `de623f57184c` "drm/panel: s6e8fc3x02: always-on display through an ambient switch"
+(patch 0048), structured like `panel-samsung-ams643ag01.c`: module parameter `ambient` (0644; phonewave's tmpfiles
+`z /sys/module/*/parameters/ambient 0664 root video` makes it writable for tay); `disable` with ambient set sends the
+stock AOD enter writes and keeps the panel powered (`retained`: prepare and unprepare skipped); `enable` leaves AOD only
+when ambient was cleared; clearing ambient on a lit panel leaves at once. Backlight writes and fingerprint HBM are held
+off while in AOD. Changes from stock: the frame-rate byte `0x60` follows the mode in use (stock fixed `01` = 120 Hz),
+exit restores the backlight's level. Profile: `devices/tetris/boot/tail/denial/ambient-display.json` (output `DSI-1`,
+switch `/sys/module/panel_samsung_s6e8fc3x02/parameters/ambient`, brightness 120 = stock's middle AOD level). It must
+be in the boot tail: phonewave's `phonewave-ambient-display.conf` deletes `/etc/denial/ambient-display.json` at each
+boot and copies it from `/usr/lib/modules/<release>/denial/`. `lockScreen.alwaysOnDisplay` is unset in tay's
+settings, which is Denial's default (on).
+
+Images: `tetris-0061` (sha256 `fc412375…`) = 0060 plus patch 0048; profile copied by hand to `/etc/denial`.
+`tetris-0062` (sha256 `8cf438d9…`) = same kernel plus the profile in the boot tail. Both flashed to `boot_a` from
+Linux (read back equal), booted.
+
+Observed (Denial 0.7.4-1.19, on the USB cable, charging):
+- 0062 boot: `/etc/denial/ambient-display.json` copied by tmpfiles (root, 0644), switch `root video 0664`, value `N`;
+  `denial.service` active, `is-system-running` = running, no failed units, Wi-Fi connected; modem up but still
+  searching ("EPS stat 2") at 4 min, `wwan0at0` not connected yet (not looked into, no link to this change known).
+- Power press (uinput): deniald "always-on display profile loaded output=DSI-1", "waiting for the shell's picture
+  look=Clock", "powered off KMS output through DRM DPMS"; switch `Y`, backlight faded 1576 -> 120, output off.
+- Each minute: deniald powers the output on for a frame and off again (two such cycles around each minute turn), kernel
+  only logs "Stage 85: restored 1 LK DSI registers" (normal at every DSI power-on), no "failed to enter/leave AOD mode",
+  no DSI error. Kept up for 2 min on 0061 and 1 min on 0062, three blank/wake cycles in all.
+- Power press to wake: switch `N`, backlight back to 1576, output on, mode 120 Hz.
+
+Not seen / not measured:
+- **Needs the user's eyes:** whether the panel actually keeps the clock lit and dim after the output turns off (the
+  panel runs DSI video mode; stock's AOD was meant for command mode, so the panel may go black, show a frozen frame at
+  normal brightness, or show garbage while the host rests), whether each minute's update shows without a flash, and
+  whether waking restores normal brightness and colours (no AOD tint left) at 120 Hz.
+- Battery current AOD against plain off: not measured; the phone was on the cable (charging current only).
+- System sleep with AOD up: not tested (no sleep on the charger).
+- If the panel goes black or wrong: removing `/usr/lib/modules/<release>/denial/ambient-display.json` needs a new
+  image; quicker, turn Lock screen -> Always-on display off in Settings (plain off then unprepares as before).
 
 ### 2026-12-18 evening: Gestures page and Denial's charge controls seen on screen; Denial 0.7.5 build
 
@@ -2903,3 +2949,5 @@ Seen on the phone:
 | `tetris-0058` | 2026-12-16 | Track B kernel as `0057`, built-in initramfs is Phonewave's `image/init-boot --ramdisk` (`PHONEWAVE_RAMDISK`) | `boot_a` | boots; Phonewave's init mounts the tail from `boot_a`, roots `userdata`; same as `0057` otherwise |
 | `tetris-0059` | 2026-12-17 | as `0058` plus the panel's 60 Hz mode (perpetua patch 0046) | `boot_a` | boots; both modes offered, Denial switches 60/120 at run time (vblanks 59.6 / 119.2 Hz) |
 | `tetris-0060` | 2026-12-17 | as `0059` plus charge limit and bypass charging on `cmf-battery` (perpetua patch 0047) | `boot_a` | boots; thresholds and `inhibit-charge` switch the charge enable, through sysfs, UPower and deniald; `tetris-sleeptest` not started (ordering cycle) |
+| `tetris-0061` | 2026-12-18 | as `0060` plus always-on display switch `ambient` in the s6e8fc3x02 driver (perpetua patch 0048, stock AOD writes) | `boot_a` | boots; deniald blanks into AOD (switch Y, backlight 120), minute refreshes and wake without DSI errors; panel picture not seen |
+| `tetris-0062` | 2026-12-18 | as `0061` plus `denial/ambient-display.json` in the boot tail | `boot_a` | boots; profile copied to `/etc/denial` by tmpfiles; AOD cycle as 0061 |
