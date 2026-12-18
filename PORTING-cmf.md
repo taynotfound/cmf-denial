@@ -32,6 +32,16 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-18 late: reboot onto deniald 0.7.5 with tetris-0062 (AOD)
+
+Observed after `systemctl reboot` (USB, charging): `is-system-running` running, `denial 0.7.5-1.22` active,
+Wi-Fi connected, `wwan0at0` connected (lte, 5gnr): the "EPS stat 2" search seen on the 0062 boot before was gone by
+this boot. `denial-plugins status`: "Your plugins are running: denial_clock, denial_launcher, denial_pets,
+denial_top_bar, tetris_desktop". AOD on deniald 0.7.5, one cycle by uinput power press: blank, switch `Y`, backlight
+120; still `Y` after 70 s (one minute refresh); wake, switch `N`, backlight 1576. Journal: "waiting for the shell's
+picture look=Clock", no AOD or DSI errors; 3 × smithay "Failed to destroy old mode property blob" (WARN, not known to
+be new). Still not seen by eye: whether the clock is lit while blanked.
+
 ### 2026-12-18: always-on display (`tetris-0061`, `tetris-0062`)
 
 Source of the panel commands: Nothing's own stock driver, NothingOSS `android_kernel_device_modules_6.1_nothing_mt6878`,
