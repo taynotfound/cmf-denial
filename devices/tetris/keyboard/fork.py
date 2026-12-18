@@ -166,9 +166,10 @@ patch(glyphs,
        "        : stock;\n"),
       (re.escape("    return CustomPaint(\n      size: Size(height * _wifiWidth / _grid, height),"),
        "    final stock = CustomPaint(\n      size: Size(height * _wifiWidth / _grid, height),"),
-      (re.escape("        level: active ? levelOf(strength) : 0,\n        color: foreground,\n      ),\n    );\n"),
-       "        level: active ? levelOf(strength) : 0,\n        color: foreground,\n      ),\n    );\n"
-       "    return TetrisStatusGlyph.wifi(level: active ? levelOf(strength) : 0, height: height, color: foreground, stock: stock);\n"),
+      # Denial 0.7.4: the caller may pass the level already quantized (resolvedLevel).
+      (re.escape("      painter: _WifiPainter(level: resolvedLevel, color: foreground),\n    );\n"),
+       "      painter: _WifiPainter(level: resolvedLevel, color: foreground),\n    );\n"
+       "    return TetrisStatusGlyph.wifi(level: resolvedLevel, height: height, color: foreground, stock: stock);\n"),
       (re.escape("    return CustomPaint(\n      size: Size(height * _batteryWidth / _grid, height),"),
        "    final stock = CustomPaint(\n      size: Size(height * _batteryWidth / _grid, height),"),
       (re.escape("            : ShellMediaColors.contrastLight,\n      ),\n    );\n"),
@@ -507,8 +508,9 @@ bool tetrisTypeHere(ShellOskKeyIntent intent) {
 # App drawer: every installed app, not only those placed on home (with "New apps on home" off a new app got no
 # place and so was nowhere), and a search field over the list.
 patch("lib/src/launcher/widgets/home_app_drawer.dart",
-      (re.escape("import 'package:flutter/material.dart';\n"),
-       "import 'package:flutter/material.dart';\nimport 'package:flutter_riverpod/flutter_riverpod.dart';\n"),
+      # Denial 0.7.4 imports material_ui (Flutter's material widgets as a package) instead of flutter/material.
+      (re.escape("import 'package:material_ui/material_ui.dart';\n"),
+       "import 'package:material_ui/material_ui.dart';\nimport 'package:flutter_riverpod/flutter_riverpod.dart';\n"),
       (re.escape("class HomeAppDrawer extends StatefulWidget {"), "class HomeAppDrawer extends ConsumerStatefulWidget {"),
       (re.escape("  State<HomeAppDrawer> createState() => _HomeAppDrawerState();"),
        "  ConsumerState<HomeAppDrawer> createState() => _HomeAppDrawerState();"),

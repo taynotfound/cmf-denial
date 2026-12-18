@@ -24,6 +24,11 @@ as_tay() { runuser -u tay -- env HOME=$H XDG_RUNTIME_DIR=/run/user/1000 DBUS_SES
 # The manager builds from its own snapshot of the kit: our copy must name the same packages.
 as_tay denial-plugins prepare >/dev/null
 K=$(ls -dt $H/.local/state/denial/plugins/build-kits/*/runtime | head -1)
+# Denial 0.7.4/0.7.5 (issue denialwm/denial#451): the plugin manager wants gen/const_finder.dart.snapshot as a
+# compiler cache input, but Flutter 3.50.3 dropped const_finder and the kit ships none. An empty file passes.
+# shortcut: drop this once #451 is fixed upstream.
+F=$(dirname $K)/engine/out/denial_linux_arm64_release/gen/const_finder.dart.snapshot
+[ -e $F ] || as_tay sh -c "mkdir -p $(dirname $F) && touch $F"
 rm -rf $P && mkdir -p $(dirname $P)
 cp -r $K/plugins/denial_desktop $P
 python3 -I /root/keyboard/fork.py $P $K /root/keyboard/tetris_keyboard.dart /root/keyboard/tetris_pad_settings.dart /root/keyboard/tetris_lock.dart

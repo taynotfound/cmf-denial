@@ -32,6 +32,28 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-18: what Denial 0.7.4 (and its phone repo) broke: plugins, mobile data; new Wi-Fi joins
+
+Reported by the user after the 0.7.4 upgrade: plugins broken, no mobile data, can't join new Wi-Fi networks.
+(USB network was down after the night, so everything below went over Wi-Fi SSH.)
+
+- Plugins: `denial-plugins` stopped at "Preparing the release compiler" with "Missing compiler cache input:
+  .../engine/out/denial_linux_arm64_release/gen/const_finder.dart.snapshot". Upstream bug denialwm/denial#451 (open;
+  Denial's own 0.7.4-1 and 0.7.5-1 packages lack the file too; Flutter 3.50.3 dropped const_finder). An empty file
+  at that path in the user's build-kit copy passes; `tools/install-keyboard.sh` now creates it. Two `fork.py` anchors
+  moved in 0.7.4 (Wi-Fi glyph uses `resolvedLevel`; the drawer imports `material_ui`), fixed. Seen: build OK, "Your
+  plugins are running: ... tetris_desktop". The stale `cache/file-digests.json` was moved to `.073-stale` (not the
+  cause). Not seen on screen yet: the shell after the rebuild, the Gestures page.
+- Mobile data: `pacman -Syu` replaced Arch's `networkmanager` with `networkmanager-denial 1.58.1-1` (phonewave's
+  recipe, `Replaces: networkmanager`, required by `phonewave-image`), built with `-Dmodem_manager=false`: no wwan
+  plugin ("'wwan' plugin not available; creating generic device"), the `mobile` profile unloadable ("no such
+  connection profile"). ModemManager meanwhile re-created the modem on every resume (modem2595 by the evening) and
+  nobody enabled it. Fix: `tools/build-nm.sh` builds the same recipe on the phone with ModemManager, pkgrel 1.1.
+- New Wi-Fi: two join attempts to one access point: "4-Way Handshake failed - pre-shared key may be incorrect"
+  (reason WRONG_KEY), then association rejects (status 16) on the retries; known networks still connect. Guess: a
+  wrong or mistyped password (keyboard plugin was down, so the stock keyboard was in use), not the update. Not
+  reproduced: that network is not in range now.
+
 ### 2026-12-17 late: mobile data after boot (ModemManager patch); Gestures (CMF) page written
 
 Cause, from the journal of the `tetris-0060` boot: NetworkManager's `mobile` connection asks for IPv4 and IPv6;
