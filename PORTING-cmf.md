@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0062` (Track B, linux-perpetua 7.3 with perpetua patches up to 0048, always-on display switch; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0061` (Track B, linux-perpetua 7.3 with perpetua patches up to 0048, always-on display switch unused: AOD shows bars in video mode; Phonewave early userspace) is on `boot_a` (0062 still running until the next reboot), phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -31,6 +31,18 @@ Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-1
 patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-18 late: AOD shows bars; back to `tetris-0061`
+
+Seen by the user: with tetris-0062 blanked into AOD (switch `Y`, backlight 120) the panel shows **bars**, no clock.
+Matches the earlier guess (2026-12-15 Home clock entry): the stock AOD writes are for DSI command mode, and our
+panel runs in video mode, so once deniald turns the output off the panel has no frame to keep. AOD is off again:
+`/etc/denial/ambient-display.json` moved to `/root/ambient-display.json.off` (applies from the next blank), and
+`tetris-0061` (same kernel, no profile in the boot tail) flashed back to `boot_a` (read back equal, `fc412375…`), so
+a reboot does not bring the profile back. Not rebooted yet: still on 0062 until the next reboot.
+Next for AOD (not started): a run-time video to command mode switch in the mainline MediaTek DSI driver (stock's
+`panel_doze_get_mode_flags`), or keeping the DSI link streaming at a low rate while ambient is set. Kernel work of its
+own; patch 0048 stays (harmless while no profile sets the switch).
 
 ### 2026-12-18 late: reboot onto deniald 0.7.5 with tetris-0062 (AOD)
 
@@ -2960,4 +2972,4 @@ Seen on the phone:
 | `tetris-0059` | 2026-12-17 | as `0058` plus the panel's 60 Hz mode (perpetua patch 0046) | `boot_a` | boots; both modes offered, Denial switches 60/120 at run time (vblanks 59.6 / 119.2 Hz) |
 | `tetris-0060` | 2026-12-17 | as `0059` plus charge limit and bypass charging on `cmf-battery` (perpetua patch 0047) | `boot_a` | boots; thresholds and `inhibit-charge` switch the charge enable, through sysfs, UPower and deniald; `tetris-sleeptest` not started (ordering cycle) |
 | `tetris-0061` | 2026-12-18 | as `0060` plus always-on display switch `ambient` in the s6e8fc3x02 driver (perpetua patch 0048, stock AOD writes) | `boot_a` | boots; deniald blanks into AOD (switch Y, backlight 120), minute refreshes and wake without DSI errors; panel picture not seen |
-| `tetris-0062` | 2026-12-18 | as `0061` plus `denial/ambient-display.json` in the boot tail | `boot_a` | boots; profile copied to `/etc/denial` by tmpfiles; AOD cycle as 0061 |
+| `tetris-0062` | 2026-12-18 | as `0061` plus `denial/ambient-display.json` in the boot tail | `boot_a` | boots; profile copied to `/etc/denial` by tmpfiles; AOD cycle as 0061; user saw bars, not a clock (video mode); replaced by 0061 |
