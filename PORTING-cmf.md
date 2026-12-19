@@ -32,6 +32,38 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: AOD fix looked into; no kernel fix found, no image built (`tetris-0063` not used)
+
+Desk work only. The phone was not touched.
+Read: NothingOSS `android_kernel_device_modules_6.1_nothing_mt6878` (`out/nothing-device-modules`, Tetris-B4.1)
+`panel-samsung-s6e8fc3x02.c`, `panel-samsung-s68fc01-vdo-aod.c`, `mediatek_v2/mtk_dsi.c`, `mtk_aod_scp.c`; perpetua's
+`rm692h5`, `ams643ag01`, `nt37706`, `s6e8fc0-m1906f9`; Denial 0.7.5 `ambient_display.rs`.
+
+Facts from the sources:
+- Stock s6e8fc3x02 leaves `doze_get_mode_flags = NULL`. Its old copy is commented out, and its AOD enter and exit
+  bodies are commented out too, still in Nothing OS 4.1. `mtk_dsi.c` comments that `doze_get_mode_flags` says
+  "if there has CV switch in Doze mode". So this panel's AOD, as Nothing drafted it, has no switch to command mode.
+  The host keeps streaming video in DOZE (`mtk_output_en_doze_switch` runs with the output still enabled).
+- The stock AOD writes for this panel hold no interface-mode or self-refresh register. They only change brightness
+  and voltage pages (`53 20`, `51 03 FF`, `B2`, `F4`, `B1`, `B6`, `B5`, `C3`, `F6`, `CD`, `B7 01`).
+- The one MediaTek video panel with a working AOD, `s68fc01-vdo-aod` ("add for ramless AOD"), is another DDI. It
+  uses its own registers (`F2 03`/`F2 0F` MIPI cmd/video, `FE 12`/`FE 10` internal VDO packet generation) and
+  `doze_area` windows in a small AOD memory. MediaTek's other ramless AOD, `mtk_aod_scp.c`, needs SCP firmware that
+  draws clock digits. Neither has a source for s6e8fc3x02.
+- Mainline/perpetua `mtk_dsi.c` and mtk_crtc have no command-mode frame path (no TE-triggered memory write).
+- Denial's AOD panels (`rm692h5`, `ams643ag01`, `nt37706`) are command-mode panels with GRAM.
+
+Conclusion (reasoned, not tested):
+- (a) A switch to command mode cannot be built from real sources. No source names the s6e8fc3x02 register that
+  puts its interface in command mode, or says it has a frame memory. Taking `s68fc01`'s `F2`/`FE` values would be
+  a guess.
+- (b) Keeping the link streaming is the only design the stock sources back. It needs Denial changes: no DPMS-off
+  while ambient, and the shell keeps drawing. It also rules out system sleep while AOD is up, because the mtk
+  suspend stops the pipe and the bars come back. That costs the sleep floor on battery. It is not a kernel-only
+  fix; it is not built.
+- No kernel image was built. Patch 0048 stays (harmless while no profile sets the switch). AOD stays off.
+  `tetris-0063` is still free.
+
 ### 2026-12-18 late: AOD shows bars; back to `tetris-0061`
 
 Seen by the user: with tetris-0062 blanked into AOD (switch `Y`, backlight 120) the panel shows **bars**, no clock.
