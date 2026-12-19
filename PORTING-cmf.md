@@ -32,6 +32,17 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: mobile data 45 s sooner after boot (no new image)
+
+The user: "Data doesn't connect" after the Power-held reboot out of the charger-mode boot. Observed: data was up at
+95 s (`wwan0at0` connected, lte+5gnr, 3/3 pings over the wwan link), the same as the last boots (100 s on -2 and -4):
+`tetris-modem-start`'s radio warm-up waited its full 60 s and logged "not registered" on all 6 boots checked, so
+ModemManager only started at about 74 s. The warm-up is now 16 s at most. Seen after a reboot: "radio warm-up: 16 s,
+not registered", data connected at 55 s on lte+5gnr, 2/2 pings. The theory behind the warm-up (LTE only after a second
+radio-on) is untouched; 16 s was enough for it once. The 60 s copy is in `/root/tetris-modem-start.60s` on the phone.
+Off-charging (entry below): the Power-held reboot worked (the user saw the phone boot; this boot has no "missing
+inherited MD" line). The unplug power-off is still untested.
+
 ### 2026-12-19: power-off on the charger came back broken; charging while off (`tetris-offcharge`, no new image)
 
 The user: "shutting down doesn't shut down", and Wi-Fi, Bluetooth and the modem were all broken after it.

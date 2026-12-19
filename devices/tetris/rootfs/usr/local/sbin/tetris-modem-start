@@ -138,11 +138,12 @@ at 'AT+CEMODE=2'
 # And LTE only comes with the second radio-on after a modem boot: the first one ends on 2G (EPS "unknown").
 # Guess: the modem picks its carrier profile (SBP) from the SIM during the first and applies it only at
 # the next; Android's RIL turns the radio off and on after a profile change. So: radio on once here, until
-# the first registration (60 s at most), then off; ModemManager turns it on again. AT+EFUN (the SIM
-# stacks) as ModemManager does: AT+CFUN=1 alone leaves the radio off.
+# the first registration (16 s at most), then off; ModemManager turns it on again. AT+EFUN (the SIM
+# stacks) as ModemManager does: AT+CFUN=1 alone leaves the radio off. It never registered within 60 s on
+# any boot logged (2026-12-17 to 19), and 16 s still gives LTE afterwards: data at 55 s instead of 100 s.
 at 'AT+EFUN=1'
 i=0
-while [ "$i" -lt 30 ]; do
+while [ "$i" -lt 8 ]; do
 	sleep 2; i=$((i + 1))
 	exec 3<>/dev/wwan0at0
 	printf 'AT+CREG?\r' >&3
