@@ -39,7 +39,9 @@ prefix` twice, registration stayed `idle` (never `registering`), signal 0 % for 
 did not help. The next plain reboot: connected on lte+5gnr at under a minute, no such warning. The boot before (also
 a normal one) had none either. Guess: a one-off SIM read failure at modem start; if it repeats, a modem restart
 (the debugfs FSM, entry 2026-12-17) is the next thing to try. Call audio (`tetris-speechd`, `tetris-callaudio`) is
-up and waits for a test call.
+up. Test call (incoming, answered in Denial): the user heard it and was heard ("WORKS FULLX"). speechd log:
+`call-start --rate 48000`, network codec EVS super-wideband (32 kHz, 24.4 kbit/s), IMS SIM1 registered (VoLTE), mute
+on and off, `call-stop`. No `device speaker` in the log: Speaker during a call is not yet seen.
 
 ### 2026-12-19: AOD skipped (user's decision)
 
