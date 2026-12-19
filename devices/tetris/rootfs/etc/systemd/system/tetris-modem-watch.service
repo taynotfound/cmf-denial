@@ -1,0 +1,12 @@
+[Unit]
+Description=Restart the modem once if it came up without reading the SIM (tetris-modem-watch)
+After=ModemManager.service tetris-modem.service
+Wants=ModemManager.service
+
+[Service]
+Type=oneshot
+ExecStart=/usr/local/sbin/tetris-modem-watch
+TimeoutStartSec=400
+
+[Install]
+WantedBy=multi-user.target

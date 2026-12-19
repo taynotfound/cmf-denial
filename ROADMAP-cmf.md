@@ -101,7 +101,7 @@ blocks the freezer. Power-off stays off. Asleep 60-70 mA, awake with the screen 
 
 1. A 24-hour run of normal use: no reset, no hung session, Wi-Fi and Bluetooth still up. The reference sometimes
    misses Wi-Fi or the modem on a cold boot.
-2. Known: Denial freezes on the saturation slider (set aside by the user); restarting `denial.service` during a
+2. Known: the saturation freeze stays fixed on 0.7.5 (patch 0002, checked 2026-12-19); one boot in five the modem does not read the SIM, `tetris-modem-watch` restarts it (not yet seen on a real one); restarting `denial.service` during a
    fingerprint verify leaves fprintd claimed (boot instead); Droidloom's shutdown can stall. Fixed: every shutdown waited
    90 s for the root console on `ttyGS0` (`tetris-0054` drops it; reboot now 2.5 s). Running: the 24-hour sampler.
 

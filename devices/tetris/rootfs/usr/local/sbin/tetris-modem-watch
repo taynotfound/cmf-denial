@@ -1,0 +1,74 @@
+#!/usr/bin/python3 -I
+"""tetris-modem-watch: restart the modem once if it came up without reading the SIM.
+
+On about one boot in five (PORTING 2026-12-19) ModemManager logs "could not load SIM identifier", the radio is on
+but registration stays "idle" with 0 % signal, and nothing short of a modem restart brings it back (a ModemManager
+disable/enable does not). Three minutes after ModemManager starts, this checks once: radio on, not registered, and
+that warning in this boot's log. Then it stops ModemManager, speechd and tetris-modem, stops the modem's FSM and
+starts them again (seen: LTE + 5G again 33 s later). Airplane mode (radio off) and a phone without a SIM are left
+alone; it never restarts more than once per boot.
+
+  tetris-modem-watch            run (from tetris-modem-watch.service)
+  tetris-modem-watch --selftest check the decision logic
+"""
+import re, subprocess, sys, time
+
+WAIT = 180
+FSM = "/sys/kernel/debug/d180000.mddriver/fsm"
+WARNING = "could not load SIM identifier"
+
+
+def wedged(status, warned):
+    """From `mmcli -m any` output and whether the SIM warning was logged: does the modem need a restart?"""
+    fields = {}
+    for line in re.sub(r"\x1b\[[0-9;]*m", "", status).splitlines():
+        if ":" in line:
+            k, v = line.split("|", 1)[-1].split(":", 1)
+            fields.setdefault(k.strip(), v.strip())
+    return (warned and fields.get("power state") == "on"
+            and fields.get("state") in ("enabled", "searching")
+            and fields.get("registration") in ("idle", "searching", None))
+
+
+def run(*cmd):
+    return subprocess.run(cmd, capture_output=True, text=True).stdout
+
+
+def log(msg):
+    print(f"tetris-modem-watch: {msg}", flush=True)
+
+
+def main():
+    time.sleep(WAIT)
+    status = run("mmcli", "-m", "any")
+    warned = WARNING in run("journalctl", "-b", "-u", "ModemManager", "-o", "cat", "--no-pager", "-g", WARNING)
+    if not wedged(status, warned):
+        log("modem fine" if "registered" in status or "connected" in status else "nothing to do")
+        return 0
+    log("radio on, SIM not read, not registered: restarting the modem")
+    subprocess.run(["systemctl", "stop", "ModemManager", "tetris-speechd", "tetris-modem"])
+    with open(FSM, "w") as f:
+        f.write("stop")
+    time.sleep(2)
+    subprocess.run(["systemctl", "start", "tetris-modem"], check=True)
+    subprocess.run(["systemctl", "start", "tetris-speechd", "ModemManager"])
+    log("modem restarted")
+    return 0
+
+
+def selftest():
+    bad = "  Status   |          state: enabled\n           |    power state: on\n           |   registration: idle\n"
+    good = bad.replace("enabled", "connected").replace("idle", "home")
+    plane = bad.replace("power state: on", "power state: low")
+    assert wedged(bad, True)
+    assert wedged(bad.replace("enabled", "\x1b[32menabled\x1b[0m"), True)
+    assert not wedged(bad, False)
+    assert not wedged(good, True)
+    assert not wedged(plane, True)
+    assert not wedged("", True)
+    print("ok")
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(selftest() if sys.argv[1:] == ["--selftest"] else main())

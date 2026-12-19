@@ -32,6 +32,28 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: saturation freeze checked on 0.7.5; slow shutdowns; modem without SIM: `tetris-modem-watch` (no new image)
+
+Saturation freeze: the bar now sits in the shade's Display panel (long-press on brightness), "Color". Our patch 0002
+(`topology_draining`) is in the installed `denial 0.7.5-1.22` (upstream 0.7.5 does not have it). Driven through the
+control socket the way the bar drives it: 300 `color.grade.set` with `save: false` at ~60 per second (saturation
+swinging -0.8..0.8), then saturation 0 saved again. Seen: none refused, deniald answered `color.grade.get` right
+after, its CPU 69 ticks/s during and back to its idle 21-25 ticks/s 3 s later, no rescan lines in the log. Not done
+by finger: the UI attempt lost the Display panel and landed in another app (no call made; checked).
+
+Shutdowns (time from "System is rebooting/powering off" to the journal's end): 0.8-1.7 s on 6 boots; 15.8 s on -9 and
+-1, both spent on ModemManager's AT port timeouts. The unit order is right (ModemManager stops before
+tetris-modem). Both are the boots where the modem never registered (below). Droidloom does not delay shutdown now.
+
+Modem without SIM: `could not load SIM identifier`, registration `idle`, 0 % signal on -9 (12-18) and -1 (today):
+two of about ten boots since the setup settled; how the previous boot ended does not predict it (-10 and -14 ended by
+sysrq, -2 and -7 were charger boots; only -10 and -2 were followed by it). Tested on a healthy modem: stop
+ModemManager, tetris-speechd and tetris-modem, `echo stop` to the FSM, start them again: connected on lte+5gnr after
+33 s (the warm-up registered in 2 s). New `tetris-modem-watch` (rootfs, enabled, oneshot): 3 min after ModemManager,
+if the radio is on, not registered and this boot logged the SIM warning, it does that restart once. Seen: selftest,
+the decision on this boot's live `mmcli` output (connected: no; the same made idle: yes), and a run that logged
+"modem fine". Not seen: a real wedged boot recovered by it.
+
 ### 2026-12-19: stability from the journal (no new image)
 
 The phone's persistent journal (1.9 GB) holds 30 boots from 2026-12-16 15:26. Read per boot: length, last lines,
