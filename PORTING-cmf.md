@@ -32,6 +32,14 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: proximity in a call, from the log (no new image)
+
+The incoming call at 17:44 (heard both ways, "WORKS FULLX"): 1 s after it went active deniald claimed the proximity
+sensor from steinerd, then logged `call_proximity: turned the screen off: the phone is at the ear` (17:44:24),
+`lit the screen` (17:44:31), off again (17:44:41), lit (17:44:44), and the call ended 17:44:45. Seen in the log only;
+the user, with the phone at the ear, did not see the panel. Screen-off itself is the same DPMS path seen many times.
+ROADMAP: sensors 3 of 3, score 96 %.
+
 ### 2026-12-19: the user's checks outdoors (no new image)
 
 User, 2026-12-19: brightness outdoors was good; live positions seemed to work (GNSS in an app); Android apps work

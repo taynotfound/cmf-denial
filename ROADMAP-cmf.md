@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**95 % under Denial** (`tetris-0061`, 2026-12-19). Open: one point each in stability, sleep, cellular, camera and sensors.
+**96 % under Denial** (`tetris-0061`, 2026-12-19). Open: one point each in stability, sleep, cellular and camera.
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -27,7 +27,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 4 | earbuds: A2DP music and HFP calls (mic through BTCVSD + cmf-btsco) seen working |
 | Camera | 5 | 4 | rear and front photos in Denial's camera app through braun (V4L2 driver, Vulkan path); colour from the stock tuning ("Colors are okay", user); tap to focus near and far ("Both sharp", user) in the factory focus range; no lens shading, no GPU path, no automatic refocus, dim photos 0.6 EV under; autofocus refocuses a little by itself (user, 2026-12-19), not yet reliably |
-| Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
+| Sensors (rotation, light, proximity) | 3 | 3 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd; in the call of 2026-12-19 17:44 deniald turned the screen off at the ear twice and lit it again each time (its log) |
 | Location (GNSS) | 2 | 2 | missing (Titan 2 has it). Ours: fix seen in mnld's NMEA 2026-12-16 (up to 26 satellites, first fix 45 s cold, 5 s warm); Android path tested with a replayed recording (tetris-location, Vela Maps): live outdoor fix in an app not seen; live positions in an app outdoors seemed to work (user, 2026-12-19) |
 | Fingerprint | 2 | 2 | missing (Titan 2 has a route) |
 | Android apps (Droidloom) | 4 | 4 | n/a. Ours: apps work as far as Droidloom lets them (user, 2026-12-19) |
