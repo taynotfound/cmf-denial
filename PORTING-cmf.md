@@ -32,6 +32,21 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: Silent mute, second try: hapticd pointed at a dummy vibrator
+
+The user: still vibrates with Silent on. Observed: hapticd writes the motor's `gain` itself on every play
+(`intensity × gain_max`, read 127 right after a `Vibrate` with gain set to 0), so the gain approach below never
+worked. Now `cmf-power.py`, while Do Not Disturb and "Silent stops all vibration" are on, moves
+`/etc/hapticd/config.json` to `config.json.cmf-unmuted`, writes one that points the `builtin` sysfs device at
+`/run/cmf-power/novibrator` (plain files `duration`, `activate`, `gain`) and restarts hapticd; afterwards the file
+goes back and hapticd restarts again. Callers still get a normal answer. Seen: muted, a 300 ms `Vibrate` landed in
+the dummy (`duration` 300); switch off: the original config back, a `Vibrate` set the real gain to 127; switch on
+again: muted. After a reboot while muted the dummy folder is made again and hapticd restarted. Not covered: the alarm
+(`tetris-clock-helper.py` writes `/sys/class/leds/vibrator` directly), which keeps vibrating through Silent like on
+other phones. Not yet felt by hand.
+Also reported: the Assistant's bar (bottom-left pill, fork.py) is gone since the 0.7.5 plugin rebuild. fork.py's
+anchor still matches and the widget code is unchanged; not diagnosed (phone locked, no screenshot).
+
 ### 2026-12-19: Silent stops all vibration (Sound (CMF), no new image)
 
 The user: "the silent option doesn't turn off vibration", meaning both touches/keys and notifications/calls.

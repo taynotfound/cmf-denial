@@ -8,8 +8,10 @@ Denial settings (plugins["tetris_power.*"]) and the battery, and while the mode 
     the rate it had when the mode ends (unless the user picked another rate meanwhile).
 The mode is on when its switch is, or, with "Turn on automatically", while the phone runs from its
 battery at or under that level. Plugging in ends the automatic part.
-It also keeps the vibration motor still while Do Not Disturb is on (Settings → Sound (CMF)): the haptic_rt driver's
-gain goes to 0, so every vibration is muted whoever asks hapticd for it, and back to what it was afterwards.
+It also keeps the vibration motor still while Do Not Disturb is on (Settings → Sound (CMF)): hapticd's "builtin"
+device is pointed at a folder of plain files and hapticd restarted, so every vibration anyone asks hapticd for goes
+nowhere (callers still get an answer); afterwards /etc/hapticd/config.json is put back. The motor's own gain is no
+use: hapticd writes it on every play. The alarm (tetris-clock-helper) drives the motor directly and still vibrates.
 
   cmf-power.py            run
   cmf-power.py --selftest check the decision logic
@@ -23,8 +25,9 @@ BATTERY = "/sys/class/power_supply/cmf-battery"
 LOW_HZ = 60000
 CTL = "/usr/local/lib/cmf-power/denial-ctl.py"
 SAVED_HZ = "/run/cmf-power.hz"  # the rate to go back to, kept across restarts of this service
-GAIN = "/sys/class/leds/vibrator/gain"  # haptic_rt; reads "gain = 76"
-SAVED_GAIN = "/run/cmf-power.gain"
+HAPTICD = "/etc/hapticd/config.json"
+HAPTICD_SAVED = "/etc/hapticd/config.json.cmf-unmuted"  # the user's file while muted; survives a reboot
+NOVIBRATOR = "/run/cmf-power/novibrator"
 
 # The same defaults as the options in tetris_lock.dart.
 DEFAULTS = {"tetris_power.on": False, "tetris_power.auto": "off", "tetris_power.refresh": True, "tetris_power.cpu": True,
@@ -114,29 +117,31 @@ def limits(on, cpu):
         write(f"{GPU}/max_freq", GPU_CAP if on and cpu else max(map(int, top)))
 
 
-def gain():
-    v = read(GAIN, "").split("=")[-1].strip()
-    return int(v) if v.isdigit() else None
+def muted_config():
+    return json.dumps({"default_device": "builtin", "devices": [
+        {"id": "builtin", "backend": "sysfs", "path": NOVIBRATOR, "gain": "gain", "gain_max": 127}]})
 
 
 def vibration(mute):
-    """Motor gain 0 while muted; the gain from before afterwards (kept in /run across restarts)."""
-    now = gain()
-    if now is None:
-        return
-    saved = read(SAVED_GAIN)
+    """Point hapticd at NOVIBRATOR while muted, at the real motor otherwise; restart it on a change."""
+    muted = os.path.exists(HAPTICD_SAVED)
+    created = False  # after a reboot while muted: hapticd started before the folder was back
     if mute:
-        if saved is None and now != 0:
-            write(SAVED_GAIN, now)
-        if now != 0:
-            write(GAIN, 0)
-    elif saved is not None:
-        if saved.isdigit() and now == 0:
-            write(GAIN, saved)
-        try:
-            os.unlink(SAVED_GAIN)
-        except OSError:
-            pass
+        created = not os.path.isdir(NOVIBRATOR)
+        os.makedirs(NOVIBRATOR, exist_ok=True)
+        for f in ("duration", "activate", "gain"):
+            if not os.path.exists(f"{NOVIBRATOR}/{f}"):
+                write(f"{NOVIBRATOR}/{f}", 0)
+    if mute == muted and not created and not (mute and read(HAPTICD) != muted_config()):
+        return
+    if mute:
+        if not muted:
+            os.replace(HAPTICD, HAPTICD_SAVED) if os.path.exists(HAPTICD) else write(HAPTICD_SAVED, "{}")
+        write(HAPTICD, muted_config())
+    else:
+        os.replace(HAPTICD_SAVED, HAPTICD)
+    subprocess.run(["systemctl", "restart", "hapticd.service"], check=False)
+    print(f"cmf-power: vibration {'muted' if mute else 'back'}", flush=True)
 
 
 def main():
