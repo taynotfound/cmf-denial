@@ -103,8 +103,9 @@ blanked. Power held 1 s: `systemctl reboot` (normal boot with modem). Charger un
 
 Seen on the phone: `systemctl poweroff` with the USB cable in, back up 30 s later; the service logged "charger boot
 (charger online, no modem from LK)" at 6.4 s, `denial.service` had no journal entries at all that boot (never
-started), backlight 0, fb0 blank 1, the loop active. Battery 100 %, "Not charging". Not yet seen: the Power-held
-reboot and the unplug power-off (need hands on the phone); what the panel shows during the dark boot.
+started), backlight 0, fb0 blank 1, the loop active. Battery 100 %, "Not charging". Later seen by the user: Power
+held reboots normally (modem, Wi-Fi, BT back), and unplugging during the dark charger boot powers off and it stays
+off. Not seen: what the panel shows during the dark boot.
 
 ### 2026-12-19: AOD fix looked into; no kernel fix found, no image built (`tetris-0063` not used)
 
