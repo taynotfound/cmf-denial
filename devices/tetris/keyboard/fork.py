@@ -89,9 +89,9 @@ patch("lib/src/core/denial_shell.dart",
        "import '../widgets/fingerprint_mark.dart';\n"
        "import '../widgets/osk/tetris_keyboard.dart' show TetrisKeyboardSettings;\n"
        "import '../widgets/osk/tetris_pad_settings.dart' show TetrisPadSettings;\n"
-       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings, TetrisStyleSettings, TetrisHomeClockSettings, TetrisPowerSettings, TetrisGesturesSettings, TetrisTestsSettings, TetrisPrivacySettings, tetrisPrivacyProvider, TetrisHotspotSettings, tetrisHotspotProvider;\n"),
+       "import '../widgets/lock/tetris_lock.dart' show TetrisLockSettings, TetrisStyleSettings, TetrisHomeClockSettings, TetrisPowerSettings, TetrisGesturesSettings, TetrisSoundSettings, TetrisTestsSettings, TetrisPrivacySettings, tetrisPrivacyProvider, TetrisHotspotSettings, tetrisHotspotProvider;\n"),
       (re.escape("pages: settingsPages,"),
-       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisStyleSettings(), const TetrisLockSettings(), const TetrisHomeClockSettings(), const TetrisPowerSettings(), const TetrisGesturesSettings(), TetrisPrivacySettings(ref.watch(tetrisPrivacyProvider)), TetrisHotspotSettings(ref.watch(tetrisHotspotProvider), ref.watch(tetrisPrivacyProvider)), const TetrisTestsSettings(), ...settingsPages],"))
+       "pages: [const TetrisKeyboardSettings(), const TetrisPadSettings(), const TetrisStyleSettings(), const TetrisLockSettings(), const TetrisHomeClockSettings(), const TetrisPowerSettings(), const TetrisGesturesSettings(), const TetrisSoundSettings(), TetrisPrivacySettings(ref.watch(tetrisPrivacyProvider)), TetrisHotspotSettings(ref.watch(tetrisHotspotProvider), ref.watch(tetrisPrivacyProvider)), const TetrisTestsSettings(), ...settingsPages],"))
 
 # Our quick tiles, before the ones plugins bring.
 patch("lib/src/features/default_shell/default_shell_app.dart",

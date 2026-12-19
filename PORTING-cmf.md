@@ -32,6 +32,20 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: Silent stops all vibration (Sound (CMF), no new image)
+
+The user: "the silent option doesn't turn off vibration", meaning both touches/keys and notifications/calls.
+Facts: Denial's Silent tile is Do Not Disturb (`notifications.doNotDisturb`); it holds back notification sound and
+vibration but not touch/key haptics. Every vibration goes through `hapticd` (`org.hapticd`, sysfs vibrator
+`builtin`), which has no mute. The haptic_rt driver has `/sys/class/leds/vibrator/gain` (76 at boot).
+New: `cmf-power.py` (root, every 5 s) sets that gain to 0 while Do Not Disturb is on and
+`tetris_sound.silent_vibration` (Settings → Sound (CMF), "Silent stops all vibration", default on) is set; the gain
+from before is kept in `/run/cmf-power.gain` and written back afterwards.
+Seen: with DND on, gain 0 (saved 76); switch off in settings.json: gain 76 again within 7 s; switch back to default:
+gain 0. The driver takes gain 0 (reads back "gain = 0"; hapticd `Vibrate` returns normally). Not yet felt by hand:
+that the motor is really still at gain 0; the Sound (CMF) page built ("Your plugins are running") but not seen on
+screen.
+
 ### 2026-12-19: mobile data 45 s sooner after boot (no new image)
 
 The user: "Data doesn't connect" after the Power-held reboot out of the charger-mode boot. Observed: data was up at

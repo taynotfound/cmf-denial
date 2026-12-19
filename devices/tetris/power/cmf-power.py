@@ -8,6 +8,8 @@ Denial settings (plugins["tetris_power.*"]) and the battery, and while the mode 
     the rate it had when the mode ends (unless the user picked another rate meanwhile).
 The mode is on when its switch is, or, with "Turn on automatically", while the phone runs from its
 battery at or under that level. Plugging in ends the automatic part.
+It also keeps the vibration motor still while Do Not Disturb is on (Settings → Sound (CMF)): the haptic_rt driver's
+gain goes to 0, so every vibration is muted whoever asks hapticd for it, and back to what it was afterwards.
 
   cmf-power.py            run
   cmf-power.py --selftest check the decision logic
@@ -21,9 +23,12 @@ BATTERY = "/sys/class/power_supply/cmf-battery"
 LOW_HZ = 60000
 CTL = "/usr/local/lib/cmf-power/denial-ctl.py"
 SAVED_HZ = "/run/cmf-power.hz"  # the rate to go back to, kept across restarts of this service
+GAIN = "/sys/class/leds/vibrator/gain"  # haptic_rt; reads "gain = 76"
+SAVED_GAIN = "/run/cmf-power.gain"
 
 # The same defaults as the options in tetris_lock.dart.
-DEFAULTS = {"tetris_power.on": False, "tetris_power.auto": "off", "tetris_power.refresh": True, "tetris_power.cpu": True}
+DEFAULTS = {"tetris_power.on": False, "tetris_power.auto": "off", "tetris_power.refresh": True, "tetris_power.cpu": True,
+            "tetris_sound.silent_vibration": True}
 
 
 def wanted(opts, capacity, discharging):
@@ -62,11 +67,13 @@ def session_user():
 
 
 def options(user):
-    opts = dict(DEFAULTS)
+    opts = dict(DEFAULTS, dnd=False)
     try:
         with open(os.path.join(user.pw_dir, ".config/denial/settings.json")) as f:
-            plugins = json.load(f).get("plugins", {})
-    except (OSError, ValueError):
+            settings = json.load(f)
+        plugins = settings.get("plugins", {})
+        opts["dnd"] = settings.get("notifications", {}).get("doNotDisturb") is True
+    except (OSError, ValueError, AttributeError):
         return opts
     for key, default in DEFAULTS.items():
         value = plugins.get(key)
@@ -107,6 +114,31 @@ def limits(on, cpu):
         write(f"{GPU}/max_freq", GPU_CAP if on and cpu else max(map(int, top)))
 
 
+def gain():
+    v = read(GAIN, "").split("=")[-1].strip()
+    return int(v) if v.isdigit() else None
+
+
+def vibration(mute):
+    """Motor gain 0 while muted; the gain from before afterwards (kept in /run across restarts)."""
+    now = gain()
+    if now is None:
+        return
+    saved = read(SAVED_GAIN)
+    if mute:
+        if saved is None and now != 0:
+            write(SAVED_GAIN, now)
+        if now != 0:
+            write(GAIN, 0)
+    elif saved is not None:
+        if saved.isdigit() and now == 0:
+            write(GAIN, saved)
+        try:
+            os.unlink(SAVED_GAIN)
+        except OSError:
+            pass
+
+
 def main():
     active = False
     saved = read(SAVED_HZ)
@@ -117,6 +149,7 @@ def main():
         opts = options(user) if user else dict(DEFAULTS)
         cap = read(f"{BATTERY}/capacity")
         on = wanted(opts, int(cap) if cap else None, read(f"{BATTERY}/status") == "Discharging")
+        vibration(opts.get("dnd", False) and opts["tetris_sound.silent_vibration"])
         state = (on, opts["tetris_power.cpu"])
         if state != applied:
             limits(*state)
@@ -144,6 +177,7 @@ def main():
 
 def selftest():
     o = dict(DEFAULTS)
+    assert o["tetris_sound.silent_vibration"]
     assert not wanted(o, 10, True)
     assert wanted(o | {"tetris_power.on": True}, 90, False)
     a = o | {"tetris_power.auto": "20"}

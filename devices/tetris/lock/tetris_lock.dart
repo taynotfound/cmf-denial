@@ -428,6 +428,29 @@ final class TetrisGesturesSettings implements ShellSettingsPage {
   ];
 }
 
+/// Settings → Sound (CMF): cmf-power.py (devices/tetris/power, root) sets the vibration motor's gain to 0 while
+/// Do Not Disturb (the Silent tile) is on, so nothing vibrates: touches, keys, notifications and calls alike.
+const tetrisSoundSilentVibration = SwitchOption('tetris_sound.silent_vibration', initial: true);
+
+final class TetrisSoundSettings implements ShellSettingsPage {
+  const TetrisSoundSettings();
+
+  @override
+  String get id => 'tetris_sound.settings';
+
+  @override
+  String title(BuildContext context) => 'Sound (CMF)';
+
+  @override
+  List<SettingsRow> rows(BuildContext context) => const [
+    SettingsRow(
+      tetrisSoundSilentVibration,
+      label: 'Silent stops all vibration',
+      description: 'While Silent (Do Not Disturb) is on, the motor stays still: touches, keys, notifications and calls',
+    ),
+  ];
+}
+
 /// Settings → Privacy (CMF): tetris-privacy's kill switches (devices/tetris/privacy, org.tetris.Privacy1 on the
 /// system bus). Each switch is a plugin option so Settings can draw it; [_Privacy] sends a change to the daemon
 /// and sets the option back to what the daemon reports, so the switch shows the real state.

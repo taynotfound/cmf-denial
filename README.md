@@ -54,6 +54,8 @@ unchanged. `tetris-callaudio` serves `org.callaudio` so the call screen's speake
 | Home clock (CMF) | The dot clock on the home screen |
 | Style (CMF) | Orange or wallpaper accent, launch animation, edge light, dot icons; Calls, Messages and Contacts in the CMF look (dot type, unread dots, avatars mono, accent or colour) |
 | Power (CMF) | Low power mode: CPU and GPU caps, 60 Hz panel, on at a battery level of your choice |
+| Gestures (CMF) | Face down for Do Not Disturb, chop twice for the torch |
+| Sound (CMF) | Silent (Do Not Disturb) stops all vibration: touches, keys, notifications and calls |
 | Privacy (CMF) | Switches that turn the driver off, not just the permission (see below) |
 | Hotspot (CMF) | Wi-Fi hotspot beside the phone's own Wi-Fi (Denial's Hotspot row has no backend yet): name, password, 2.4 or 5 GHz, devices connected; quick tile |
 
