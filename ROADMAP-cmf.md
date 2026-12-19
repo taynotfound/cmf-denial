@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**92 % under Denial** (`tetris-0061`, 2026-12-19). Open: one point each in display, stability, sleep, cellular, camera, sensors, GNSS and Android apps.
+**95 % under Denial** (`tetris-0061`, 2026-12-19). Open: one point each in stability, sleep, cellular, camera and sensors.
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -14,7 +14,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 |---|---|---|---|
 | Boot and startup | 6 | 6 | works: LK → shim → 7.2, `boot_a`, dual boot menu |
 | CPU, memory, storage | 4 | 4 | works: UFS, microSD, root in a pinned file in `/data` |
-| Display | 8 | 7 | works: mediatek-drm + DSI, backlight |
+| Display | 8 | 8 | works: mediatek-drm + DSI, backlight; brightness outdoors fine (user, 2026-12-19) |
 | GPU (Panthor, GLES + PanVK) | 6 | 6 | works: Panthor + Mesa 26.3, Phosh GLES2 |
 | Denial shell and Settings | 6 | 6 | n/a (needs Vulkan for Settings). Ours: every Settings page opened on the phone 2026-12-19 (26 pages, live values; Accessibility, Updates, Monitor, Hotspot and Lights are hidden or unavailable upstream) |
 | Touch and buttons | 5 | 5 | works: FT3519, Power/Vol; everything seen working (user, 2026-12-14) |
@@ -26,11 +26,11 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Microphone, earpiece, headset | 4 | 4 | phone mic works in Discord calls (user, 2026-12-14); earpiece and mic in a VoLTE call heard both ways (user, 2026-12-19); Speaker during a call heard (user, 2026-12-19) |
 | Wi-Fi | 5 | 5 | works (vendor gen4m, out of tree) |
 | Bluetooth | 4 | 4 | earbuds: A2DP music and HFP calls (mic through BTCVSD + cmf-btsco) seen working |
-| Camera | 5 | 4 | rear and front photos in Denial's camera app through braun (V4L2 driver, Vulkan path); colour from the stock tuning ("Colors are okay", user); tap to focus near and far ("Both sharp", user) in the factory focus range; no lens shading, no GPU path, no automatic refocus, dim photos 0.6 EV under |
+| Camera | 5 | 4 | rear and front photos in Denial's camera app through braun (V4L2 driver, Vulkan path); colour from the stock tuning ("Colors are okay", user); tap to focus near and far ("Both sharp", user) in the factory focus range; no lens shading, no GPU path, no automatic refocus, dim photos 0.6 EV under; autofocus refocuses a little by itself (user, 2026-12-19), not yet reliably |
 | Sensors (rotation, light, proximity) | 3 | 2 | rotation seen right under Denial; automatic brightness seen working under Denial (user); proximity near/far seen in steinerd, not yet in a call |
-| Location (GNSS) | 2 | 1 | missing (Titan 2 has it). Ours: fix seen in mnld's NMEA 2026-12-16 (up to 26 satellites, first fix 45 s cold, 5 s warm); Android path tested with a replayed recording (tetris-location, Vela Maps): live outdoor fix in an app not seen |
+| Location (GNSS) | 2 | 2 | missing (Titan 2 has it). Ours: fix seen in mnld's NMEA 2026-12-16 (up to 26 satellites, first fix 45 s cold, 5 s warm); Android path tested with a replayed recording (tetris-location, Vela Maps): live outdoor fix in an app not seen; live positions in an app outdoors seemed to work (user, 2026-12-19) |
 | Fingerprint | 2 | 2 | missing (Titan 2 has a route) |
-| Android apps (Droidloom) | 4 | 3 | n/a |
+| Android apps (Droidloom) | 4 | 4 | n/a. Ours: apps work as far as Droidloom lets them (user, 2026-12-19) |
 | USB to a computer (network, serial) | 2 | 2 | works: ACM serial |
 | Official Denial image (perpetua + phonewave) | 2 | 2 | n/a. Ours: linux-perpetua 7.3 kernel with Phonewave's own early userspace (`image/init-boot`) as its initramfs (`tetris-0058`) boots Phonewave's published root and Denial, everything up as on `tetris-0057`. Local build; the PRs on linux-perpetua and Phonewave are Track C |
 

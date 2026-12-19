@@ -32,6 +32,12 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: the user's checks outdoors (no new image)
+
+User, 2026-12-19: brightness outdoors was good; live positions seemed to work (GNSS in an app); Android apps work
+as far as Droidloom can; autofocus refocuses "a little" by itself. ROADMAP: display 8 of 8, GNSS 2 of 2, Android
+apps 4 of 4, camera stays 4 of 5 (refocus not reliable yet). Score 95 %.
+
 ### 2026-12-19: every Settings page looked at (no new image)
 
 Settings opens a page from its command line (`denial-settings <page>`). Each id from the catalog was opened in turn
