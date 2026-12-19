@@ -44,8 +44,13 @@ the dummy (`duration` 300); switch off: the original config back, a `Vibrate` se
 again: muted. After a reboot while muted the dummy folder is made again and hapticd restarted. Not covered: the alarm
 (`tetris-clock-helper.py` writes `/sys/class/leds/vibrator` directly), which keeps vibrating through Silent like on
 other phones. Not yet felt by hand.
-Also reported: the Assistant's bar (bottom-left pill, fork.py) is gone since the 0.7.5 plugin rebuild. fork.py's
-anchor still matches and the widget code is unchanged; not diagnosed (phone locked, no screenshot).
+Also reported: the Assistant's bar (bottom-left pill, fork.py) is gone since the 0.7.5 plugin rebuild. Seen
+(bottom strip screenshot): the pill was drawn half off the left edge, and a swipe up from it did nothing. 0.7.5 made
+`edgePanelGestureRect` the keyboard pill's own width centred in its corner, not the whole corner, and the shell
+takes touches only inside its input region (`reference_input_layout_coordinator.dart`), which never held our area.
+fork.py now mirrors the keyboard pill's rect to the left for the pill and adds that rect to the input region; the
+pill is coloured by `SampledInk` like 0.7.5's own pills. Seen: three matching pills; an injected swipe up from the
+left one launched `tetris-assistant` (deniald "launched application"), before the region patch it did not.
 
 ### 2026-12-19: Silent stops all vibration (Sound (CMF), no new image)
 

@@ -356,6 +356,13 @@ patch("lib/src/widgets/mobile_volume_hud.dart",
       (re.escape("                onPointerCancel: (event) =>\n                    _pointerUp(event, rest, Offset.zero),\n              ),\n            ),\n          ),\n        ),\n"),
        "                onPointerCancel: (event) =>\n                    _pointerUp(event, rest, Offset.zero),\n              ),\n            ),\n          ),\n        ),\n        Positioned.fill(child: TetrisVolumeExtras(rest: rest, shown: _motion.shown, onUse: _armHide, onHold: (hold) { _extrasOpen = hold; if (hold) { _hideTimer?.cancel(); } else { _armHide(); } })),\n"))
 
+# The Assistant's pill takes touches only inside the shell's input region: the keyboard pill's rect, mirrored left.
+patch("lib/src/state/reference_input_layout_coordinator.dart",
+      (re.escape("          ReferenceShellMetrics.edgePanelGestureRect(viewSize),\n"),
+       "          ReferenceShellMetrics.edgePanelGestureRect(viewSize),\n"
+       "          ReferenceShellMetrics.edgePanelGestureRect(viewSize).translate(\n"
+       "              viewSize.width - 2 * ReferenceShellMetrics.edgePanelGestureRect(viewSize).center.dx, 0),\n"))
+
 # The Assistant's bar: a pill at the bottom left, like the keyboard's at the bottom right; a swipe up from it opens
 # the Assistant (tetris-assistant), which starts listening.
 patch("lib/src/widgets/edge_panel_layer.dart",
@@ -394,14 +401,16 @@ class _TetrisAssistantTargetState extends ConsumerState<_TetrisAssistantTarget> 
       shellSettingsProvider.select((settings) => settings.appearance.hideGesturePills),
     );
     final size = MediaQuery.sizeOf(context);
-    // As wide as the keyboard's target, but never into the home pill's area.
-    final width = math.min(
-      ReferenceShellMetrics.edgePanelGestureRect(size).width,
-      ReferenceShellMetrics.gestureRect(size).left,
-    );
-    if (locked || width <= 0) return const SizedBox.shrink();
+    // The keyboard's target mirrored to the left: since Denial 0.7.5 that is its pill's own width, centred in its
+    // corner (before, the whole corner).
+    final keyboard = ReferenceShellMetrics.edgePanelGestureRect(size);
+    final left = size.width - keyboard.right;
+    final width = keyboard.width;
+    if (locked || width <= 0 || left + width > ReferenceShellMetrics.gestureRect(size).left) {
+      return const SizedBox.shrink();
+    }
     return Positioned(
-      left: 0,
+      left: left,
       bottom: ReferenceShellMetrics.gestureBottomInset,
       width: width,
       height: ReferenceShellMetrics.edgePanelGestureHeight,
@@ -418,19 +427,30 @@ class _TetrisAssistantTargetState extends ConsumerState<_TetrisAssistantTarget> 
               ? const SizedBox.expand()
               : Stack(
                   children: [
+                    // In the ink of what lies behind it, sampled in a 20 px band as Denial's own pills (0.7.5).
                     Positioned(
-                      left: width / 2 - _pillWidth / 2,
+                      left: 0,
                       bottom: ReferenceShellMetrics.gesturePillCentre -
                           ReferenceShellMetrics.gestureBottomInset -
-                          PillLiquid.restThickness / 2,
-                      width: _pillWidth,
-                      height: PillLiquid.restThickness,
-                      child: GesturePillTuck(
-                        tucked: tucked,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: context.shellColors.gesturePill,
-                            borderRadius: BorderRadius.circular(PillLiquid.restThickness / 2),
+                          10,
+                      width: width,
+                      height: 20,
+                      child: SampledInk(
+                        columns: 3,
+                        fallback: context.shellColors.gesturePill,
+                        builder: (context, ink, _) => Center(
+                          child: SizedBox(
+                            width: _pillWidth,
+                            height: PillLiquid.restThickness,
+                            child: GesturePillTuck(
+                              tucked: tucked,
+                              child: DecoratedBox(
+                                decoration: BoxDecoration(
+                                  color: ink,
+                                  borderRadius: BorderRadius.circular(PillLiquid.restThickness / 2),
+                                ),
+                              ),
+                            ),
                           ),
                         ),
                       ),
