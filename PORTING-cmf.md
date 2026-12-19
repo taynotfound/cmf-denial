@@ -43,7 +43,7 @@ goes back and hapticd restarts again. Callers still get a normal answer. Seen: m
 the dummy (`duration` 300); switch off: the original config back, a `Vibrate` set the real gain to 127; switch on
 again: muted. After a reboot while muted the dummy folder is made again and hapticd restarted. Not covered: the alarm
 (`tetris-clock-helper.py` writes `/sys/class/leds/vibrator` directly), which keeps vibrating through Silent like on
-other phones. Not yet felt by hand.
+other phones. Felt by the user: with Silent on, key taps and long-presses no longer vibrate.
 Also reported: the Assistant's bar (bottom-left pill, fork.py) is gone since the 0.7.5 plugin rebuild. Seen
 (bottom strip screenshot): the pill was drawn half off the left edge, and a swipe up from it did nothing. 0.7.5 made
 `edgePanelGestureRect` the keyboard pill's own width centred in its corner, not the whole corner, and the shell
