@@ -32,6 +32,29 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: power-off on the charger came back broken; charging while off (`tetris-offcharge`, no new image)
+
+The user: "shutting down doesn't shut down", and Wi-Fi, Bluetooth and the modem were all broken after it.
+Observed in the journal: the power-off at 14:28:30 ran to "Journal stopped"; the next boot started 22 s later with
+the charger connected (`cmf-usb-input` online). That boot's kernel log has `cmf-md-resources ...: error -ENODEV:
+missing inherited MD power ACK` and conninfra "ECCCI Driver is not supported"; `tetris-modem.service` failed in a
+loop (`tetris-speechd` restart counter 215). The kernel command line is the same as on a normal boot (no
+`androidboot.mode`), so the only sign is the missing modem. Guess: with a charger present the PMIC starts the phone
+again and LK boots in its charger mode (stock: KPOC), which skips loading the modem; Wi-Fi/BT fail because conninfra
+needs the modem's shared memory. A plain reboot with the charger in loads the modem as usual (seen many times).
+
+New: `devices/tetris/power/tetris-offcharge.{py,service}` (installed by `tools/install-power.sh`, enabled, ordered
+before `denial.service`). At boot it waits for the modem driver to bind or refuse (up to 30 s; a normal boot binds in
+well under 1 s, measured 0.15 s for the whole check). Charger online + not bound + that kernel line: runtime-masks and stops
+denial, tetris-modem, tetris-speechd and ModemManager, then `tetris-offcharge-loop` keeps the backlight at 0 and fb0
+blanked. Power held 1 s: `systemctl reboot` (normal boot with modem). Charger unplugged (2 checks, 4 s):
+`systemctl poweroff` (stays off, PWREN cleared by perpetua 0042).
+
+Seen on the phone: `systemctl poweroff` with the USB cable in, back up 30 s later; the service logged "charger boot
+(charger online, no modem from LK)" at 6.4 s, `denial.service` had no journal entries at all that boot (never
+started), backlight 0, fb0 blank 1, the loop active. Battery 100 %, "Not charging". Not yet seen: the Power-held
+reboot and the unplug power-off (need hands on the phone); what the panel shows during the dark boot.
+
 ### 2026-12-19: AOD fix looked into; no kernel fix found, no image built (`tetris-0063` not used)
 
 Desk work only. The phone was not touched.

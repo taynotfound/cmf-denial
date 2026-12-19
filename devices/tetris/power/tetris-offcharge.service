@@ -1,0 +1,12 @@
+[Unit]
+Description=Charging while off: keep a charger-mode boot dark (no Denial, no modem) until Power or unplug
+After=systemd-udev-settle.service systemd-udev-trigger.service
+Before=denial.service
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+ExecStart=/usr/bin/python3 -I /usr/local/lib/cmf-power/tetris-offcharge.py --boot
+
+[Install]
+WantedBy=multi-user.target
