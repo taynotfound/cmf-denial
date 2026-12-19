@@ -4,17 +4,34 @@
 //! phonewave's phones dmail, the modem service, serves it; on this phone dmail is off (it has no MediaTek modem
 //! support), so Android never got a location. This reads the NMEA that `t2-gnssd` writes to
 //! `/run/t2-gnss/nmea.sock` (the engine runs all the time under cmf-mnld/cmf-gnss) and serves the same properties:
-//! State, Position, Accuracies, Satellites, SatellitesUsed, SatellitesTracked, and Start/Stop (accepted; the engine
-//! is always on).
-use std::collections::HashMap;
+//! State, Position, Accuracies, Satellites, SatellitesUsed, SatellitesTracked, and Start/Stop. As upstream dmail, the
+//! engine runs only while a caller wants it (Start until Stop or until it leaves the bus): `t2-gnssd` keeps the
+//! receiver on while the socket is open, so this connects only then. Kept open, it held GNSS on all day (2026-12-19).
+use std::collections::{BTreeSet, HashMap};
 use std::io::{BufRead, BufReader};
 use std::os::unix::net::UnixStream;
-use std::time::Duration;
+use std::sync::Mutex;
+use std::time::{Duration, Instant};
 
 const SOCKET: &str = "/run/t2-gnss/nmea.sock";
 /// tetris-privacy's marker (devices/tetris/privacy): while it exists, Location1 says "off".
 const PRIVACY_OFF: &str = "/var/lib/tetris-privacy/off/location";
 use crate::PATH;
+
+/// Bus names that called Start and not Stop.
+static WANTED: Mutex<BTreeSet<String>> = Mutex::new(BTreeSet::new());
+
+fn wanted() -> bool {
+    !WANTED.lock().unwrap().is_empty()
+}
+
+/// Drops callers that left the bus without Stop.
+fn prune(conn: &zbus::blocking::Connection) {
+    let Ok(bus) = zbus::blocking::fdo::DBusProxy::new(conn) else { return };
+    WANTED.lock().unwrap().retain(|n| {
+        zbus::names::BusName::try_from(n.as_str()).ok().and_then(|b| bus.name_has_owner(b).ok()) != Some(false)
+    });
+}
 
 type Position = (f64, f64, f64, f64, f64, f64, i64);
 type SatelliteEntry = (String, u16, String, f64, f64, f64, f64, bool, bool, bool, bool);
@@ -35,7 +52,7 @@ pub struct Location {
 
 impl Location {
     pub fn new() -> Self {
-        Location { props: Props { state: "searching".into(), ..Props::default() } }
+        Location { props: Props { state: "off".into(), ..Props::default() } }
     }
 }
 
@@ -69,8 +86,18 @@ impl Location {
     fn wifi_location(&self) -> bool {
         false
     }
-    fn start(&self) {}
-    fn stop(&self) {}
+    fn start(&self, #[zbus(header)] header: zbus::message::Header<'_>) {
+        if let Some(n) = header.sender() {
+            eprintln!("tetris-dmail: location: Start from {n}");
+            WANTED.lock().unwrap().insert(n.to_string());
+        }
+    }
+    fn stop(&self, #[zbus(header)] header: zbus::message::Header<'_>) {
+        if let Some(n) = header.sender() {
+            eprintln!("tetris-dmail: location: Stop from {n}");
+            WANTED.lock().unwrap().remove(n.as_str());
+        }
+    }
 }
 
 /// Collects one NMEA epoch (sentences between two GGA) into Props.
@@ -289,7 +316,17 @@ fn publish(conn: &zbus::blocking::Connection, props: Props) -> zbus::Result<()> 
 /// Follows the NMEA socket for ever; `conn` serves `Location` at `PATH`.
 pub fn run(conn: zbus::blocking::Connection) -> zbus::Result<()> {
     eprintln!("tetris-dmail: Location1 from {SOCKET}");
+    let mut pruned = Instant::now();
     loop {
+        if pruned.elapsed() > Duration::from_secs(10) {
+            prune(&conn);
+            pruned = Instant::now();
+        }
+        if !wanted() {
+            publish(&conn, Props { state: "off".into(), ..Props::default() })?;
+            std::thread::sleep(Duration::from_secs(1));
+            continue;
+        }
         let stream = match UnixStream::connect(SOCKET) {
             Ok(s) => s,
             Err(e) => {
@@ -305,6 +342,14 @@ pub fn run(conn: zbus::blocking::Connection) -> zbus::Result<()> {
         let mut last_state = String::new();
         for line in BufReader::new(stream).lines() {
             let Ok(line) = line else { break };
+            if pruned.elapsed() > Duration::from_secs(10) {
+                prune(&conn);
+                pruned = Instant::now();
+            }
+            if !wanted() {
+                eprintln!("tetris-dmail: location: nobody wants it, engine off");
+                break;
+            }
             // GGA opens an epoch: publish the one before it.
             if line.get(3..6) == Some("GGA") && epoch.gga.is_some() {
                 let props = gate(epoch.props(), privacy_off());

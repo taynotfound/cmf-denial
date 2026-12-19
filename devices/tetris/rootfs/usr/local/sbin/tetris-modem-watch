@@ -46,14 +46,27 @@ def main():
         log("modem fine" if "registered" in status or "connected" in status else "nothing to do")
         return 0
     log("radio on, SIM not read, not registered: restarting the modem")
+    # A start right after a stop sometimes leaves the AT port silent ("AT+EFUN=1: no answer", ModemManager gives the
+    # modem up; seen twice 2026-12-19, a ModemManager restart alone did not help): then one more full restart.
+    for attempt in (1, 2):
+        restart()
+        for _ in range(30):
+            if "/Modem/" in run("mmcli", "-L"):
+                log("modem restarted" + (" (second try)" if attempt == 2 else ""))
+                return 0
+            time.sleep(3)
+    log("modem restarted twice, ModemManager still has no modem")
+    return 1
+
+
+def restart():
     subprocess.run(["systemctl", "stop", "ModemManager", "tetris-speechd", "tetris-modem"])
     with open(FSM, "w") as f:
         f.write("stop")
     time.sleep(2)
     subprocess.run(["systemctl", "start", "tetris-modem"], check=True)
-    subprocess.run(["systemctl", "start", "tetris-speechd", "ModemManager"])
-    log("modem restarted")
-    return 0
+    subprocess.run(["systemctl", "start", "tetris-speechd"])
+    subprocess.run(["systemctl", "restart", "ModemManager"])
 
 
 def selftest():

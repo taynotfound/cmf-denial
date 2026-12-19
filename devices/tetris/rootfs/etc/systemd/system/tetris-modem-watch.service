@@ -7,7 +7,7 @@ Wants=ModemManager.service
 # exec, not oneshot: its 3 min wait must not hold the boot in "starting".
 Type=exec
 ExecStart=/usr/local/sbin/tetris-modem-watch
-RuntimeMaxSec=400
+RuntimeMaxSec=600
 
 [Install]
 WantedBy=multi-user.target

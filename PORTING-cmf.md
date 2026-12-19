@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0061` (Track B, linux-perpetua 7.3 with perpetua patches up to 0048, always-on display switch unused: AOD shows bars in video mode; Phonewave early userspace) is on `boot_a` (0062 still running until the next reboot), phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0064` (Track B, linux-perpetua 7.3 with perpetua patches up to 0048, cluster-off idle state (cmf-mainline dts 0014), always-on display off: no profile; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -31,6 +31,42 @@ Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-1
 patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-19 evening: sleep drain 85 to 65 mA (GNSS no longer always on); cluster idle; AOD off; `tetris-0063`/`0064`
+
+Drain asleep, each a 300 s s2idle with the charger high-impedance (`/root/drain.sh sleep 300`), Wi-Fi off, the modem
+stopped (`tetris-modem` stopped and its FSM `stop`: with ModemManager's disable alone the CCIF still wakes it), Bluetooth
+on, screen off (backlight `bl_power 4`):
+
+| Kernel | Setup | Average |
+|---|---|---|
+| `tetris-0061` | as before | 85 mA |
+| `tetris-0064` | cluster off disabled at run time (`cpuidle/state2/disable`) | 88 mA |
+| `tetris-0064` | cluster off enabled | 85 mA |
+| `tetris-0064` | cluster off enabled, GNSS engine idle (new tetris-dmail) | **65 mA** (305 s); a cut-short run gave 68 mA over 101 s |
+
+Observed:
+- **GNSS ran all the time.** `tetris-dmail` (Location1 for Android and Settings) kept `/run/t2-gnss/nmea.sock` open
+  from boot, and `t2-gnssd` keeps the receiver on while a client reads (`ENGINE_ON`, `SESSION_BEGIN` at boot, `gps_dl`
+  traffic every second). Now as upstream dmail: it connects only between `Location1.Start` and `Stop` (or the caller
+  leaving the bus; checked every 10 s), and publishes `off` otherwise. Seen: a `busctl` Start turned the engine on,
+  it went `searching`, and 11 s after the caller left `t2-gnssd` logged `ENGINE_OFF`. Both callers call Start/Stop:
+  Denial Settings (its README) and Droidloom's `droidloom-devices` (strings). Not checked yet: Android apps and the
+  Settings Location page getting a fix with the new dmail.
+- **Cluster off** (`devices/tetris/cmf-mainline/0014-dts-cluster-idle.patch`, stock's `clusteroff` PSCI state
+  `0x1010001` added to every CPU's `cpu-idle-states`) works: no reset in about an hour of use and sleep tests, and both
+  clusters enter it (thousands of entries a minute). The drain did not change measurably (85 against 88 mA).
+  MCUSYS and system idle states are not tried yet.
+- **AOD off** (user: still broken): `denial/ambient-display.json` is out of the boot tail, so `tetris-0064` brings no
+  profile back; the panel's `ambient` switch reads `N`; the phone's copy is at `/root/ambient-display.json.off`.
+- `tetris-modem-watch.service` is `Type=exec` now: as `oneshot`, its 3 min wait held the boot in `starting`.
+  With 0064 `systemctl is-system-running` says `running` 2 min after boot.
+- **Modem start right after a stop**: three times today `tetris-modem` got `AT+EFUN=1: no answer` and ModemManager gave
+  the modem up (`couldn't create modem ... Unsupported device`, once `modem is unusable`). A ModemManager restart did
+  not help; a second full stop/FSM stop/start did, each time. `tetris-modem-watch` now does the full restart up to
+  twice (unit `RuntimeMaxSec=600`). Not seen yet: the watch acting on a real wedge.
+- **Reset caused by the agent**: reading `/sys/kernel/debug/clk/clk_summary` reset the phone about 3 s later (19:25,
+  boot -1 ends without a message), like `/dev/mem`. Not a stability fault; do not read it.
 
 ### 2026-12-19: SMS from the Messages app; camera refocus seen (no new image)
 
@@ -3182,3 +3218,5 @@ Seen on the phone:
 | `tetris-0060` | 2026-12-17 | as `0059` plus charge limit and bypass charging on `cmf-battery` (perpetua patch 0047) | `boot_a` | boots; thresholds and `inhibit-charge` switch the charge enable, through sysfs, UPower and deniald; `tetris-sleeptest` not started (ordering cycle) |
 | `tetris-0061` | 2026-12-18 | as `0060` plus always-on display switch `ambient` in the s6e8fc3x02 driver (perpetua patch 0048, stock AOD writes) | `boot_a` | boots; deniald blanks into AOD (switch Y, backlight 120), minute refreshes and wake without DSI errors; panel picture not seen |
 | `tetris-0062` | 2026-12-18 | as `0061` plus `denial/ambient-display.json` in the boot tail | `boot_a` | boots; profile copied to `/etc/denial` by tmpfiles; AOD cycle as 0061; user saw bars, not a clock (video mode); replaced by 0061 |
+| `tetris-0063` | 2026-12-19 | as `0062` plus `clusteroff` idle state on every CPU (cmf-mainline dts patch 0014) | `boot_a` | boots; `clusteroff-l`/`-b` used; AOD profile came back with the tail; replaced by 0064 |
+| `tetris-0064` | 2026-12-19 | as `0063` without `denial/ambient-display.json` in the boot tail | `boot_a` | boots, `running` in 2 min; no AOD; asleep 65 mA with GNSS idle (see log) |

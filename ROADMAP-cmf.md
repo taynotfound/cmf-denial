@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**97 % under Denial** (`tetris-0061`, 2026-12-19). Open: one point each in stability, sleep and camera.
+**97 % under Denial** (`tetris-0064`, 2026-12-19). Open: one point each in stability, sleep and camera.
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -19,7 +19,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | Denial shell and Settings | 6 | 6 | n/a (needs Vulkan for Settings). Ours: every Settings page opened on the phone 2026-12-19 (26 pages, live values; Accessibility, Updates, Monitor, Hotspot and Lights are hidden or unavailable upstream) |
 | Touch and buttons | 5 | 5 | works: FT3519, Power/Vol; everything seen working (user, 2026-12-14) |
 | Stability | 5 | 4 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem. Ours: one reset (GPU device lost 1 s after a wake, 2026-12-16), none since; no Power-wake reset seen; journal check 2026-12-19: no spontaneous reset since 12-16 17:42 over 28 boots and 72 h up (longest 22 h, 18 h, 17 h; each other end was a flash or a requested reboot/power-off), no hung task, no OOM, no coredump, Denial started once per boot, no GPU fault; Wi-Fi reconnected after every wake |
-| Sleep and battery life | 7 | 6 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time); 7.3 (`tetris-0058`) overnight: 99 mA average over 17 h, 510 suspends, no reset; USB network needs a gadget rebind after it |
+| Sleep and battery life | 7 | 6 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 65 mA (`tetris-0064`, Wi-Fi off, modem stopped; 85 mA before GNSS stopped running all the time) against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time); 7.3 (`tetris-0058`) overnight: 99 mA average over 17 h, 510 suspends, no reset; USB network needs a gadget rebind after it |
 | Battery and charging | 3 | 3 | works: MT6375 gauge, charging |
 | Cellular data, calls, SMS | 14 | 14 | works: 5G/LTE data, VoLTE; SMS untested. Ours (2026-12-17): Vodafone DE SIM on LTE from a cold boot, ModemManager with the mtk-ccci plugin, mobile data through NetworkManager (ping, 25 MB/s download); calls in and out ring and connect, Denial's call screen comes up (tetris-dmail Voice1); 2026-12-19: an incoming call over VoLTE (IMS registered, EVS super-wideband) heard both ways ("WORKS FULLX", user); data on lte+5gnr; SMS in and out (user: sent one arrived, one received), stored for Denial's Messages; 2026-12-19 18:42 an SMS sent from the Messages app itself (state `sent` in dmail's store, user); 5G untested |
 | Speaker and vibration | 3 | 3 | speaker works; vibration felt (Discord notifications), now off at the user's request |
@@ -91,8 +91,8 @@ blocks the freezer. Power-off stays off. Asleep 60-70 mA, awake with the screen 
 
 1. **Android's wake alarms** (Droidloom's `system_server`) wake the phone through the RTC (checked: woke at 134.2 s
    for an alarm due at 134 s). Denial lights the display after every wake.
-2. **The sleep floor.** Guess, in order of size: no SoC low-power state (cpuidle has WFI and `cpuoff-l` only;
-   stock's DT has cluster, MCUSYS and system idle states), no SPM system suspend (stock's `mtk-lpm` and SPM firmware),
+2. **The sleep floor.** 65 mA (2026-12-19, GNSS idle; cluster off in use, no measurable change). Guess, in order of
+   size: no deeper SoC state (MCUSYS and system idle states not tried), no SPM system suspend (stock's `mtk-lpm` and SPM firmware),
    and `clk_ignore_unused pd_ignore_unused regulator_ignore_unused` on the command line. Check: drain asleep (the
    high-impedance method in `PORTING-cmf.md`), a night on battery.
 3. Bluetooth and Wi-Fi wakes; the modem's (call, SMS) after phase 2.
