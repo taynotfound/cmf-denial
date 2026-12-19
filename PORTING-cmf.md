@@ -32,6 +32,12 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: AOD skipped (user's decision)
+
+The s6e8fc3x02 runs in DSI video mode and shows bars when the stock AOD sequence is sent; no kernel fix found. The
+only other route (a Denial patch keeping the output on and the phone awake while AOD shows) costs too much battery.
+The user decided: skip AOD. The AOD profile stays off (`/root/ambient-display.json.off` on the phone).
+
 ### 2026-12-19: Silent mute, second try: hapticd pointed at a dummy vibrator
 
 The user: still vibrates with Silent on. Observed: hapticd writes the motor's `gain` itself on every play
