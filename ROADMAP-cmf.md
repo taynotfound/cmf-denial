@@ -5,7 +5,7 @@ seen working **under Denial on this phone**; built but untested counts as 0.
 
 ## Score so far
 
-**91 % under Denial** (`tetris-0061`, 2026-12-19). Open: one point each in display, Denial shell, stability, sleep, cellular, camera, sensors, GNSS and Android apps.
+**92 % under Denial** (`tetris-0061`, 2026-12-19). Open: one point each in display, stability, sleep, cellular, camera, sensors, GNSS and Android apps.
 The last column says where the reference port is, so it shows how much is "copy" and how much is "new".
 
 ## Score
@@ -16,7 +16,7 @@ The last column says where the reference port is, so it shows how much is "copy"
 | CPU, memory, storage | 4 | 4 | works: UFS, microSD, root in a pinned file in `/data` |
 | Display | 8 | 7 | works: mediatek-drm + DSI, backlight |
 | GPU (Panthor, GLES + PanVK) | 6 | 6 | works: Panthor + Mesa 26.3, Phosh GLES2 |
-| Denial shell and Settings | 6 | 5 | n/a (needs Vulkan for Settings) |
+| Denial shell and Settings | 6 | 6 | n/a (needs Vulkan for Settings). Ours: every Settings page opened on the phone 2026-12-19 (26 pages, live values; Accessibility, Updates, Monitor, Hotspot and Lights are hidden or unavailable upstream) |
 | Touch and buttons | 5 | 5 | works: FT3519, Power/Vol; everything seen working (user, 2026-12-14) |
 | Stability | 5 | 4 | CPU thermal throttling seen under load; rare reset after Power-key wake; cold boot can miss Wi-Fi/modem. Ours: one reset (GPU device lost 1 s after a wake, 2026-12-16), none since; no Power-wake reset seen; journal check 2026-12-19: no spontaneous reset since 12-16 17:42 over 28 boots and 72 h up (longest 22 h, 18 h, 17 h; each other end was a flash or a requested reboot/power-off), no hung task, no OOM, no coredump, Denial started once per boot, no GPU fault; Wi-Fi reconnected after every wake |
 | Sleep and battery life | 7 | 6 | Denial suspends on battery 60 s after screen-off; Power, the RTC and the charger wake it; power-off stays off; asleep 60-70 mA against 134 mA awake with the screen on; wakes every 15 s or so (Android's alarms: one wake checked against its due time); 7.3 (`tetris-0058`) overnight: 99 mA average over 17 h, 510 suspends, no reset; USB network needs a gadget rebind after it |
@@ -139,7 +139,7 @@ shaders, which Mesa's panfrost does not have for this GPU (the stock Mali driver
 5. **Display (7 of 8)** runs at 120 Hz, and at 60 Hz from Settings → Display since `tetris-0059` (vblanks timed, not yet
    seen by the user); what the last point needs is not written down. Check brightness outdoors and
    HBM outside fingerprint use.
-6. **Denial (5 of 6):** Settings pages: main list, Display, Wi-Fi and Bluetooth looked at (fine); the rest set aside by the user (2026-12-15). The saturation freeze is fixed in our
+6. **Denial (6 of 6):** every Settings page opened and looked at on the phone (2026-12-19), see PORTING. The saturation freeze is fixed in our
    patch fork `[cmf-denial]` (seen 2026-12-15).
 7. **Clock (2026-12-15):** our app with Alarms, World, Timer and Stopwatch tabs, rung by `tetris-clock.service`
    (`tools/install-clock.sh`); alarm sounds include three tunes and own files from `~/Music/Alarms`. All tabs seen on

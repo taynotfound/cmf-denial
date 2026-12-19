@@ -32,6 +32,24 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: every Settings page looked at (no new image)
+
+Settings opens a page from its command line (`denial-settings <page>`). Each id from the catalog was opened in turn
+and screenshotted (kept off git). Skipped for privacy: Wi-Fi (seen before), Mobile, About and You.
+- Seen, each rendering with live values and no crash: Sound, Bluetooth, Display, Display configuration, Colour,
+  Shortcuts, Physical input, Desktop layout, Desktop overlays, Notifications, Power, Battery, Storage, Wallpaper and
+  style, Lock screen and security, Privacy, Location, Application environment, Permissions, Apps, Android
+  (Droidloom: Android 17 ready), Language and keyboard, Date and time (weather from Open-Meteo), Plugins (our CMF
+  plugins listed), Developer, About Denial. 26 pages.
+- Accessibility and Updates are `Hidden`, Hotspot is `Unavailable`; Monitor and Lights did not open their own page
+  either. `catalog::page()` returns nothing for those, and Settings stays on the page it showed. Upstream's catalog,
+  not ours.
+- Started as `/usr/lib/denial-apps/settings`, Ringtone, Vibrate for calls and Touch sounds are greyed ("fixed").
+  Our patched build (`/usr/local/bin/denial-settings`, `settings-tetris.patch`), which the desktop entry starts, has
+  them editable: seen on its Sound page.
+
+ROADMAP: Denial shell and Settings 6 of 6, score 92 %.
+
 ### 2026-12-19: saturation freeze checked on 0.7.5; slow shutdowns; modem without SIM: `tetris-modem-watch` (no new image)
 
 Saturation freeze: the bar now sits in the shade's Display panel (long-press on brightness), "Color". Our patch 0002
