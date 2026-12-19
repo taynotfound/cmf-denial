@@ -32,6 +32,15 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: one boot without network (SIM not read); call audio ready for a test
+
+Seen: after a reboot out of the charger-mode boot, ModemManager logged `could not load SIM identifier: Missing +CRSM
+prefix` twice, registration stayed `idle` (never `registering`), signal 0 % for 5 min; a ModemManager disable/enable
+did not help. The next plain reboot: connected on lte+5gnr at under a minute, no such warning. The boot before (also
+a normal one) had none either. Guess: a one-off SIM read failure at modem start; if it repeats, a modem restart
+(the debugfs FSM, entry 2026-12-17) is the next thing to try. Call audio (`tetris-speechd`, `tetris-callaudio`) is
+up and waits for a test call.
+
 ### 2026-12-19: AOD skipped (user's decision)
 
 The s6e8fc3x02 runs in DSI video mode and shows bars when the stock AOD sequence is sent; no kernel fix found. The
