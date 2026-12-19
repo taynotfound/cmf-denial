@@ -32,6 +32,23 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: stability from the journal (no new image)
+
+The phone's persistent journal (1.9 GB) holds 30 boots from 2026-12-16 15:26. Read per boot: length, last lines,
+crash and hang counters. Seen:
+- One spontaneous reset: boot -29 (12-16, 2.3 h) ends in idle `frame_scheduler` lines, no login before it: the known
+  GPU-loss reset of that day. No other boot ends that way.
+- The six other boots without a clean shutdown (-28, -27, -14, -11, -10, -7) each end seconds after a root SSH login
+  from the PC: a flash with `dd` + sysrq reboot or a forced reboot by the agent (the PORTING entries of those times).
+  LK records no boot reason on the command line and there is no pstore, so this is read from the last lines.
+- Since then: 72 h up over 28 boots; longest 22.1 h (-12, 2,616 suspends), 18.0 h (-27), 16.9 h (-8, ended by a
+  power-off). In -27, -12 and -8: Denial started once, no coredump, no OOM, no hung task, no `tetris-watch` alert, no
+  Panthor timeout or fault, no Bluetooth HCI error.
+- Wi-Fi: in -27 (7.3's first night) it dropped at nearly every wake (516 drops, 523 suspends) and came back each
+  time (517 activations); in -12 two drops, in -8 none.
+Not covered: one uninterrupted 24 h boot (the longest is 22.1 h); the known Denial freeze on the saturation slider;
+Droidloom's slow shutdown. ROADMAP stability 2 -> 4.
+
 ### 2026-12-19: one boot without network (SIM not read); call audio ready for a test
 
 Seen: after a reboot out of the charger-mode boot, ModemManager logged `could not load SIM identifier: Missing +CRSM
