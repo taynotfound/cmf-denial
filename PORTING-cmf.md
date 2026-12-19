@@ -32,6 +32,25 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-19: SMS from the Messages app; camera refocus seen (no new image)
+
+SMS: the user sent one from Denial's Messages app at 18:42. dmail's store holds it as `sent` (store checked for state
+and time only). Not seen: the notification for an incoming SMS. ROADMAP: cellular 14 of 14.
+
+Camera autofocus: braun on the phone is still ours (`/usr/local/bin/braun` from `tools/build-apps.sh`, Dec 17,
+through `braun.service.d/tetris.conf`), although the package moved on to `2026.12.18.r18-1` (`/usr/bin/braun`,
+unused). For this test a build with one more debug line (`BRAUN_DEBUG_WATCH`: each frame's score, light, settled
+and the watch's counters) ran from `/run/systemd/system/braun.service.d/zz-dbg.conf` (gone on reboot).
+- Phone lying on the desk, rear camera facing it: light 3 to 215 and sharpness 0.002 to 0.25 from frame to frame,
+  `settled` often false. A dark scene is no test of the watch.
+- The user's run (18:42:45 to :53): first sweep to 598; at :49 the scene changed (away 6 frames), it held still
+  within 10 % for 5 frames and swept again to 483 about 1 s later; sharpness on the new scene went from 0.028 to
+  0.155. A second change began at :51; the camera closed before it held still.
+So the automatic refocus does fire in a lit scene. Guess: "does a little" (user) means its cost: it waits for the
+change, then for stillness, then sweeps (about 1.5 s in all). Camera stays 4 of 5 (lens shading, dim photos).
+
+Score 97 %.
+
 ### 2026-12-19: proximity in a call, from the log (no new image)
 
 The incoming call at 17:44 (heard both ways, "WORKS FULLX"): 1 s after it went active deniald claimed the proximity
