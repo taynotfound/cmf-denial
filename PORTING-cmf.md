@@ -56,6 +56,12 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
   87b2c83d ("start on a locked encrypted home and read it after the PIN"), released in 0.7.6-1. Fork CI started:
   run 50691680547. Until then the key is unlocked from a terminal (`phonewave-encryption unlock`, the user types
   the PIN) and Denial started by hand.
+- Fork CI run 50691680547 failed: our patch "Home: a switch to keep new apps in the drawer" does not apply to
+  0.7.6. Upstream `denial` and `denial-plugin-manager` 0.7.6-1 installed instead (downloaded on the PC: the locked
+  phone has no network, NetworkManager waits for the PIN; `pacman -U`). Our five fork patches are off until they are
+  rebased. Seen: Denial starts on the locked home; the user typed the PIN on the phone: `unlocked`, Wi-Fi and mobile
+  data connected, Bluetooth, fprintd active. hapticd failed again after the reboot (the `/run` drop-in is gone until
+  the next image); put back by hand.
 - Not encrypted: our dmail's `/var/lib/tetris-dmail` (SMS, call log); it runs before the PIN and has no sealing yet.
 
 ### 2026-12-20 evening: Denial update (0.7.5-1.25, phonewave 2026-12-20); our apps on denial-apps main
