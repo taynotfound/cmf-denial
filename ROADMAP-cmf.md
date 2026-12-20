@@ -92,7 +92,7 @@ blocks the freezer. Power-off stays off. Asleep 60-70 mA, awake with the screen 
 1. **Android's wake alarms** (Droidloom's `system_server`) wake the phone through the RTC (checked: woke at 134.2 s
    for an alarm due at 134 s). Denial lights the display after every wake.
 2. **The sleep floor.** 60 mA (2026-12-20, GNSS idle, cluster and MCUSYS off in use). The s2idle PSCI state without SPM
-   made it worse (147 mA). Guess, in order of size: no SPM system suspend for the system states, no SPM system suspend (stock's `mtk-lpm` and SPM firmware),
+   made it worse (147 mA). Guess, in order of size: no SPM system suspend for the system states (stock's `mtk-lpm` and SPM firmware),
    and `clk_ignore_unused pd_ignore_unused regulator_ignore_unused` on the command line. Check: drain asleep (the
    high-impedance method in `PORTING-cmf.md`), a night on battery.
 3. Bluetooth and Wi-Fi wakes; the modem's (call, SMS) after phase 2.
