@@ -1,0 +1,9 @@
+[Unit]
+Description=Save the screen brightness while it changes, for the next boot (tetris-backlight-save)
+After=systemd-backlight@backlight:1401a000.dsi.0.service
+
+[Service]
+ExecStart=/usr/local/sbin/tetris-backlight-save
+
+[Install]
+WantedBy=multi-user.target

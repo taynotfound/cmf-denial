@@ -32,6 +32,15 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-20: brightness kept over reboots (`tetris-backlight-save`)
+
+Seen: after every boot the screen came up at 20 of 2047. `systemd-backlight` restores
+`/var/lib/systemd/backlight/platform-1401a000.dsi:backlight:1401a000.dsi.0` and writes it only at a clean shutdown;
+the file was from 2026-12-19 17:42, so resets, sysrq reboots and an empty battery all brought back that stale level.
+Denial keeps no level of its own (it reads the kernel's at start). New `tetris-backlight-save.service` writes the
+file every 30 s while the screen is on and the level changed. Checked: level set to 400, saved within 30 s, sysrq
+reboot, screen back at 400 with Denial running. Left at 400 (the 20 was the stale value, not a choice).
+
 ### 2026-12-20: MCUSYS off idle state, sleep 60 mA (`tetris-0065`); s2idle PSCI state fails (`tetris-0066`)
 
 Same sleep measurement as 2026-12-19 (300 s s2idle, charger high-impedance, Wi-Fi off, modem stopped, BT on,

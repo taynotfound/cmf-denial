@@ -1,0 +1,12 @@
+#!/bin/sh
+# tetris-backlight-save: keep systemd-backlight's saved level current, so the next boot restores the last level the
+# user saw. systemd-backlight saves only at a clean shutdown; a reset, a sysrq reboot or an empty battery left a stale
+# level (seen 2026-12-20: the file was from the day before). Saves at most every 30 s, only while the screen is on.
+B=/sys/class/backlight/1401a000.dsi.0
+F=/var/lib/systemd/backlight/platform-1401a000.dsi:backlight:1401a000.dsi.0
+while :; do
+    sleep 30
+    [ "$(cat $B/bl_power)" = 0 ] || continue
+    v=$(cat $B/brightness)
+    [ "$v" -gt 0 ] && [ "$v" != "$(cat $F 2>/dev/null)" ] && echo "$v" > $F.new && mv $F.new $F
+done
