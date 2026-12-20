@@ -32,6 +32,32 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-20 night: data encrypted (PIN only), `tetris-0067`; Denial cannot start on the locked home yet
+
+- `tetris-0067` (sha256 bef61eb7…): `CONFIG_FS_ENCRYPTION`, `FS_ENCRYPTION_INLINE_CRYPT`, `BLK_INLINE_ENCRYPTION(_FALLBACK)`
+  (`tools/build-kernel.sh`). Seen: boots to `running`, modem up. No UFS inline crypto on this port; the root is
+  not mounted `inlinecrypt`, so fscrypt encrypts in software (AES CE).
+- `tune2fs -O encrypt,stable_inodes` on the mounted root. The user ran
+  `phonewave-encryption setup --without-trustzone --recovery-key` (status: 6-digit PIN, recovery key set).
+- `phonewave-encryption migrate /home/tay /var/lib/droidloom/users`: 35820 entries, 12113 MiB, all checked equal,
+  6 min 19 s; it stopped Denial, droidloomd and user@1000 and started them again. `.plain` copies kept (no `finish`
+  yet). `protect` moved NetworkManager, Bluetooth, fprint and the journal and deleted their plain copies.
+- During the copy `tetris-watch` saw `cp` in D for 30 s and dumped CPU backtraces (sysrq l, snapshot
+  `/var/log/tetris/hang-20261220-235019`); with Denial stopped they showed on the console. The user took it for a
+  crash; the phone kept running.
+- `cmf-tests.path` and `tetris-icons.path` wait for the PIN (`ConditionPathExists=!/run/phonewave-encryption/locked`,
+  also `WantedBy=graphical-session.target`).
+- hapticd failed on every start since the Denial update's systemd 262.3 ("Read-only file system"): with Do Not
+  Disturb muting vibration it writes cmf-power's stand-in `/run/cmf-power/novibrator`, which ProtectSystem=strict
+  now covers. Drop-in in the boot tail gets `ReadWritePaths=-/run/cmf-power/novibrator`; on the phone in `/run`
+  until the next image. Seen: active with the muted and with the real-motor config.
+- Reboot: `locked`, as meant, but denial.service fails: denial 0.7.5-1.25 (our `[cmf-denial]`) writes
+  `~/.local/state/denial/.outputs.conf` before the PIN ("Required key not available"). Upstream fixed this in
+  87b2c83d ("start on a locked encrypted home and read it after the PIN"), released in 0.7.6-1. Fork CI started:
+  run 50691680547. Until then the key is unlocked from a terminal (`phonewave-encryption unlock`, the user types
+  the PIN) and Denial started by hand.
+- Not encrypted: our dmail's `/var/lib/tetris-dmail` (SMS, call log); it runs before the PIN and has no sealing yet.
+
 ### 2026-12-20 evening: Denial update (0.7.5-1.25, phonewave 2026-12-20); our apps on denial-apps main
 
 `pacman -Su` (log `/root/upgrade-20261220.log` on the phone), 29 upgrades plus three new packages. Read before

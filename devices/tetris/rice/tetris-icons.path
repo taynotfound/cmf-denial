@@ -1,4 +1,6 @@
 [Unit]
+# Reads the home: waits for the PIN where phonewave-encryption keeps it locked.
+ConditionPathExists=!/run/phonewave-encryption/locked
 Description=Theme the icons of newly installed apps
 
 [Path]
@@ -9,4 +11,4 @@ PathChanged=/usr/local/share/applications
 PathChanged=%h/.config/denial/settings.json
 
 [Install]
-WantedBy=default.target
+WantedBy=default.target graphical-session.target

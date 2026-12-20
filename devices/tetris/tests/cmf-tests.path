@@ -1,8 +1,10 @@
 [Unit]
+# Reads the home: waits for the PIN where phonewave-encryption keeps it locked.
+ConditionPathExists=!/run/phonewave-encryption/locked
 Description=Watch Settings → Tests (CMF)
 
 [Path]
 PathChanged=%h/.config/denial/settings.json
 
 [Install]
-WantedBy=default.target
+WantedBy=default.target graphical-session.target

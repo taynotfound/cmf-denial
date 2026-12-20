@@ -115,6 +115,14 @@ cat >> "$SRC/kernel/config-7.2.0-cmf" <<'DROIDLOOM'
 CONFIG_DMABUF_HEAPS=y
 CONFIG_DMABUF_HEAPS_SYSTEM=y
 DROIDLOOM
+# phonewave-encryption: fscrypt v2 folders (AES-256-XTS/CTS, IV_INO_LBLK_64). No UFS inline
+# crypto on this port yet, so blk-crypto-fallback does the work if the root is ever mounted inlinecrypt.
+cat >> "$SRC/kernel/config-7.2.0-cmf" <<'FSCRYPT'
+CONFIG_FS_ENCRYPTION=y
+CONFIG_FS_ENCRYPTION_INLINE_CRYPT=y
+CONFIG_BLK_INLINE_ENCRYPTION=y
+CONFIG_BLK_INLINE_ENCRYPTION_FALLBACK=y
+FSCRYPT
 # CPU throttling from the LVTS zones (cooling-maps on the cpufreq policies).
 cat >> "$SRC/kernel/config-7.2.0-cmf" <<'THERMAL'
 CONFIG_CPU_THERMAL=y
