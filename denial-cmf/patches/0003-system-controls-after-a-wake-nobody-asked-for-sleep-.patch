@@ -1,8 +1,8 @@
-From 00fbf7bed3dba126062a1e3f2f7a0ea4b93db454 Mon Sep 17 00:00:00 2001
+From 4dba32e268ed7282b2429de0cc9e96734a060f66 Mon Sep 17 00:00:00 2001
 From: taynotfound <marztayron@gmail.com>
 Date: Wed, 16 Dec 2026 15:38:52 +0100
-Subject: [PATCH] system-controls: after a wake nobody asked for, sleep again
- after 15 s
+Subject: [PATCH 3/3] system-controls: after a wake nobody asked for, sleep
+ again after 15 s
 
 An alarm or a network packet wakes a dark phone often (every two minutes
 overnight on a CMF Phone 1, Android's alarms). Each wake started a full
@@ -15,7 +15,7 @@ suspend interval after a resume is at most 15 s.
  2 files changed, 74 insertions(+), 2 deletions(-)
 
 diff --git a/compositor/system-controls/src/idle_policy.rs b/compositor/system-controls/src/idle_policy.rs
-index b52aecbe..a0c93d34 100644
+index b52aecb..a0c93d3 100644
 --- a/compositor/system-controls/src/idle_policy.rs
 +++ b/compositor/system-controls/src/idle_policy.rs
 @@ -43,6 +43,10 @@ pub const DISPLAY_POWER_SESSION_ENDING: u8 = 4;
@@ -101,7 +101,7 @@ index b52aecbe..a0c93d34 100644
      }
  
 diff --git a/compositor/system-controls/src/idle_policy/tests.rs b/compositor/system-controls/src/idle_policy/tests.rs
-index 86f428af..b726a9a0 100644
+index 86f428a..b726a9a 100644
 --- a/compositor/system-controls/src/idle_policy/tests.rs
 +++ b/compositor/system-controls/src/idle_policy/tests.rs
 @@ -587,6 +587,56 @@ fn resume_without_input_suspends_again_after_a_fresh_interval() {
@@ -161,3 +161,6 @@ index 86f428af..b726a9a0 100644
  #[test]
  fn equal_dpms_and_suspend_thresholds_commit_display_off_first() {
      let started = Instant::now();
+-- 
+2.56.1
+
