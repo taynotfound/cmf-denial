@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0064` (Track B, linux-perpetua 7.3 with perpetua patches up to 0048, cluster-off idle state (cmf-mainline dts 0014), always-on display off: no profile; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
+`tetris-0065` (Track B, linux-perpetua 7.3 with perpetua patches up to 0048, cluster-off and MCUSYS-off idle states (cmf-mainline dts 0014, 0015), always-on display off: no profile; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
 session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -31,6 +31,30 @@ Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-1
 patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-20: MCUSYS off idle state, sleep 60 mA (`tetris-0065`); s2idle PSCI state fails (`tetris-0066`)
+
+Same sleep measurement as 2026-12-19 (300 s s2idle, charger high-impedance, Wi-Fi off, modem stopped, BT on,
+screen off, GNSS idle):
+
+| Kernel | Idle states | Average |
+|---|---|---|
+| `tetris-0064` | WFI, cpuoff, clusteroff | 65 mA |
+| `tetris-0065` | plus `mcusysoff` (PSCI `0x2010007`, cmf-mainline dts patch 0015) | **60 mA** (305 s) |
+| `tetris-0066` | plus `s2idle` (PSCI `0x20180ff`, min residency `0xffffffff`) | 147 mA (163 s, then a modem wake) |
+
+Observed:
+- 0065 boots (`running` in 2 min) and uses `mcusysoff` heavily: cpu0 entered it 12 382 times in the first 2 min.
+  With it the little cores never pick `clusteroff`. No reset in 18 min of tests and the reboots after.
+- 0066 boots, and normal idle never picks `s2idle` (usage 0), but suspend got worse. During the 163 s suspend each
+  CPU entered `s2idle` once, for 92 and 347 us (`cpuidle/state4/s2idle/{usage,time}`). Guess: without SPM (stock's
+  `mtk-lpm` and its firmware) the system-level PSCI call returns at once and the CPUs stay out of the deep states.
+  Patch dropped; `tetris-0065` flashed back (read back `e15d6ccc…`), booted, modem connected.
+- One run on 0065 ended after 13 s on a CCIF wake (`ccci-ccif0`), and one on 0066 on a DPMAIF wake: the modem FSM
+  `stop` does not always silence the modem at once. Reruns were clean.
+
+Next for sleep: system-vcore (`0x20100ff`) would need SPM as well; the rest is in
+`clk_ignore_unused pd_ignore_unused regulator_ignore_unused` (not tried; risky without the drivers that own them).
 
 ### 2026-12-19 evening: sleep drain 85 to 65 mA (GNSS no longer always on); cluster idle; AOD off; `tetris-0063`/`0064`
 
@@ -3222,3 +3246,5 @@ Seen on the phone:
 | `tetris-0062` | 2026-12-18 | as `0061` plus `denial/ambient-display.json` in the boot tail | `boot_a` | boots; profile copied to `/etc/denial` by tmpfiles; AOD cycle as 0061; user saw bars, not a clock (video mode); replaced by 0061 |
 | `tetris-0063` | 2026-12-19 | as `0062` plus `clusteroff` idle state on every CPU (cmf-mainline dts patch 0014) | `boot_a` | boots; `clusteroff-l`/`-b` used; AOD profile came back with the tail; replaced by 0064 |
 | `tetris-0064` | 2026-12-19 | as `0063` without `denial/ambient-display.json` in the boot tail | `boot_a` | boots, `running` in 2 min; no AOD; asleep 65 mA with GNSS idle (see log) |
+| `tetris-0065` | 2026-12-20 | as `0064` plus `mcusysoff` idle state on every CPU (cmf-mainline dts patch 0015) | `boot_a` | boots; `mcusysoff` used; asleep 60 mA |
+| `tetris-0066` | 2026-12-20 | as `0065` plus `s2idle` PSCI state (dts patch 0016, dropped) | `boot_a` | boots; asleep 147 mA, s2idle state left at once; replaced by 0065 |

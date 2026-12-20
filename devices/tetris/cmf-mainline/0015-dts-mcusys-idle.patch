@@ -1,0 +1,90 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-20 11:58:17.188410853 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-20 11:58:17.201098081 +0100
+@@ -174,8 +174,8 @@
+ 			reg = <0x00>;
+ 			performance-domains = <0x0a 0x00>;
+ 			enable-method = "psci";
+-			/* tetris: cluster off too (stock's clusteroff, PSCI 0x1010001) */
+-			cpu-idle-states = <0x0b 0x0c>;
++			/* tetris: cluster off and MCUSYS off too (stock's clusteroff 0x1010001, mcusysoff 0x2010007) */
++			cpu-idle-states = <0x0b 0x0c 0x0d>;
+ 			capacity-dmips-mhz = <0x10b>;
+ 			#cooling-cells = <0x02>;
+ 			phandle = <0x02>;
+@@ -187,8 +187,8 @@
+ 			reg = <0x100>;
+ 			performance-domains = <0x0a 0x00>;
+ 			enable-method = "psci";
+-			/* tetris: cluster off too (stock's clusteroff, PSCI 0x1010001) */
+-			cpu-idle-states = <0x0b 0x0c>;
++			/* tetris: cluster off and MCUSYS off too (stock's clusteroff 0x1010001, mcusysoff 0x2010007) */
++			cpu-idle-states = <0x0b 0x0c 0x0d>;
+ 			capacity-dmips-mhz = <0x10b>;
+ 			phandle = <0x03>;
+ 		};
+@@ -199,8 +199,8 @@
+ 			reg = <0x200>;
+ 			performance-domains = <0x0a 0x00>;
+ 			enable-method = "psci";
+-			/* tetris: cluster off too (stock's clusteroff, PSCI 0x1010001) */
+-			cpu-idle-states = <0x0b 0x0c>;
++			/* tetris: cluster off and MCUSYS off too (stock's clusteroff 0x1010001, mcusysoff 0x2010007) */
++			cpu-idle-states = <0x0b 0x0c 0x0d>;
+ 			capacity-dmips-mhz = <0x10b>;
+ 			phandle = <0x04>;
+ 		};
+@@ -211,8 +211,8 @@
+ 			reg = <0x300>;
+ 			performance-domains = <0x0a 0x00>;
+ 			enable-method = "psci";
+-			/* tetris: cluster off too (stock's clusteroff, PSCI 0x1010001) */
+-			cpu-idle-states = <0x0b 0x0c>;
++			/* tetris: cluster off and MCUSYS off too (stock's clusteroff 0x1010001, mcusysoff 0x2010007) */
++			cpu-idle-states = <0x0b 0x0c 0x0d>;
+ 			capacity-dmips-mhz = <0x10b>;
+ 			phandle = <0x05>;
+ 		};
+@@ -223,8 +223,8 @@
+ 			reg = <0x400>;
+ 			performance-domains = <0x0a 0x01>;
+ 			enable-method = "psci";
+-			/* tetris: cluster off too (stock's clusteroff, PSCI 0x1010001) */
+-			cpu-idle-states = <0x10 0x11>;
++			/* tetris: cluster off and MCUSYS off too (stock's clusteroff 0x1010001, mcusysoff 0x2010007) */
++			cpu-idle-states = <0x10 0x11 0x12>;
+ 			capacity-dmips-mhz = <0x400>;
+ 			#cooling-cells = <0x02>;
+ 			phandle = <0x06>;
+@@ -236,8 +236,8 @@
+ 			reg = <0x500>;
+ 			performance-domains = <0x0a 0x01>;
+ 			enable-method = "psci";
+-			/* tetris: cluster off too (stock's clusteroff, PSCI 0x1010001) */
+-			cpu-idle-states = <0x10 0x11>;
++			/* tetris: cluster off and MCUSYS off too (stock's clusteroff 0x1010001, mcusysoff 0x2010007) */
++			cpu-idle-states = <0x10 0x11 0x12>;
+ 			capacity-dmips-mhz = <0x400>;
+ 			phandle = <0x07>;
+ 		};
+@@ -248,8 +248,8 @@
+ 			reg = <0x600>;
+ 			performance-domains = <0x0a 0x01>;
+ 			enable-method = "psci";
+-			/* tetris: cluster off too (stock's clusteroff, PSCI 0x1010001) */
+-			cpu-idle-states = <0x10 0x11>;
++			/* tetris: cluster off and MCUSYS off too (stock's clusteroff 0x1010001, mcusysoff 0x2010007) */
++			cpu-idle-states = <0x10 0x11 0x12>;
+ 			capacity-dmips-mhz = <0x400>;
+ 			phandle = <0x08>;
+ 		};
+@@ -260,8 +260,8 @@
+ 			reg = <0x700>;
+ 			performance-domains = <0x0a 0x01>;
+ 			enable-method = "psci";
+-			/* tetris: cluster off too (stock's clusteroff, PSCI 0x1010001) */
+-			cpu-idle-states = <0x10 0x11>;
++			/* tetris: cluster off and MCUSYS off too (stock's clusteroff 0x1010001, mcusysoff 0x2010007) */
++			cpu-idle-states = <0x10 0x11 0x12>;
+ 			capacity-dmips-mhz = <0x400>;
+ 			phandle = <0x09>;
+ 		};
