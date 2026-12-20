@@ -51,8 +51,10 @@ Observed:
   traffic every second). Now as upstream dmail: it connects only between `Location1.Start` and `Stop` (or the caller
   leaving the bus; checked every 10 s), and publishes `off` otherwise. Seen: a `busctl` Start turned the engine on,
   it went `searching`, and 11 s after the caller left `t2-gnssd` logged `ENGINE_OFF`. Both callers call Start/Stop:
-  Denial Settings (its README) and Droidloom's `droidloom-devices` (strings). Not checked yet: Android apps and the
-  Settings Location page getting a fix with the new dmail.
+  Denial Settings (its README) and Droidloom's `droidloom-devices` (strings). Seen 2026-12-20 11:49 (indoors): the
+  Settings switch sent Start from `denial-settings`, dmail went `searching`, the receiver ran (0 satellites indoors).
+  The engine stayed off from 19:33 to 11:45 overnight; 16.5 h up on `tetris-0064` without a reset (on the cable, so
+  no battery figure). Not checked yet: a fix outdoors with the new dmail, and Android apps.
 - **Cluster off** (`devices/tetris/cmf-mainline/0014-dts-cluster-idle.patch`, stock's `clusteroff` PSCI state
   `0x1010001` added to every CPU's `cpu-idle-states`) works: no reset in about an hour of use and sleep tests, and both
   clusters enter it (thousands of entries a minute). The drain did not change measurably (85 against 88 mA).
