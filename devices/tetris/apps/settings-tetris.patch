@@ -1,8 +1,8 @@
 diff --git a/apps/settings/src/catalog.rs b/apps/settings/src/catalog.rs
-index 61ed9a9..e2d0c9a 100644
+index 57b9f77..e50d839 100644
 --- a/apps/settings/src/catalog.rs
 +++ b/apps/settings/src/catalog.rs
-@@ -521,17 +521,16 @@ pub static GROUPS: &[Group] = &[
+@@ -547,17 +547,16 @@ pub static GROUPS: &[Group] = &[
                                  "sound.ringtone",
                                  "Ringtone",
                                  Kind::Choice(&["Denial", "Glass", "Pulse", "Morning", "Silent"], 0),
@@ -25,10 +25,10 @@ index 61ed9a9..e2d0c9a 100644
                                  .detail("Taps, keys, long presses and a rejected fingerprint")
                                  .icon(Icon::Vibrate)
 diff --git a/apps/settings/src/settings/phone.rs b/apps/settings/src/settings/phone.rs
-index 013919e..3ee5e59 100644
+index d0c3c66..b4c074d 100644
 --- a/apps/settings/src/settings/phone.rs
 +++ b/apps/settings/src/settings/phone.rs
-@@ -79,6 +79,19 @@ const BUILT_ON: &[(&str, &str)] = &[
+@@ -88,6 +88,19 @@ const BUILT_ON: &[(&str, &str)] = &[
      ("Yaru", "App icons, under CC BY-SA 4.0"),
  ];
  
@@ -48,7 +48,7 @@ index 013919e..3ee5e59 100644
  impl Settings {
      /// About Denial: the wordmark, how to support the project, and who
      /// and what it comes from.
-@@ -136,7 +149,7 @@ impl Settings {
+@@ -145,7 +158,7 @@ impl Settings {
              .items_center()
              .text_center()
              .gap(px(6.))
@@ -57,7 +57,7 @@ index 013919e..3ee5e59 100644
              .child(
                  div()
                      .text_size(px(26.))
-@@ -153,6 +166,45 @@ impl Settings {
+@@ -162,6 +175,45 @@ impl Settings {
                           Opus 5.5.",
                      )),
              );
@@ -103,7 +103,7 @@ index 013919e..3ee5e59 100644
          let built_on = self.rows_island(BUILT_ON.iter(), 0., |(name, does), ends| {
              self.row(*name, None, *name, None, ends)
                  .child(self.value(*does))
-@@ -165,10 +217,18 @@ impl Settings {
+@@ -174,10 +226,18 @@ impl Settings {
              self.chip_row("No money? It still helps"),
              help,
              self.chip_row("Credits"),
@@ -123,4 +123,4 @@ index 013919e..3ee5e59 100644
 +        .collect()
      }
  
-     /// Denial's wordmark, `width` wide: its letters in the foreground, its
+     /// Denial's logo, `width` wide: the mark beside the wordmark, as the

@@ -1,18 +1,20 @@
 diff --git a/apps/calls/src/calls/call.rs b/apps/calls/src/calls/call.rs
-index 1484852..18d8d09 100644
+index d59f041..d9a1a7d 100644
 --- a/apps/calls/src/calls/call.rs
 +++ b/apps/calls/src/calls/call.rs
-@@ -9,8 +9,7 @@ use std::time::Instant;
+@@ -8,9 +8,9 @@ use denial_look::words::{fill, tr};
+ use std::time::Instant;
  
  use denial_look::INSET;
- use denial_look::mobile::{GROUP_HEIGHT, TOUCH, content_top};
--use denial_look::palette;
+-use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, TOUCH};
++use denial_look::mobile::{CONTENT_EDGE, GROUP_HEIGHT, TOUCH, content_top};
+ use denial_look::palette;
 -use denial_look_gpui::{Icon, control_fill, control_radius, glass_group, icon, solid};
 +use denial_look_gpui::{Icon, control_fill, control_radius, dot_text, glass_group, icon, shadow, solid};
  use gpui::{AnyElement, Context, Div, FontWeight, Stateful, Window, div, prelude::*, px};
  
  use super::keypad::CALL;
-@@ -52,6 +51,9 @@ impl Calls {
+@@ -52,6 +52,9 @@ impl Calls {
          } else {
              live.tones.clone()
          };
@@ -22,7 +24,7 @@ index 1484852..18d8d09 100644
          let island = self.name_island(
              contact,
              &live.number,
-@@ -71,34 +73,115 @@ impl Calls {
+@@ -71,34 +74,115 @@ impl Calls {
              .into_any_element()
      }
  
@@ -154,7 +156,7 @@ index 1484852..18d8d09 100644
                      ))
                      .into_any_element(),
              );
-@@ -269,7 +352,9 @@ impl Calls {
+@@ -269,7 +353,9 @@ impl Calls {
          action: impl Fn(&mut Self, &mut Window, &mut Context<Self>) + 'static,
      ) -> Stateful<Div> {
          let palette = &self.look.palette;
@@ -165,7 +167,7 @@ index 1484852..18d8d09 100644
              (solid(palette.foreground), palette.canvas)
          } else {
              (control_fill(&self.look), palette.foreground)
-@@ -352,7 +437,7 @@ impl Calls {
+@@ -352,7 +438,7 @@ impl Calls {
                      .flex_none()
                      .size(px(10.))
                      .rounded_full()
@@ -175,7 +177,7 @@ index 1484852..18d8d09 100644
              .child(
                  div()
 diff --git a/apps/calls/src/calls/contacts.rs b/apps/calls/src/calls/contacts.rs
-index ca4d240..61e340b 100644
+index 7b2a8a1..453dce9 100644
 --- a/apps/calls/src/calls/contacts.rs
 +++ b/apps/calls/src/calls/contacts.rs
 @@ -696,19 +696,44 @@ impl Calls {
@@ -261,10 +263,10 @@ index 403c86a..3cbe746 100644
              let size = match self.typed.chars().count() {
                  0..=13 => 34.,
 diff --git a/apps/calls/src/calls/parts.rs b/apps/calls/src/calls/parts.rs
-index 2396a0a..47034b2 100644
+index 245de75..f5e9a9e 100644
 --- a/apps/calls/src/calls/parts.rs
 +++ b/apps/calls/src/calls/parts.rs
-@@ -110,7 +110,7 @@ impl Calls {
+@@ -89,7 +89,7 @@ impl Calls {
                  dialable(number).unwrap_or_else(|| number.to_owned()),
              ),
          };
@@ -273,7 +275,7 @@ index 2396a0a..47034b2 100644
          circle
              .rounded_full()
              .flex()
-@@ -119,7 +119,7 @@ impl Calls {
+@@ -98,7 +98,7 @@ impl Calls {
              .bg(solid(fill))
              .text_size(px(diameter * 0.36))
              .font_weight(FontWeight::SEMIBOLD)
@@ -282,7 +284,7 @@ index 2396a0a..47034b2 100644
              .child(data::initials(name))
      }
  
-@@ -140,7 +140,7 @@ impl Calls {
+@@ -119,7 +119,7 @@ impl Calls {
              Fill::Clear | Fill::Danger | Fill::Control => None,
              Fill::Accent => Some(self.look.accent),
              Fill::Destructive => Some(palette::DESTRUCTIVE),
@@ -292,7 +294,7 @@ index 2396a0a..47034b2 100644
      }
  
 diff --git a/apps/calls/src/calls/recents.rs b/apps/calls/src/calls/recents.rs
-index b49ea05..e244807 100644
+index 10a22cb..55487d4 100644
 --- a/apps/calls/src/calls/recents.rs
 +++ b/apps/calls/src/calls/recents.rs
 @@ -208,7 +208,8 @@ impl Calls {
@@ -326,7 +328,7 @@ index b49ea05..e244807 100644
      }
  
 diff --git a/apps/messages/src/messages/parts.rs b/apps/messages/src/messages/parts.rs
-index 26d10a2..d861daa 100644
+index 8d52044..b3a333a 100644
 --- a/apps/messages/src/messages/parts.rs
 +++ b/apps/messages/src/messages/parts.rs
 @@ -58,7 +58,7 @@ impl Messages {
@@ -441,30 +443,30 @@ index 0000000..13284ab
 +    }
 +}
 diff --git a/libraries/denial-look-gpui/src/lib.rs b/libraries/denial-look-gpui/src/lib.rs
-index b646add..13d5ced 100644
+index 95c8649..1a06dbf 100644
 --- a/libraries/denial-look-gpui/src/lib.rs
 +++ b/libraries/denial-look-gpui/src/lib.rs
-@@ -3,6 +3,7 @@
- //! the text field and the icons the apps share. The values come from
- //! `denial-look`; this crate only builds elements from them.
+@@ -4,6 +4,7 @@
+ //! values come from `denial-look`; this crate only builds elements from
+ //! them.
  
 +mod dots;
  mod icons;
  pub mod input;
- pub mod motion;
-@@ -10,6 +11,7 @@ pub mod motion;
+ mod list;
+@@ -12,6 +13,7 @@ pub mod motion;
  use denial_look::{CONTROL_FILL, INSET, Look, floating, mobile, nested_radius};
  use gpui::{BoxShadow, Div, Hsla, Pixels, Styled, div, point, prelude::*, px, relative, rgba};
  
 +pub use dots::{dot_rows, dot_text};
  pub use icons::{Assets, Icon, icon};
+ pub use list::{Item, OVERDRAW, Segment, grid_row, grid_rows, island_list, keep_count, list_state};
  
- /// Lays the app's windows out at Denial's app size
 diff --git a/libraries/denial-look/src/lib.rs b/libraries/denial-look/src/lib.rs
-index e6ffec9..23340e4 100644
+index 0b3fe35..06238d0 100644
 --- a/libraries/denial-look/src/lib.rs
 +++ b/libraries/denial-look/src/lib.rs
-@@ -414,6 +414,50 @@ pub struct Look {
+@@ -438,6 +438,50 @@ pub struct Look {
      pub duration_scale: f32,
      /// The user's font family, if they chose one.
      pub font: Option<String>,
@@ -515,7 +517,7 @@ index e6ffec9..23340e4 100644
  }
  
  /// `$XDG_CONFIG_HOME/denial/settings.json`, else `~/.config/denial/settings.json`.
-@@ -539,9 +583,32 @@ impl Look {
+@@ -576,9 +620,32 @@ impl Look {
              interface_radius: BASE_RADIUS * interface_roundness.max(0.0),
              duration_scale: number(&settings["animations"]["durationScale"], 1.0).clamp(0.0, 4.0),
              font,
@@ -548,7 +550,7 @@ index e6ffec9..23340e4 100644
      /// Radius of a floating group or island placed `INSET` from the window
      /// edge.
      pub fn group_radius(&self) -> f32 {
-@@ -788,6 +855,18 @@ mod tests {
+@@ -832,6 +899,18 @@ mod tests {
      use super::*;
      use std::time::Duration;
  

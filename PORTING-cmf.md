@@ -32,6 +32,30 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-20 evening: Denial update (0.7.5-1.25, phonewave 2026-12-20); our apps on denial-apps main
+
+`pacman -Su` (log `/root/upgrade-20261220.log` on the phone), 29 upgrades plus three new packages. Read before
+installing:
+- `phonewave-encryption`, `phonewave-keymint`, `phonewave-boot` came in as dependencies, with no install scripts.
+  phonewave-system's preset hook enabled `phonewave-encryption.{service,socket}` and `phonewave-boot-accept.service`.
+  Encryption only starts with an explicit `phonewave-encryption setup`; after the upgrade `status` says `not set up`
+  and `/run/phonewave-encryption/` holds no `locked` marker, so NetworkManager, Bluetooth and fprintd start as before.
+  Do not run setup on this phone: its KeyMint helpers are for Beanpod and Qualcomm, ours is Trustonic (Kinibi), so
+  it would be PIN-only and the phone would boot locked.
+- `phonewave-boot` writes only on `flash`; it matches the phone by its device tree against Denial's signed list and
+  says `not in the list` for tetris. `phonewave-boot-accept` runs only after a trial flash.
+- New sshd config from phonewave-system: keys from `/etc/ssh/authorized_keys.d/%u` and `.ssh/authorized_keys`, so
+  root's key still works.
+
+Our Settings, Calls and Messages (`tools/build-apps.sh`) now build from denial-apps `main` `3e7dd7e` (gpui
+`f81e0d2`): the package's Settings (SOURCE_LOCK `d4481cb`) does not have the changelog's Settings yet. `cmf-style.patch`
+needed one import line merged in Calls' `call.rs`; `settings-tetris.patch` applied with a 3-way merge; both
+regenerated. Seen on the phone after a reboot: `running`, no failed unit, modem connected, brightness kept (400), the
+Security page shows "Your data is not encrypted" and "This device cannot encrypt securely".
+Not checked: Fingerprint says "No reader" in Settings started over SSH; fprintd has the reader and polkit refused
+`ListEnrolledFingers` to that process (not in the user's session). Needs a look from Settings opened on the phone,
+and a fingerprint unlock.
+
 ### 2026-12-20: brightness kept over reboots (`tetris-backlight-save`)
 
 Seen: after every boot the screen came up at 20 of 2047. `systemd-backlight` restores

@@ -22,10 +22,10 @@ OUT=$TOP/out
 APPS=$OUT/apps
 SYSROOT=$OUT/rust/phone
 
-# The commits the phone's packages were built from: denial 0.7.3's
+# denial-apps main on 2026-12-20 (ahead of denial 0.7.5-1.25's SOURCE_LOCK d4481cb, for the Settings in its changelog), gpui as in
 # settings/SOURCE_LOCK.json, and the pinned phonewave reference.
-DENIAL_APPS_REV=4a9576d516845b69e3a1618e9f42bd7b1f3e3ae0
-GPUI_REV=47e020d4be8b5e015a4564ac9ad4afd7c0ad6929
+DENIAL_APPS_REV=3e7dd7eaf1eb4443d0f8e3f4645a6156fb93d198
+GPUI_REV=f81e0d23052e3ed1448949299afc8da5ac9549f0
 PHONEWAVE_REV=7fc169f5ae505829e17e30a3c6b4b44147abbb69
 
 mkdir -p "$APPS"
