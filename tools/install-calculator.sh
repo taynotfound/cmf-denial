@@ -34,6 +34,6 @@ set -e
 /tmp/tetris-calculator --selftest
 install -m755 /tmp/tetris-calculator /usr/local/bin/tetris-calculator
 install -Dm644 /tmp/tetris-calculator.desktop /usr/local/share/applications/tetris-calculator.desktop
-install -Dm644 /tmp/org.denialwm.Calculator.png /usr/share/icons/hicolor/512x512/apps/org.denialwm.Calculator.png
+install -Dm644 /tmp/org.denialwm.Calculator.png /usr/local/share/icons/hicolor/512x512/apps/org.denialwm.Calculator.png
 PHONE
 echo "calculator installed"

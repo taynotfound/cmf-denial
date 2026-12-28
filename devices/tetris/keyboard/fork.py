@@ -49,9 +49,11 @@ patch(f"{osk}/shell_osk_host.dart",
        "import 'shell_osk_panel.dart';\nimport 'tetris_keyboard.dart';\n"),
       (r"    return ShellOskPanel\(.*?\n    \);\n  \}\n\}\n",
        """    return TetrisKeyboard(
-      presentation: presentation,
+      presentation: widget.presentation,
       onKey: (intent) {
-        if (!tetrisTypeHere(intent)) sendShellOskIntent(activeBridge, intent);
+        if (tetrisTypeHere(intent)) return;
+        if (!intent.ctrl && !intent.alt) widget.onTyped?.call();
+        sendShellOskIntent(activeBridge, intent);
       },
       onKeyDown: vibrate ? haptics.tick : null,
       showKeyPopup: osk.keyPopup,
@@ -65,10 +67,10 @@ patch(f"{osk}/shell_osk_host.dart",
         touchY: word.touchY,
         manualCapital: word.manualCapital,
       ),
-      onStripDragStart: onStripDragStart,
-      onStripDragUpdate: onStripDragUpdate,
-      onStripDragEnd: onStripDragEnd,
-      onStripDragCancel: onStripDragCancel,
+      onStripDragStart: widget.onStripDragStart,
+      onStripDragUpdate: widget.onStripDragUpdate,
+      onStripDragEnd: widget.onStripDragEnd,
+      onStripDragCancel: widget.onStripDragCancel,
       numberRow: tetrisKeyboardNumberRow.watch(ref),
       clipboard: tetrisKeyboardClipboard.watch(ref),
       terminalRow: tetrisKeyboardTerminalRow.watch(ref),
@@ -137,8 +139,8 @@ patch(f"{lockdir}/lock_screen_background.dart",
       (re.escape("      HomeClockPart.status,\n    },\n  });\n\n  final HomeClockInfo clock;\n"),
        "      HomeClockPart.status,\n    },\n    this.face,\n  });\n\n  /// Our face in place of HomeClockWidget.\n"
        "  final Widget? face;\n  final HomeClockInfo clock;\n"),
-      (re.escape("child: RepaintBoundary(\n            child: HomeClockWidget("),
-       "child: RepaintBoundary(\n            child: face ?? HomeClockWidget("),
+      (re.escape("              original: HomeClockWidget("),
+       "              original: face ?? HomeClockWidget("),
       (re.escape("        child: Icon(\n          Icons.lock_rounded,\n          size: _size,\n          color: ShellMediaColors.lightForeground,\n        ),\n"),
        "        child: TetrisLockGlyph(\n          size: _size,\n          stock: Icon(\n            Icons.lock_rounded,\n"
        "            size: _size,\n            color: ShellMediaColors.lightForeground,\n          ),\n        ),\n"))
@@ -146,7 +148,7 @@ patch(f"{lockdir}/lock_screen_pane.dart",
       (re.escape("    return _LockClockBlock(\n      clock: HomeClockInfo(\n        now: now,\n        locale: locale,\n"
                  "        power: power,\n        weather: weather,\n      ),\n"),
        "    final info = HomeClockInfo(now: now, locale: locale, power: power, weather: weather);\n"
-       "    return _LockClockBlock(\n      face: desktop || tablet ? null : tetrisLockFaceFor(ref, info, parts, showSystemStatus),\n"
+       "    return _LockClockBlock(\n      face: desktop || tablet ? null : tetrisLockFaceFor(ref, info, parts, showBattery),\n"
        "      clock: info,\n"))
 # The face takes the taller block of Denial's stacked style, whatever style is chosen there.
 patch(f"{lockdir}/lock_screen_pane.dart",
@@ -191,13 +193,13 @@ patch(glyphs,
        "          fontFeatures: const [FontFeature.tabularFigures()],\n        ),\n      )),\n    );"))
 patch("lib/src/widgets/shade/status_bar.dart",
       (re.escape("import 'status_glyphs.dart';\n"), "import 'status_glyphs.dart';\nimport '../lock/tetris_lock.dart' show TetrisDotText, tetrisStatusInset;\n"),
-      (re.escape("    return StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n      child: Text.rich("),
-       "    return StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n"
+      (re.escape("    return _frozen = StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n      child: Text.rich("),
+       "    return _frozen = StatusCapCentred(\n      extent: ShadeHeaderClock.fontSize,\n      fontSize: ShadeHeaderClock.fontSize,\n"
        "      child: TetrisDotText(_cachedTime!, height: ShadeHeaderClock.fontSize * 0.9, color: widget.color, stock: Text.rich("),
       (re.escape("        style: _baseStyle.copyWith(color: widget.color),\n      ),\n    );"),
        "        style: _baseStyle.copyWith(color: widget.color),\n      )),\n    );"),
-      (re.escape("    return Text(\n      _cachedDate!,"),
-       "    return TetrisDotText(_cachedDate!, height: ShadeHeaderClock.dateFontSize * 0.8, color: widget.color, stock: Text(\n      _cachedDate!,"),
+      (re.escape("    return _frozen = Text(\n      _cachedDate!,"),
+       "    return _frozen = TetrisDotText(_cachedDate!, height: ShadeHeaderClock.dateFontSize * 0.8, color: widget.color, stock: Text(\n      _cachedDate!,"),
       (re.escape("        fontWeight: FontWeight.w500,\n      ),\n    );\n  }\n}\n\nclass _StatusCluster"),
        "        fontWeight: FontWeight.w500,\n      ),\n    ));\n  }\n}\n\nclass _StatusCluster"))
 # Depth effect on or off (Settings → Lock screen (CMF)); Denial draws the subject whenever a mask exists.
@@ -205,24 +207,20 @@ patch(f"{lockdir}/lock_screen_background.dart",
       (re.escape("    // A new mask may be for this wallpaper: read the cache again.\n    final masks = ref.watch(wallpaperDepthProvider);\n"),
        "    // A new mask may be for this wallpaper: read the cache again.\n    final masks = ref.watch(wallpaperDepthProvider);\n"
        "    if (!tetrisLockDepth.watch(ref)) return const SizedBox.shrink();\n"))
-# A lock wallpaper of its own (Settings → Lock screen) shows; the live wallpaper (tetris-dots) only when there is none.
-patch(f"{lockdir}/lock_screen_background.dart",
-      (re.escape("    final client =\n        output == null && ref.watch(mobileWallpaperClientProvider) != null;\n"),
-       "    final client =\n        output == null &&\n        custom == null &&\n        ref.watch(mobileWallpaperClientProvider) != null;\n"),
-      (re.escape("    // The cut belongs to the shell's picture, not to a wallpaper client's.\n    if (ref.watch(mobileWallpaperClientProvider) != null) {\n"),
-       "    // The cut belongs to the shell's picture, not to a wallpaper client's.\n"
-       "    if (WallpaperResource.fromPersistenceValue(settings.wallpaper) == null &&\n"
-       "        ref.watch(mobileWallpaperClientProvider) != null) {\n"))
+# A lock wallpaper of its own taking the live wallpaper (tetris-dots) off the lock screen: Denial's own since 0.7.12
+# (live wallpaper on lock/home, a picked picture moves it).
 # The status bar's side margin from Settings → Style (CMF): the rounded corners clip Denial's 20.
 patch("lib/src/widgets/shade/status_bar.dart",
       (re.escape("  static const double collapsedHorizontalInset = 20;\n"),
        "  static double collapsedHorizontalInset = 20;\n  final double _inset = collapsedHorizontalInset;\n"),
-      (re.escape("      other.referenceScale == referenceScale;\n"),
-       "      other.referenceScale == referenceScale &&\n      other._inset == _inset;\n"),
-      (re.escape("  int get hashCode => Object.hash(topPadding, referenceScale);\n"),
-       "  int get hashCode => Object.hash(topPadding, referenceScale, _inset);\n"),
-      (re.escape("    final foreground = _statusForeground(context, ref);\n    final geometry = _StatusGeometry.of(context);\n"),
-       "    final foreground = _statusForeground(context, ref);\n"
+      (re.escape("      other.headerRoom == headerRoom;\n"),
+       "      other.headerRoom == headerRoom &&\n      other._inset == _inset;\n"),
+      (re.escape("  int get hashCode => Object.hash(topPadding, referenceScale, headerRoom);\n"),
+       "  int get hashCode => Object.hash(topPadding, referenceScale, headerRoom, _inset);\n"),
+      (re.escape("  const inset = _StatusGeometry.collapsedHorizontalInset;\n"),
+       "  final inset = _StatusGeometry.collapsedHorizontalInset;\n"),
+      (re.escape("    final fallback = _statusForeground(context, ref);\n    final sampledInks = ref.read(_statusSampledInksProvider);\n    final geometry = _StatusGeometry.of(context);\n"),
+       "    final fallback = _statusForeground(context, ref);\n    final sampledInks = ref.read(_statusSampledInksProvider);\n"
        "    _StatusGeometry.collapsedHorizontalInset = tetrisStatusInset.watch(ref);\n"
        "    final geometry = _StatusGeometry.of(context);\n"),
       (re.escape("    final dateColor = context.shellColors.textSecondary;\n    final geometry = _StatusGeometry.of(context);\n"),
@@ -253,7 +251,7 @@ patch("lib/src/core/shell_secure_stage.dart",
       (re.escape("import 'dart:async' show Timer;\n"),
        "import 'dart:async' show Timer;\nimport '../widgets/lock/tetris_lock.dart' show TetrisUnlockSeam;\n"),
       (re.escape("              if (currentLockLayer != null && overLock != null) overLock!,\n"),
-       "              if (currentLockLayer != null) TetrisUnlockSeam(slide: slide),\n"
+       "              if (currentLockLayer != null) TetrisUnlockSeam(slide: progress),\n"
        "              if (currentLockLayer != null && overLock != null) overLock!,\n"))
 patch("lib/src/launcher/widgets/home_app_tile.dart",
       (re.escape("import 'home_item_icon.dart';\n"),
@@ -289,7 +287,7 @@ patch("lib/src/launcher/widgets/home_app_drawer.dart",
       (re.escape("    if (offstage != _offstage && mounted) {\n"),
        "    if (_offstage && !offstage) tetrisDrawerOpens.value++;\n    if (offstage != _offstage && mounted) {\n"),
       (re.escape("      child: HomeGridItemCard(item: app, allowMerge: false),\n"),
-       "      child: TetrisDotBuild(\n        icon: (tile) => HomeTileMetrics.iconRectIn(Offset.zero & tile),\n"
+       "      child: TetrisDotBuild(\n        icon: (tile) => HomeTileMetrics.iconRectIn(Offset.zero & tile, ref.read(homeIconSizeProvider)),\n"
        "        child: HomeGridItemCard(item: app, allowMerge: false),\n      ),\n"))
 
 # Home's edit mode (long press): Wallpaper and widgets above Done.
@@ -319,13 +317,13 @@ patch("lib/src/launcher/widgets/home_item_icon.dart",
 patch("lib/src/widgets/shade/status_bar.dart",
       (re.escape("import 'shade_expansion_motion.dart';\n"),
        "import 'shade_expansion_motion.dart';\nimport '../lock/tetris_lock.dart' show TetrisStatusScrim;\n"),
-      (re.escape("                      children: geometry.collapsedForeground(foreground),\n"),
-       "                      children: [\n"
-       "                        TetrisStatusScrim(\n"
-       "                          show: ref.watch(referenceShellProvider.select((s) => s.foregroundWindow == null)),\n"
-       "                        ),\n"
-       "                        ...geometry.collapsedForeground(foreground),\n"
-       "                      ],\n"))
+      (re.escape("      builder: (context, sampled, _) => Stack(\n        fit: StackFit.expand,\n"
+                 "        clipBehavior: Clip.none,\n        children: [\n"),
+       "      builder: (context, sampled, _) => Stack(\n        fit: StackFit.expand,\n"
+       "        clipBehavior: Clip.none,\n        children: [\n"
+       "          Consumer(\n            builder: (context, ref, _) => TetrisStatusScrim(\n"
+       "              show: ref.watch(referenceShellProvider.select((s) => s.foregroundWindow == null)),\n"
+       "            ),\n          ),\n"))
 patch(f"{lockdir}/lock_screen_pane.dart",
       (re.escape("              if (lockSettings.showSystemStatus)\n                _AmbientHidden(\n"),
        "              _AmbientHidden(opacity: _ambientHidden, child: const TetrisStatusScrim()),\n"
@@ -357,11 +355,14 @@ patch("lib/src/widgets/mobile_volume_hud.dart",
        "                onPointerCancel: (event) =>\n                    _pointerUp(event, rest, Offset.zero),\n              ),\n            ),\n          ),\n        ),\n        Positioned.fill(child: TetrisVolumeExtras(rest: rest, shown: _motion.shown, onUse: _armHide, onHold: (hold) { _extrasOpen = hold; if (hold) { _hideTimer?.cancel(); } else { _armHide(); } })),\n"))
 
 # The Assistant's pill takes touches only inside the shell's input region: the keyboard pill's rect, mirrored left.
+_pills = ("        if (!pillsEdge) ...[\n          ReferenceShellMetrics.gestureRect(viewSize),\n"
+          "          ReferenceShellMetrics.edgePanelGestureRect(viewSize),\n")
+_mirrored = ("          ReferenceShellMetrics.edgePanelGestureRect(viewSize).translate(\n"
+             "              viewSize.width - 2 * ReferenceShellMetrics.edgePanelGestureRect(viewSize).center.dx, 0),\n")
+_rest = "        if (!statusEdge) ReferenceShellMetrics.statusRect(viewSize),\n" + _pills
 patch("lib/src/state/reference_input_layout_coordinator.dart",
-      (re.escape("          ReferenceShellMetrics.edgePanelGestureRect(viewSize),\n"),
-       "          ReferenceShellMetrics.edgePanelGestureRect(viewSize),\n"
-       "          ReferenceShellMetrics.edgePanelGestureRect(viewSize).translate(\n"
-       "              viewSize.width - 2 * ReferenceShellMetrics.edgePanelGestureRect(viewSize).center.dx, 0),\n"))
+      *[(re.escape(head + _rest), head + _rest + _mirrored)
+        for head in ("      else if (homeWidgetsInteractive) ...[\n", "      ] else ...[\n")])
 
 # The Assistant's bar: a pill at the bottom left, like the keyboard's at the bottom right; a swipe up from it opens
 # the Assistant (tetris-assistant), which starts listening.
@@ -525,169 +526,6 @@ bool tetrisTypeHere(ShellOskKeyIntent intent) {
 }
 """))
 
-# App drawer: every installed app, not only those placed on home (with "New apps on home" off a new app got no
-# place and so was nowhere), and a search field over the list.
-patch("lib/src/launcher/widgets/home_app_drawer.dart",
-      # Denial 0.7.4 imports material_ui (Flutter's material widgets as a package) instead of flutter/material.
-      (re.escape("import 'package:material_ui/material_ui.dart';\n"),
-       "import 'package:material_ui/material_ui.dart';\nimport 'package:flutter_riverpod/flutter_riverpod.dart';\n"),
-      (re.escape("class HomeAppDrawer extends StatefulWidget {"), "class HomeAppDrawer extends ConsumerStatefulWidget {"),
-      (re.escape("  State<HomeAppDrawer> createState() => _HomeAppDrawerState();"),
-       "  ConsumerState<HomeAppDrawer> createState() => _HomeAppDrawerState();"),
-      (re.escape("class _HomeAppDrawerState extends State<HomeAppDrawer> {\n"),
-       """class _HomeAppDrawerState extends ConsumerState<HomeAppDrawer> {
-  /// Every installed app, read each time the drawer opens.
-  List<DesktopApp> _installed = const [];
-  List<DesktopApp>? _sortedInstalled;
-  final _search = TextEditingController();
-  final _searchFocus = FocusNode();
-  String _filter = '';
-  String? _sortedFilter;
-
-  Future<void> _loadInstalled() async {
-    try {
-      final apps = await ref.read(desktopAppsRepositoryProvider).loadApplications();
-      if (mounted) setState(() => _installed = apps);
-    } on Object {
-      // The apps on home still show.
-    }
-  }
-
-  void _clearSearch() {
-    _searchFocus.unfocus();
-    if (_search.text.isEmpty && _filter.isEmpty) return;
-    _search.clear();
-    setState(() => _filter = '');
-  }
-
-  void _launchFirst(List<HomeGridItem> apps) {
-    if (apps.isEmpty) return;
-    final size = MediaQuery.sizeOf(context);
-    widget.onLaunch(apps.first, Rect.fromCenter(center: size.center(Offset.zero), width: 92, height: 92));
-    _clearSearch();
-  }
-
-  Widget _searchField(List<HomeGridItem> apps) {
-    return Material(
-      type: MaterialType.transparency,
-      child: TextField(
-        controller: _search,
-        focusNode: _searchFocus,
-        onChanged: (text) => setState(() => _filter = text.trim().toLowerCase()),
-        onSubmitted: (_) => _launchFirst(apps),
-        // The keyboard's keys are not in this field's tap group: a key would count as a tap outside and take
-        // the focus, so the letters went nowhere. The field lets go when the drawer closes or on Go.
-        onTapOutside: (_) {},
-        textInputAction: TextInputAction.go,
-        autocorrect: false,
-        enableSuggestions: false,
-        style: const TextStyle(color: Colors.white, fontSize: 17),
-        cursorColor: Colors.white,
-        decoration: InputDecoration(
-          hintText: 'Search apps',
-          hintStyle: TextStyle(color: Colors.white.withValues(alpha: 0.55)),
-          prefixIcon: Icon(Icons.search, color: Colors.white.withValues(alpha: 0.7)),
-          suffixIcon: _filter.isEmpty
-              ? null
-              : IconButton(
-                  icon: Icon(Icons.close, color: Colors.white.withValues(alpha: 0.7)),
-                  onPressed: _clearSearch,
-                ),
-          filled: true,
-          fillColor: Colors.white.withValues(alpha: 0.12),
-          contentPadding: const EdgeInsets.symmetric(vertical: 14),
-          border: OutlineInputBorder(
-            borderRadius: BorderRadius.circular(28),
-            borderSide: BorderSide.none,
-          ),
-        ),
-      ),
-    );
-  }
-
-"""),
-      (re.escape("""    if (offstage != _offstage && mounted) {
-      setState(() => _offstage = offstage);
-    }"""),
-       """    if (offstage != _offstage && mounted) {
-      setState(() => _offstage = offstage);
-      if (offstage) {
-        _clearSearch();
-      } else {
-        _loadInstalled();
-      }
-    }"""),
-      (re.escape("""    if (identical(_sortedSlots, widget.slots) && _sortedLocale == locale) {
-      return _sortedApps;
-    }
-    _sortedSlots = widget.slots;
-    _sortedLocale = locale;
-    final names = {
-      for (final app in HomeGridLayout.appsIn(widget.slots))
-        app: HomeAppTile.nameOf(context, app).toLowerCase(),
-    };"""),
-       """    if (identical(_sortedSlots, widget.slots) &&
-        _sortedLocale == locale &&
-        identical(_sortedInstalled, _installed) &&
-        _sortedFilter == _filter) {
-      return _sortedApps;
-    }
-    _sortedSlots = widget.slots;
-    _sortedLocale = locale;
-    _sortedInstalled = _installed;
-    _sortedFilter = _filter;
-    final placed = HomeGridLayout.appsIn(widget.slots).toList();
-    final ids = {for (final app in placed) app.id};
-    final all = [
-      ...placed,
-      for (final app in _installed)
-        if (!ids.contains('app:${app.id}')) HomeGridItem.app(app),
-    ];
-    final names = {
-      for (final app in all) app: HomeAppTile.nameOf(context, app).toLowerCase(),
-    };
-    if (_filter.isNotEmpty) {
-      names.removeWhere((_, name) => !name.contains(_filter));
-    }"""),
-      (re.escape("    widget.openness.addListener(_syncOpenness);\n    _syncTranslation();\n  }"),
-       "    widget.openness.addListener(_syncOpenness);\n    _syncTranslation();\n    _searchFocus.addListener(() {\n      if (mounted) setState(() {});\n    });\n  }"),
-      # The glass under the drawer is not redrawn when the keyboard comes up (it broke into steps): none while typing.
-      (re.escape("                blur: theme.effectivePanelOpacity < 1.0,\n                borderRadius: BorderRadius.zero,"),
-       "                blur: theme.effectivePanelOpacity < 1.0 && !_searchFocus.hasFocus,\n                borderRadius: BorderRadius.zero,"),
-      (re.escape("                          color: ShellMediaColors.darkness.withValues(\n                            alpha: MobileUiMetrics.sheetDarkness,"),
-       "                          color: ShellMediaColors.darkness.withValues(\n                            alpha: _searchFocus.hasFocus ? 0.92 : MobileUiMetrics.sheetDarkness,"),
-      (re.escape("""    _translation.dispose();
-    _scroll.dispose();"""),
-       """    _translation.dispose();
-    _scroll.dispose();
-    _search.dispose();
-    _searchFocus.dispose();"""),
-      (re.escape("""                          slivers: [
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                20,
-                                padding.top + 72,
-                                20,
-                                padding.bottom + 72,
-                              ),"""),
-       """                          slivers: [
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                20,
-                                padding.top + 84,
-                                20,
-                                12,
-                              ),
-                              sliver: SliverToBoxAdapter(
-                                child: _searchField(apps),
-                              ),
-                            ),
-                            SliverPadding(
-                              padding: EdgeInsets.fromLTRB(
-                                20,
-                                16,
-                                20,
-                                padding.bottom + 72,
-                              ),"""))
+# App drawer: every app and a search field are Denial's own since 0.7.12 (apps taken off home, #472).
 
 print("forked:", d)

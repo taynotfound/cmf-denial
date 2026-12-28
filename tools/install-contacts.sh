@@ -39,6 +39,6 @@ set -e
 /tmp/tetris-contacts --selftest
 install -m755 /tmp/tetris-contacts /usr/local/bin/tetris-contacts
 install -Dm644 /tmp/tetris-contacts.desktop /usr/local/share/applications/tetris-contacts.desktop
-install -Dm644 /tmp/org.denialwm.Contacts.png /usr/share/icons/hicolor/512x512/apps/org.denialwm.Contacts.png
+install -Dm644 /tmp/org.denialwm.Contacts.png /usr/local/share/icons/hicolor/512x512/apps/org.denialwm.Contacts.png
 PHONE
 echo "contacts installed"

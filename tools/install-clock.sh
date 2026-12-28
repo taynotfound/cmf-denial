@@ -39,7 +39,7 @@ set -e
 /tmp/tetris-clock --selftest
 install -m755 /tmp/tetris-clock /usr/local/bin/tetris-clock
 install -Dm644 /tmp/tetris-clock.desktop /usr/local/share/applications/tetris-clock.desktop
-install -Dm644 /tmp/org.denialwm.Clock.png /usr/share/icons/hicolor/512x512/apps/org.denialwm.Clock.png
+install -Dm644 /tmp/org.denialwm.Clock.png /usr/local/share/icons/hicolor/512x512/apps/org.denialwm.Clock.png
 install -Dm644 /tmp/tetris-clock-helper.py /usr/local/lib/tetris/tetris-clock-helper.py
 install -m644 /tmp/tetris-clock.service /etc/systemd/system/tetris-clock.service
 chown -R tay:tay /home/tay/.local/share/tetris-rice/sounds

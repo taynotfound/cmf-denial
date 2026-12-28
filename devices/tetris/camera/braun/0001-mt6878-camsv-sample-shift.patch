@@ -1,8 +1,8 @@
 diff --git a/src/camera.rs b/src/camera.rs
-index 892470f..f1d4b01 100644
+index 8f099ef..a7ae7a0 100644
 --- a/src/camera.rs
 +++ b/src/camera.rs
-@@ -27,8 +27,9 @@ const MTK_SENINF: &str = "mtk-seninf";
+@@ -28,8 +28,9 @@ const MTK_SENINF: &str = "mtk-seninf";
  pub enum Pipeline {
      /// Qualcomm CAMSS: packed MIPI RAW10 (5 bytes per 4 pixels).
      QcomCamss,
@@ -13,8 +13,8 @@ index 892470f..f1d4b01 100644
 +    MtkSeninf { camsv: String, video: String, shift: u32 },
  }
  
- #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-@@ -111,14 +112,18 @@ impl Bayer {
+ #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+@@ -113,14 +114,18 @@ impl Bayer {
          u32::from_le_bytes(code)
      }
  
@@ -41,7 +41,7 @@ index 892470f..f1d4b01 100644
          };
          u32::from_le_bytes(code)
      }
-@@ -293,10 +298,10 @@ impl Camera {
+@@ -300,10 +305,10 @@ impl Camera {
                  let low = (row[group + 4] >> (2 * (x % 4))) & 3;
                  ((row[group + x % 4] as u32) << 2 | low as u32) as f32
              }
@@ -54,7 +54,7 @@ index 892470f..f1d4b01 100644
              }
          }
      }
-@@ -487,6 +492,7 @@ fn probe(graph: &Graph, media: &Path, entity: &Entity) -> Result<Camera, String>
+@@ -550,6 +555,7 @@ fn probe(graph: &Graph, media: &Path, entity: &Entity) -> Result<Camera, String>
          Pipeline::MtkSeninf {
              camsv: camsv_entity.name.clone(),
              video: video_entity.name.clone(),
@@ -63,10 +63,10 @@ index 892470f..f1d4b01 100644
      } else {
          Pipeline::QcomCamss
 diff --git a/src/device.rs b/src/device.rs
-index d541e38..3a1f19a 100644
+index 40c09e2..1160a63 100644
 --- a/src/device.rs
 +++ b/src/device.rs
-@@ -107,7 +107,7 @@ impl Device {
+@@ -114,7 +114,7 @@ impl Device {
                      0,
                  )
              }
@@ -75,7 +75,7 @@ index d541e38..3a1f19a 100644
                  graph.link(&camera.entity, 0, &camera.phy, 0, true)?;
                  graph.link(&camera.phy, 1, camsv, 0, true)?;
  
-@@ -118,7 +118,7 @@ impl Device {
+@@ -125,7 +125,7 @@ impl Device {
                  format(&camsv_sd, 0)?;
                  (
                      graph.node(video)?,
@@ -85,10 +85,10 @@ index d541e38..3a1f19a 100644
                      if gpu_dmabuf {
                          0
 diff --git a/src/gpu.rs b/src/gpu.rs
-index 477c166..edcc701 100644
+index a499970..70d55a9 100644
 --- a/src/gpu.rs
 +++ b/src/gpu.rs
-@@ -885,8 +885,11 @@ impl GpuSession {
+@@ -881,8 +881,11 @@ impl GpuSession {
          let knee = clip - CLIP_RAMP;
          let has_shading = !camera.colour.shading.is_empty();
          let is_mtk = matches!(camera.pipeline, Pipeline::MtkSeninf { .. });
@@ -103,7 +103,7 @@ index 477c166..edcc701 100644
          let mut shading = [[1.0f32; 4]; SHADING_NODES];
          if has_shading {
 diff --git a/src/isp.rs b/src/isp.rs
-index 45db89d..1eee69c 100644
+index 24d830d..2410f27 100644
 --- a/src/isp.rs
 +++ b/src/isp.rs
 @@ -429,7 +429,10 @@ pub fn preview(
@@ -118,17 +118,17 @@ index 45db89d..1eee69c 100644
      let zone_of_x: Vec<usize> = (0..width).map(|x| x * ZONES_X / width).collect();
  
      // When lens shading is flat (untuned), precompute black subtraction,
-@@ -527,7 +530,7 @@ pub fn preview(
-                                     let s = |(dx, dy): (usize, usize)| {
-                                         let off = (left + dx) * 2;
+@@ -530,7 +533,7 @@ pub fn preview(
                                          let row = rows[dy];
--                                        (u16::from_le_bytes([row[off], row[off + 1]]) >> 4)
-+                                        (u16::from_le_bytes([row[off], row[off + 1]]) >> shift)
-                                             .min(1023)
-                                     };
-                                     [s(cell[0]), s(cell[1]), s(cell[2]), s(cell[3])]
+                                         if is_mtk {
+                                             let off = (left + dx) * 2;
+-                                            (u16::from_le_bytes([row[off], row[off + 1]]) >> 4)
++                                            (u16::from_le_bytes([row[off], row[off + 1]]) >> shift)
+                                                 .min(1023)
+                                         } else {
+                                             let px = left + dx;
 diff --git a/src/preview.wgsl b/src/preview.wgsl
-index 13107fd..ae94a78 100644
+index 1a8d594..e92b2df 100644
 --- a/src/preview.wgsl
 +++ b/src/preview.wgsl
 @@ -10,7 +10,8 @@ struct Params {
@@ -141,27 +141,27 @@ index 13107fd..ae94a78 100644
      dims2: vec4<u32>,
      // Bayer cell offsets for [R, G1, G2, B]
      cell_dx: vec4<u32>,
-@@ -144,10 +145,11 @@ fn main(
-         if is_mtk {
-             let w0 = raw_words[(row0 + left * 2u) >> 2u];
-             let w1 = raw_words[(row1 + left * 2u) >> 2u];
--            let p00 = f32(min((w0 & 0xffffu) >> 4u, 1023u));
--            let p10 = f32(min((w0 >> 20u), 1023u));
--            let p01 = f32(min((w1 & 0xffffu) >> 4u, 1023u));
--            let p11 = f32(min((w1 >> 20u), 1023u));
-+            let s = select(4u, 6u, (flags & 8u) != 0u);
-+            let p00 = f32(min((w0 & 0xffffu) >> s, 1023u));
-+            let p10 = f32(min((w0 >> (16u + s)), 1023u));
-+            let p01 = f32(min((w1 & 0xffffu) >> s, 1023u));
-+            let p11 = f32(min((w1 >> (16u + s)), 1023u));
-             r0 = pick4(p00, p10, p01, p11, params.cell_dx.x, params.cell_dy.x);
-             g1 = pick4(p00, p10, p01, p11, params.cell_dx.y, params.cell_dy.y);
-             g2 = pick4(p00, p10, p01, p11, params.cell_dx.z, params.cell_dy.z);
+@@ -110,10 +111,11 @@ fn read_cell(cell_x: u32, cell_y: u32, stride: u32, is_mtk: bool) -> vec4<f32> {
+     if is_mtk {
+         let w0 = raw_words[(row0 + left * 2u) >> 2u];
+         let w1 = raw_words[(row1 + left * 2u) >> 2u];
+-        let p00 = f32(min((w0 & 0xffffu) >> 4u, 1023u));
+-        let p10 = f32(min((w0 >> 20u), 1023u));
+-        let p01 = f32(min((w1 & 0xffffu) >> 4u, 1023u));
+-        let p11 = f32(min((w1 >> 20u), 1023u));
++        let s = select(4u, 6u, (params.dims2.w & 8u) != 0u);
++        let p00 = f32(min((w0 & 0xffffu) >> s, 1023u));
++        let p10 = f32(min((w0 >> (16u + s)), 1023u));
++        let p01 = f32(min((w1 & 0xffffu) >> s, 1023u));
++        let p11 = f32(min((w1 >> (16u + s)), 1023u));
+         return vec4<f32>(
+             pick4(p00, p10, p01, p11, params.cell_dx.x, params.cell_dy.x),
+             pick4(p00, p10, p01, p11, params.cell_dx.y, params.cell_dy.y),
 diff --git a/src/profile.rs b/src/profile.rs
-index 0ebd514..4354e0b 100644
+index 27e1d0a..65015d4 100644
 --- a/src/profile.rs
 +++ b/src/profile.rs
-@@ -30,6 +30,9 @@ pub struct SensorProfile {
+@@ -31,6 +31,9 @@ pub struct SensorProfile {
      pub analogue_gain: Option<GainModel>,
      /// The most analogue gain auto exposure uses.
      pub max_gain: Option<f32>,

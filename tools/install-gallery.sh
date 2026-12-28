@@ -34,6 +34,6 @@ set -e
 runuser -u tay -- /tmp/tetris-gallery --selftest
 install -m755 /tmp/tetris-gallery /usr/local/bin/tetris-gallery
 install -Dm644 /tmp/tetris-gallery.desktop /usr/local/share/applications/tetris-gallery.desktop
-install -Dm644 /tmp/org.denialwm.Gallery.png /usr/share/icons/hicolor/512x512/apps/org.denialwm.Gallery.png
+install -Dm644 /tmp/org.denialwm.Gallery.png /usr/local/share/icons/hicolor/512x512/apps/org.denialwm.Gallery.png
 PHONE
 echo "gallery installed"

@@ -1,10 +1,10 @@
 #!/bin/bash
-# Build Denial's Settings, Calls and Messages and Phonewave's calls-manager and
-# braun with this phone's patches (devices/tetris/apps/,
+# Build Denial's Settings and Phone (Calls and Messages in one) and Phonewave's
+# calls-manager and braun with this phone's patches (devices/tetris/apps/,
 # devices/tetris/camera/braun/), cross-compiled here for the phone, and
-# install them on it: Settings and the services in /usr/local/bin, Calls and
-# Messages in /usr/local/lib/denial-apps (Calls starts the `messages` beside it,
-# the notifier too). Desktop entries and drop-ins in devices/tetris/rootfs
+# install them on it: Settings and the services in /usr/local/bin, Phone in
+# /usr/local/lib/denial-apps (`calls` and `messages` link to it; the notifier
+# starts the `phone` beside it). Desktop entries and drop-ins in devices/tetris/rootfs
 # (also put there by this script) make the launcher and the services run those
 # copies; calls-manager finds Calls through its desktop entry.
 #
@@ -22,11 +22,11 @@ OUT=$TOP/out
 APPS=$OUT/apps
 SYSROOT=$OUT/rust/phone
 
-# denial-apps main on 2026-12-20 (ahead of denial 0.7.5-1.25's SOURCE_LOCK d4481cb, for the Settings in its changelog), gpui as in
-# settings/SOURCE_LOCK.json, and the pinned phonewave reference.
-DENIAL_APPS_REV=3e7dd7eaf1eb4443d0f8e3f4645a6156fb93d198
-GPUI_REV=f81e0d23052e3ed1448949299afc8da5ac9549f0
-PHONEWAVE_REV=7fc169f5ae505829e17e30a3c6b4b44147abbb69
+# denial-apps and gpui as in Denial 0.7.12's settings/SOURCE_LOCK.json; phonewave main on 2026-12-28 (calls-manager
+# rings with the tone picked in Settings, through denial-sounds; braun as the Camera there expects).
+DENIAL_APPS_REV=1a91d9e3749c487d2a04b1e8fa43e889bb9f244f
+GPUI_REV=559328586ce062d375fa6e79be13d8a8468b5ac4
+PHONEWAVE_REV=eef82d6baebd0c01214ad00b3b9549d96155c269
 
 mkdir -p "$APPS"
 fresh() {  # fresh DIR URL REV: a clean checkout of REV
@@ -39,9 +39,8 @@ fresh "$APPS/denial-apps" https://github.com/denialwm/denial-apps.git $DENIAL_AP
 fresh "$APPS/gpui" https://github.com/denialwm/gpui.git $GPUI_REV
 fresh "$APPS/phonewave" https://github.com/denialwm/phonewave.git $PHONEWAVE_REV
 git -C "$APPS/denial-apps" apply "$TOP/devices/tetris/apps/settings-tetris.patch"
-# The CMF style for Calls and Messages (Settings > Style (CMF) > Phone apps).
+# The CMF style for Phone (Settings > Style (CMF) > Phone apps).
 git -C "$APPS/denial-apps" apply "$TOP/devices/tetris/apps/cmf-style.patch"
-git -C "$APPS/phonewave" apply --directory=services/modem/calls-manager "$TOP/devices/tetris/apps/calls-manager-ringtone.patch"
 for p in "$TOP"/devices/tetris/camera/braun/*.patch; do
     git -C "$APPS/phonewave" apply --directory=services/camera/braun "$p"
 done
@@ -57,14 +56,14 @@ REL=$CARGO_TARGET_DIR/aarch64-unknown-linux-gnu/release
 # A Cargo.toml left in out/apps (tools/install-contacts.sh keeps Settings' there while it builds) would be taken for
 # the workspace above Phonewave's braun, which Camera, a member of this workspace, uses.
 rm -f "$APPS/Cargo.toml" "$APPS/Cargo.lock"
-(cd "$APPS/denial-apps" && cargo build --release --locked --target aarch64-unknown-linux-gnu -p calls -p messages)
+(cd "$APPS/denial-apps" && cargo build --release --locked --target aarch64-unknown-linux-gnu -p phone)
 (cd "$APPS/phonewave/services/modem/calls-manager" && cargo build --release --locked --target aarch64-unknown-linux-gnu)
 (cd "$APPS/phonewave/services/camera/braun" && cargo build --release --locked --target aarch64-unknown-linux-gnu)
 
 [ $INSTALL = 1 ] || exit 0
 SSH=(ssh -i "$TOP/vault/keys/tetris_ed25519" -o StrictHostKeyChecking=accept-new "$HOST")
 ROOTFS=$TOP/devices/tetris/rootfs
-tar -cf - -C "$REL" settings calls-manager braun braunctl calls messages messages-notifier \
+tar -cf - -C "$REL" settings calls-manager braun braunctl phone messages-notifier \
     -C "$ROOTFS" usr/local/share/applications/org.denialwm.Calls.desktop \
     usr/local/share/applications/org.denialwm.Messages.desktop \
     etc/systemd/user/messages-notifier.service.d/tetris.conf | "${SSH[@]}" 'set -e
@@ -72,7 +71,9 @@ tar -cf - -C "$REL" settings calls-manager braun braunctl calls messages message
     install -m755 /tmp/apps/settings /usr/local/bin/denial-settings
     install -m755 /tmp/apps/calls-manager /usr/local/bin/calls-manager
     install -m755 /tmp/apps/braun /tmp/apps/braunctl /usr/local/bin/
-    install -Dm755 -t /usr/local/lib/denial-apps /tmp/apps/calls /tmp/apps/messages /tmp/apps/messages-notifier
+    install -Dm755 -t /usr/local/lib/denial-apps /tmp/apps/phone /tmp/apps/messages-notifier
+    # Phone is Calls and Messages in one; called `messages` it opens on Messages.
+    for name in calls messages; do ln -sf phone /usr/local/lib/denial-apps/$name; done
     for f in usr/local/share/applications/org.denialwm.Calls.desktop \
         usr/local/share/applications/org.denialwm.Messages.desktop \
         etc/systemd/user/messages-notifier.service.d/tetris.conf; do

@@ -34,6 +34,6 @@ set -e
 /tmp/tetris-weather --selftest
 install -m755 /tmp/tetris-weather /usr/local/bin/tetris-weather
 install -Dm644 /tmp/tetris-weather.desktop /usr/local/share/applications/tetris-weather.desktop
-install -Dm644 /tmp/org.denialwm.Weather.png /usr/share/icons/hicolor/512x512/apps/org.denialwm.Weather.png
+install -Dm644 /tmp/org.denialwm.Weather.png /usr/local/share/icons/hicolor/512x512/apps/org.denialwm.Weather.png
 PHONE
 echo "weather installed"

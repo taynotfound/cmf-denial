@@ -1,20 +1,8 @@
 diff --git a/apps/settings/src/catalog.rs b/apps/settings/src/catalog.rs
-index 57b9f77..e50d839 100644
+index 9db3a5f..47786ae 100644
 --- a/apps/settings/src/catalog.rs
 +++ b/apps/settings/src/catalog.rs
-@@ -547,17 +547,16 @@ pub static GROUPS: &[Group] = &[
-                                 "sound.ringtone",
-                                 "Ringtone",
-                                 Kind::Choice(&["Denial", "Glass", "Pulse", "Morning", "Silent"], 0),
--                            )
--                            .fixed(),
-+                            ),
-                             item("sound.vibrate", "Vibrate for calls", Kind::Toggle(true))
--                                .icon(Icon::Vibrate)
--                                .fixed(),
-+                                .icon(Icon::Vibrate),
-                         ],
-                     ),
+@@ -618,7 +618,8 @@ pub static GROUPS: &[Group] = &[
                      section(
                          "Feedback",
                          &[

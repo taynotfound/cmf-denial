@@ -39,6 +39,6 @@ install -Dm644 /tmp/tetris-assistant.desktop /usr/local/share/applications/tetri
 python3 /tmp/tetris-do --selftest
 install -m755 /tmp/tetris-do /usr/local/bin/tetris-do
 install -Dm644 /tmp/phone.md /usr/local/share/tetris-assistant/phone.md
-install -Dm644 /tmp/org.denialwm.Assistant.png /usr/share/icons/hicolor/512x512/apps/org.denialwm.Assistant.png
+install -Dm644 /tmp/org.denialwm.Assistant.png /usr/local/share/icons/hicolor/512x512/apps/org.denialwm.Assistant.png
 PHONE
 echo "assistant installed"

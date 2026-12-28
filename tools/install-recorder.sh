@@ -34,6 +34,6 @@ set -e
 /tmp/tetris-recorder --selftest
 install -m755 /tmp/tetris-recorder /usr/local/bin/tetris-recorder
 install -Dm644 /tmp/tetris-recorder.desktop /usr/local/share/applications/tetris-recorder.desktop
-install -Dm644 /tmp/org.denialwm.Recorder.png /usr/share/icons/hicolor/512x512/apps/org.denialwm.Recorder.png
+install -Dm644 /tmp/org.denialwm.Recorder.png /usr/local/share/icons/hicolor/512x512/apps/org.denialwm.Recorder.png
 PHONE
 echo "recorder installed"

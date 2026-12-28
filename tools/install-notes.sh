@@ -34,6 +34,6 @@ set -e
 /tmp/tetris-notes --selftest
 install -m755 /tmp/tetris-notes /usr/local/bin/tetris-notes
 install -Dm644 /tmp/tetris-notes.desktop /usr/local/share/applications/tetris-notes.desktop
-install -Dm644 /tmp/org.denialwm.Notes.png /usr/share/icons/hicolor/512x512/apps/org.denialwm.Notes.png
+install -Dm644 /tmp/org.denialwm.Notes.png /usr/local/share/icons/hicolor/512x512/apps/org.denialwm.Notes.png
 PHONE
 echo "notes installed"
