@@ -28,9 +28,12 @@ a repository key once others install from it.
 
 ## The patches
 
-1. `deniald: keep saving settings after an outside edit` (denialwm/denial#428).
-2. `deniald: let an output rebuild start while Flutter is drawing` (the saturation-bar freeze).
-3. `Home: a switch to keep new apps in the drawer` (home editor, with the drawer on).
+Against v0.7.12 (2026-12-28; patch 2 rebased, same change). Upstream took the others: the settings save (#428), new apps on home as a switch
+(#472) and the bounded home reflow (#477).
+
+1. `deniald: let an output rebuild start while Flutter is drawing` (the saturation-bar freeze).
+2. `deniald: let a turn wait for the one in progress` (turning the phone back mid-turn froze the outputs).
+3. `system-controls: after a wake nobody asked for, sleep again after 15 s`.
 
 To change one: work on the `cmf` branch of a Denial checkout made from the release tag, then
 `git format-patch vX.Y.Z..cmf -o denial-cmf/patches` again. When upstream takes a patch, delete it.

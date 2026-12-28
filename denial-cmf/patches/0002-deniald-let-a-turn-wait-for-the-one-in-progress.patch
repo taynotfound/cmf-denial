@@ -1,6 +1,6 @@
-From 99eac2f78369b7f5f2ab11c5f1ed83a691b8c995 Mon Sep 17 00:00:00 2001
+From 57ce5f555a88ef36c5f941896c492a5696879304 Mon Sep 17 00:00:00 2001
 From: taynotfound <marztayron@gmail.com>
-Date: Mon, 21 Dec 2026 00:04:56 +0100
+Date: Mon, 28 Dec 2026 19:40:06 +0100
 Subject: [PATCH 2/3] deniald: let a turn wait for the one in progress
 
 The Camera app on the CMF Phone 1 is slow to draw at a new size. The
@@ -14,11 +14,11 @@ waits until the running turn ends; the reading stays pending.
  1 file changed, 5 insertions(+), 1 deletion(-)
 
 diff --git a/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs b/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
-index f4911d1..0cfa697 100644
+index 1af46a67..df6301d1 100644
 --- a/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
 +++ b/compositor/src/bin/deniald/flutter_event_loop/output_apply.rs
-@@ -678,7 +678,11 @@ impl Session<'_, '_> {
-                 install_ready_fence_watch(event_loop, watch)?;
+@@ -727,7 +727,11 @@ impl Session<'_, '_> {
+                 install_ready_fence_watch(event_loop, events, watch)?;
              }
          }
 -        if scheduler.has_pending_scanout_work()

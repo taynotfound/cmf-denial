@@ -1,4 +1,4 @@
-From 4dba32e268ed7282b2429de0cc9e96734a060f66 Mon Sep 17 00:00:00 2001
+From d8d35a10b341bf0b3bf628c9476a3ed8d69b9f16 Mon Sep 17 00:00:00 2001
 From: taynotfound <marztayron@gmail.com>
 Date: Wed, 16 Dec 2026 15:38:52 +0100
 Subject: [PATCH 3/3] system-controls: after a wake nobody asked for, sleep
@@ -15,7 +15,7 @@ suspend interval after a resume is at most 15 s.
  2 files changed, 74 insertions(+), 2 deletions(-)
 
 diff --git a/compositor/system-controls/src/idle_policy.rs b/compositor/system-controls/src/idle_policy.rs
-index b52aecb..a0c93d3 100644
+index 479a1b32..7f9166e8 100644
 --- a/compositor/system-controls/src/idle_policy.rs
 +++ b/compositor/system-controls/src/idle_policy.rs
 @@ -43,6 +43,10 @@ pub const DISPLAY_POWER_SESSION_ENDING: u8 = 4;
@@ -82,7 +82,7 @@ index b52aecb..a0c93d3 100644
          let mut actions = IdlePolicyActions {
              lock: screen_off_lock,
              ..IdlePolicyActions::default()
-@@ -1051,8 +1066,15 @@ impl IdlePolicy {
+@@ -1057,8 +1072,15 @@ impl IdlePolicy {
  
      fn effective_suspend_timeout(&self) -> Option<Duration> {
          self.configuration.suspend_timeout.map(|timeout| {
@@ -101,7 +101,7 @@ index b52aecb..a0c93d3 100644
      }
  
 diff --git a/compositor/system-controls/src/idle_policy/tests.rs b/compositor/system-controls/src/idle_policy/tests.rs
-index 86f428a..b726a9a 100644
+index f1d2d098..06fd1b60 100644
 --- a/compositor/system-controls/src/idle_policy/tests.rs
 +++ b/compositor/system-controls/src/idle_policy/tests.rs
 @@ -587,6 +587,56 @@ fn resume_without_input_suspends_again_after_a_fresh_interval() {
