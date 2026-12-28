@@ -32,6 +32,38 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-28: Denial 0.7.12 (our fork 0.7.12-1.37), phonewave 2026-12-28, systemd 263; persist kept read-only
+
+Seen:
+- Fork CI failed daily from 2026-12-24 (patch 0002, the turn gate, lost its context in `output_apply.rs`). Rebased on
+  v0.7.12, same change; run 52360357048 succeeded and published `denial 0.7.12-1.37`.
+- `pacman -Syu` on the phone, 82 packages (log `/root/syu.log`): first try stopped on file conflicts with our Clock and
+  Gallery icons (upstream packages `denial-app-clock` and `-gallery` now). Our icons moved to
+  `/usr/local/share/icons/hicolor/512x512/apps/` (the `tools/install-*.sh` scripts too); second try exit 0.
+  `denial-app-phone` replaced `denial-app-calls` and `-messages`.
+- Our apps (`tools/build-apps.sh`): denial-apps `1a91d9e` (Denial 0.7.12's SOURCE_LOCK), gpui `5593285`, phonewave
+  `eef82d6`. Calls and Messages are one app upstream now, Phone: we install `phone` in `/usr/local/lib/denial-apps`
+  with `calls` and `messages` links to it. Dropped as upstream has them: our ringtone choice (Settings has sound
+  pickers; calls-manager rings with the picked tone through denial-sounds), the `tetris-contacts` hook and Add to
+  contacts (Phone has a contact editor; same `~/.local/share/contacts` vCards). braun: sample-shift patch rebased on
+  upstream's cell averaging; **our raw-scored autofocus dropped** for upstream's sweep, which now waits for auto
+  exposure and holds a photo until focused. Built clean, installed.
+- `tetris_desktop` (fork.py) ported to 0.7.12: lock clock is now a theme piece (`ShellPieceSlot`, our face goes in
+  `original:`), status bar geometry has `headerRoom`, OSK host is stateful (`widget.` fields, `onTyped`), icon size is a
+  setting (`homeIconSizeProvider`), lock battery flag is `showBattery` (#504), unlock progress is `progress`. Dropped as
+  upstream: our lock-wallpaper rule (live wallpaper on lock/home, a picked picture moves it) and our drawer patch (all
+  apps and search, #472). Built on the phone, "Your plugins are running".
+- **phonewave-system 2026-12-28 adds `run-persist.mount`, `persist` read-write at `/run/persist`**, and something
+  started it at boot (5.2 s; `RequiredBy` goodix/qseecom secure storage, both inactive here). `tetris-modem` refused to
+  start ("a writable block mount other than / is there") so the first boot had no modem. Fixed with the drop-in its
+  own comment suggests, `Options=ro,noload,…` (`/etc/systemd/system/run-persist.mount.d/tetris.conf`, and in the boot
+  tail for the next image). It was mounted rw once (ext4 updates its superblock on mount; nothing else wrote, as far
+  as seen). After a reboot: persist `ro,norecovery`, modem up, no failed units.
+- Keyboard Copy/Paste feedback (orange "Copied"/"Pasted" pill, 0.9 s) is in this desktop build (commit e9eadfd).
+
+Not checked yet: Phone (calls, SMS, contacts) on the phone, Settings sound pickers, upstream autofocus on our
+camera, the keyboard pill, systemd 263 against hapticd's sandbox (hapticd active after boot).
+
 ### 2026-12-20 night: data encrypted (PIN only), `tetris-0067`; Denial cannot start on the locked home yet
 
 - `tetris-0067` (sha256 bef61eb7…): `CONFIG_FS_ENCRYPTION`, `FS_ENCRYPTION_INLINE_CRYPT`, `BLK_INLINE_ENCRYPTION(_FALLBACK)`
