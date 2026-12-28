@@ -57,8 +57,10 @@ connected, `cmf-md-resources` still drives vbuck1/vbuck2/vsram-modem through the
 awake: 9 of 9 alarms raised `rtc@580` (MT6685 INT_CON0 0x528 = 01, read singly via regmap debugfs). vrf-io18
 enabled 1.82 V with its user; vcn13 off, no users (radios idle; upstream reads 1.35 V, the same setting with its
 50 mV calibration that our driver ignored).
-Not checked yet: wake from s2idle by the RTC, Power key press, Wi-Fi association and Bluetooth (phone locked),
-audio playback, charging. After an alarm `wakealarm` sometimes stays set about 890 s ahead and moves with time:
+After the user's unlock: Wi-Fi connected and pings; Power key press and release reach `mtk-pmic-keys` (IRQs
+174/175) and logind ("Power key pressed short"); Bluetooth powers on and scans without errors (switched off again,
+as before). vcn13 stays off with Bluetooth on: conninfra does not take it through Linux.
+Not checked yet: wake from s2idle by the RTC, Home key, audio playback, charging. After an alarm `wakealarm` sometimes stays set about 890 s ahead and moves with time:
 another alarm user, not looked at.
 
 Doubles left (ours vs upstream): `mt6363-keys` and the MT6363 half of `mt636x-rf-regulator` are now unused, as is
@@ -3404,4 +3406,4 @@ Seen on the phone:
 | `tetris-0065` | 2026-12-20 | as `0064` plus `mcusysoff` idle state on every CPU (cmf-mainline dts patch 0015) | `boot_a` | boots; `mcusysoff` used; asleep 60 mA |
 | `tetris-0066` | 2026-12-20 | as `0065` plus `s2idle` PSCI state (dts patch 0016, dropped) | `boot_a` | boots; asleep 147 mA, s2idle state left at once; replaced by 0065 |
 | `tetris-0069` | 2026-12-28 | Linux 7.4 (`tetris/v7.4-wip`); MT6685 on upstream `mtk-spmi-pmic` + `rtc-mt6685` (dts 0016) | `boot_a` | boots, all checked features up; RTC alarm interrupt never fires |
-| `tetris-0070` | 2026-12-28 | as 0069; upstream PMIF RCS dispatch; MT6363 on upstream core, keys, regulators (dts 0017) | `boot_a` | boots; RTC alarm fires; modem up |
+| `tetris-0070` | 2026-12-28 | as 0069; upstream PMIF RCS dispatch; MT6363 on upstream core, keys, regulators (dts 0017) | `boot_a` | boots; RTC alarm fires; modem, Wi-Fi, Bluetooth, Power key up |
