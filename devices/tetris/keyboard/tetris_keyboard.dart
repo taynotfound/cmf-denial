@@ -356,6 +356,9 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
   Set<String> _next = const {};
   String? _nextFor;
   final _strip = ValueNotifier<List<String>>(const []);
+  /// The strip's Copy/Paste chip just tapped, shown done for a moment: the chord itself shows nothing.
+  final _done = ValueNotifier<String?>(null);
+  Timer? _doneTimer;
 
   /// The last characters before the cursor, for automatic capitals.
   String _tail = '';
@@ -392,6 +395,8 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
     }
     _repaint.dispose();
     _strip.dispose();
+    _doneTimer?.cancel();
+    _done.dispose();
     for (final label in _labels.values) {
       label.dispose();
     }
@@ -951,6 +956,12 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
     _ => '',
   };
 
+  static String _doneLabel(String label) => switch (label) {
+    'Paste' => 'Pasted',
+    'Select all' => 'Selected',
+    _ => 'Copied',
+  };
+
   // ---- Widgets ---------------------------------------------------------------------------
 
   Widget _stripView(double height) {
@@ -967,9 +978,32 @@ class _TetrisKeyboardState extends State<TetrisKeyboard> {
                 Expanded(
                   child: GestureDetector(
                     behavior: HitTestBehavior.opaque,
-                    onTap: () => _chord(letter),
+                    onTap: () {
+                      _chord(letter);
+                      _done.value = label;
+                      _doneTimer?.cancel();
+                      _doneTimer = Timer(const Duration(milliseconds: 900), () => _done.value = null);
+                    },
                     child: Center(
-                      child: Text(label, style: const TextStyle(fontFamily: _font, fontSize: 16, color: _dim)),
+                      child: ValueListenableBuilder<String?>(
+                        valueListenable: _done,
+                        builder: (context, done, _) => AnimatedContainer(
+                          duration: const Duration(milliseconds: 120),
+                          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: done == label ? _accent.withAlpha(48) : const Color(0x00000000),
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: Text(
+                            done == label ? _doneLabel(label) : label,
+                            style: TextStyle(
+                              fontFamily: _font,
+                              fontSize: 16,
+                              color: done == label ? _accent : _dim,
+                            ),
+                          ),
+                        ),
+                      ),
                     ),
                   ),
                 ),
