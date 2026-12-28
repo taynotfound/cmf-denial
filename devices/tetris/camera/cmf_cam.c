@@ -18,6 +18,7 @@
  * files (cmf-cam/NAME.bin, 3-byte records addr_hi addr_lo value; see sensor.py).
  */
 #include <linux/arm-smccc.h>
+#include <linux/version.h>
 #include <linux/clk.h>
 #include <linux/debugfs.h>
 #include <linux/delay.h>
@@ -441,9 +442,21 @@ static int sensor_enum_code(struct v4l2_subdev *sd, struct v4l2_subdev_state *st
 	return 0;
 }
 
+/* set_fmt takes the client's info since 7.4; the format is fixed, so it reads back. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+static int sensor_set_fmt(struct v4l2_subdev *sd, const struct v4l2_subdev_client_info *ci,
+		      struct v4l2_subdev_state *st, struct v4l2_subdev_format *f)
+#else
+static int sensor_set_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *st,
+		      struct v4l2_subdev_format *f)
+#endif
+{
+	return sensor_get_fmt(sd, st, f);
+}
+
 static const struct v4l2_subdev_pad_ops sensor_pad_ops = {
 	.get_fmt = sensor_get_fmt,
-	.set_fmt = sensor_get_fmt,
+	.set_fmt = sensor_set_fmt,
 	.enum_mbus_code = sensor_enum_code,
 };
 
@@ -461,9 +474,21 @@ static int pass_get_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *st,
 	return 0;
 }
 
+/* set_fmt takes the client's info since 7.4; the format is fixed, so it reads back. */
+#if LINUX_VERSION_CODE >= KERNEL_VERSION(7, 4, 0)
+static int pass_set_fmt(struct v4l2_subdev *sd, const struct v4l2_subdev_client_info *ci,
+		      struct v4l2_subdev_state *st, struct v4l2_subdev_format *f)
+#else
+static int pass_set_fmt(struct v4l2_subdev *sd, struct v4l2_subdev_state *st,
+		      struct v4l2_subdev_format *f)
+#endif
+{
+	return pass_get_fmt(sd, st, f);
+}
+
 static const struct v4l2_subdev_pad_ops pass_pad_ops = {
 	.get_fmt = pass_get_fmt,
-	.set_fmt = pass_get_fmt,
+	.set_fmt = pass_set_fmt,
 	.enum_mbus_code = sensor_enum_code,
 };
 

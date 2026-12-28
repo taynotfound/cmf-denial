@@ -14,8 +14,8 @@
 
 ## Current state
 
-`tetris-0065` (Track B, linux-perpetua 7.3 with perpetua patches up to 0048, cluster-off and MCUSYS-off idle states (cmf-mainline dts 0014, 0015), always-on display off: no profile; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Denial's
-session runs (`denial.service` active), Denial 0.7.3 since 2026-12-15. Matrixx is gone.
+`tetris-0070` (linux-perpetua **v7.4** plus our MT6878 delta, branch `tetris/v7.4-wip`; MT6685 and MT6363 on upstream's `mtk-spmi-pmic`; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Fallback image: `tetris-0068` (7.3). Denial's
+session runs (`denial.service` active), Denial 0.7.12 since 2026-12-28. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
 `preloader_raw_a/b`, and there are Nothing partitions `nt_kmsg`, `nt_log`, `nt_reserve1/2`, `nt_uefi`. Treat `modem_*`
@@ -31,6 +31,40 @@ Denial comes from our patch fork `[cmf-denial]` (`denial-cmf/`, log entry 2026-1
 patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-depth` finds no GPU).
 
 ## Log
+
+### 2026-12-28: Linux 7.4 (`tetris-0069`, `tetris-0070`); upstream drivers replace our MT6685 and MT6363 ones
+
+How it is built: `KERNEL_BRANCH=tetris/v7.4-wip tools/build-kernel.sh NNNN`. The branch is local only, in
+`out/kernel/linux`: `perpetua/perpetua/v7.4` (1d7b2e95b289) plus our whole `tetris/v7.3` delta in one WIP commit
+(1d956347c059) and two fixups (7f477aa91928 `mtk_crtc_atomic_check` merged; 298850784a9a PMIF). Not pushed anywhere.
+Conflicts taken: upstream's `rtc-mt6685`; our two MT6878 pmdomain files whole (upstream's four pmdomain fixes are
+not ported yet); `mtk_dsi.c` keeps upstream's LPM check and our `vm_cmd_force_timeout` parameter (must go upstream).
+Out-of-tree builds on 7.4: connectivity patches 0005/0006 (cfg80211 `key_type`, `ndo_eth_ioctl`), `cmf_cam.c`
+`set_fmt` wrappers, haptic gets `gpio_set_value_cansleep` as a gpiod macro (`tools/build-kernel.sh`).
+
+Seen on `tetris-0069` (sha256 66344656…; MT6685 as `mediatek,mt6685` under `mtk-spmi-pmic`, cmf-mainline `upstream-pmic/0016`):
+boots `7.4.0-cmf-wifi-pmic+`, no failed units, Denial running, DSI and render node, modem connected, battery,
+Wi-Fi modules, haptic, camera node, sound card, touch (`FocalTech FT3519`), audclk bound under the new core. RTC
+alarm interrupt **never fired**: our PMIF dispatched RCS as nested threaded IRQs, upstream's PMIC core installs a
+chained handler on the RCS line, so `handle_nested_irq` found no action and dropped it.
+
+Seen on `tetris-0070` (sha256 0ab15a97…): PMIF back to upstream's chained RCS dispatch (`irq_eoi`,
+`handle_level_irq`); only the MT6878 data, firmware clocks, bus pointers and probe-order fixes stay ours. pmic@4 is
+now upstream's MT6363 layout (`upstream-pmic/0017`, applied only when the branch has upstream's MT6685 core): `mediatek,mt6363` core, `mtk-pmic-keys` (Power/Home on 48/51, 49/52),
+`mt6363-regulator` (`CONFIG_REGULATOR_MT6363`) with `vcn13` and `vrf-io18` (was `vrfio18`), phandles kept. pmic@5
+(MT6369) stays on our `mt636x-rf-regulator`: upstream has MT6368, a different chip. Boots, no failed units, modem
+connected, `cmf-md-resources` still drives vbuck1/vbuck2/vsram-modem through the new core's regmap. RTC alarm while
+awake: 9 of 9 alarms raised `rtc@580` (MT6685 INT_CON0 0x528 = 01, read singly via regmap debugfs). vrf-io18
+enabled 1.82 V with its user; vcn13 off, no users (radios idle; upstream reads 1.35 V, the same setting with its
+50 mV calibration that our driver ignored).
+Not checked yet: wake from s2idle by the RTC, Power key press, Wi-Fi association and Bluetooth (phone locked),
+audio playback, charging. After an alarm `wakealarm` sometimes stays set about 890 s ahead and moves with time:
+another alarm user, not looked at.
+
+Doubles left (ours vs upstream): `mt6363-keys` and the MT6363 half of `mt636x-rf-regulator` are now unused, as is
+`mt6685-audio-regmap`: drop them in the clean series. `cmf-md-resources` registers vbuck1/vbuck2/vsram-modem a
+second time (upstream's regulator has them): it should take them as supplies. MT6375 charger/TCPC are upstream
+(gauge is not). Upstream `MTK_CONSYS`/`MT7921_SOC` has no MT6878 yet.
 
 ### 2026-12-28: what an upstream (linux-perpetua) kernel PR for tetris takes
 
@@ -3369,3 +3403,5 @@ Seen on the phone:
 | `tetris-0064` | 2026-12-19 | as `0063` without `denial/ambient-display.json` in the boot tail | `boot_a` | boots, `running` in 2 min; no AOD; asleep 65 mA with GNSS idle (see log) |
 | `tetris-0065` | 2026-12-20 | as `0064` plus `mcusysoff` idle state on every CPU (cmf-mainline dts patch 0015) | `boot_a` | boots; `mcusysoff` used; asleep 60 mA |
 | `tetris-0066` | 2026-12-20 | as `0065` plus `s2idle` PSCI state (dts patch 0016, dropped) | `boot_a` | boots; asleep 147 mA, s2idle state left at once; replaced by 0065 |
+| `tetris-0069` | 2026-12-28 | Linux 7.4 (`tetris/v7.4-wip`); MT6685 on upstream `mtk-spmi-pmic` + `rtc-mt6685` (dts 0016) | `boot_a` | boots, all checked features up; RTC alarm interrupt never fires |
+| `tetris-0070` | 2026-12-28 | as 0069; upstream PMIF RCS dispatch; MT6363 on upstream core, keys, regulators (dts 0017) | `boot_a` | boots; RTC alarm fires; modem up |

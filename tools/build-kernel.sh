@@ -4,6 +4,7 @@
 #
 # usage: tools/build-kernel.sh NNNN
 #        KERNEL_BRANCH=tetris/v7.3 tools/build-kernel.sh NNNN   (Track B kernel)
+#        KERNEL_BRANCH=tetris/v7.4-wip tools/build-kernel.sh NNNN   (Linux 7.4, upstream PMIC drivers)
 #   writes vault/images/tetris-NNNN/boot.img
 #
 # Needs: refs/cmf-mainline (tools/fetch-references.sh cmf-mainline), clang/lld,
@@ -47,6 +48,15 @@ if [ -n "${KERNEL_BRANCH:-}" ]; then
         "$SRC/scripts/build-kernel.sh"
     grep -q "checkout -q --detach $KERNEL_BRANCH" "$SRC/scripts/build-kernel.sh"
     ! grep -q 'BASE_COMMIT"$' "$SRC/scripts/build-kernel.sh"
+    # With upstream's chained RCS dispatch in the PMIF (tetris/v7.4-wip), the PMICs go under upstream's SPMI PMIC
+    # core (RTC and its alarm, audio clock, keys, MT6363 regulators) in place of our own drivers. Our nested
+    # dispatch (tetris/v7.3) drops the core's interrupts.
+    if git -C "$WORK/linux" grep -q 'mtk_spmi_handle_chained_irq' "$KERNEL_BRANCH" -- drivers/spmi/spmi-mtk-pmif.c; then
+        for p in "$TOP"/devices/tetris/cmf-mainline/upstream-pmic/*.patch; do
+            patch -d "$SRC" -p1 --no-backup-if-mismatch < "$p"
+        done
+        printf 'CONFIG_MFD_MTK_SPMI_PMIC=y\nCONFIG_REGULATOR_MT6363=y\n' >> "$SRC/kernel/config-7.2.0-cmf"
+    fi
 fi
 # PHONEWAVE_RAMDISK=FILE: Phonewave's shared early userspace (image/init-boot --ramdisk, legacy LZ4) becomes the
 # built-in initramfs in place of cmf-mainline's. It cannot ride in boot.img's ramdisk: the cmf shim swaps in its
@@ -190,6 +200,10 @@ for f in haptic_drv.c haptic_drv.h rt6010.c rt6010.h richtap_drv.c richtap_drv.h
 done
 sed -i 's/\r$//' "$HAP"/*
 for p in "$TOP"/devices/tetris/haptic/*.patch; do patch -d "$HAP" -p1 --no-backup-if-mismatch < "$p"; done
+# 7.4 dropped the legacy gpio_set_value_cansleep(); haptic_drv.c gets it on gpiod.
+if ! grep -q 'gpio_set_value_cansleep' "$WORK/linux/include/linux/gpio/legacy.h" 2>/dev/null; then
+    sed -i '0,/^#include/s//#include <linux\/gpio\/consumer.h>\n#define gpio_set_value_cansleep(g, v) gpiod_set_raw_value_cansleep(gpio_to_desc(g), v)\n#include/' "$HAP/haptic_drv.c"
+fi
 printf 'obj-m := haptic.o\nhaptic-y := haptic_drv.o rt6010.o richtap_drv.o\n' > "$HAP/Kbuild"
 make -j"$(nproc)" -C "$WORK/linux" O="$WORK/out" ARCH=arm64 LLVM=1 LOCALVERSION=+ M="$HAP" modules
 install -D -m644 "$HAP/haptic.ko" "$MODROOT/lib/modules/$KREL/extra/haptic.ko"

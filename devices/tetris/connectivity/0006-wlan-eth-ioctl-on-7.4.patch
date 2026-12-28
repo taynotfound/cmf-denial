@@ -1,0 +1,28 @@
+--- a/wlan/core/gen4m/os/linux/gl_p2p.c	2026-12-28 20:48:55.715865595 +0100
++++ b/wlan/core/gen4m/os/linux/gl_p2p.c	2026-12-28 20:48:55.730650562 +0100
+@@ -319,7 +319,11 @@
+ 	.ndo_set_mac_address = p2pSetMACAddress,
+ 	.ndo_set_rx_mode = p2pSetMulticastList,
+ 	.ndo_get_stats = p2pGetStats,
++#if KERNEL_VERSION(7, 4, 0) <= LINUX_VERSION_CODE
++	.ndo_eth_ioctl = p2pDoIOCTL,
++#else
+ 	.ndo_do_ioctl = p2pDoIOCTL,
++#endif
+ #if KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE
+ 	.ndo_siocdevprivate = p2pDoPrivIOCTL,
+ #endif
+--- a/wlan/core/gen4m/os/linux/gl_nan.c	2026-12-28 20:48:55.736534517 +0100
++++ b/wlan/core/gen4m/os/linux/gl_nan.c	2026-12-28 20:48:55.751023047 +0100
+@@ -141,7 +141,11 @@
+ 	.ndo_stop = nanStop,
+ 	.ndo_set_rx_mode = nanSetMulticastList,
+ 	.ndo_get_stats = nanGetStats,
++#if KERNEL_VERSION(7, 4, 0) <= LINUX_VERSION_CODE
++	.ndo_eth_ioctl = nanDoIOCTL,
++#else
+ 	.ndo_do_ioctl = nanDoIOCTL,
++#endif
+ #if KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE
+ 	.ndo_siocdevprivate = nanDoPrivIOCTL,
+ #endif

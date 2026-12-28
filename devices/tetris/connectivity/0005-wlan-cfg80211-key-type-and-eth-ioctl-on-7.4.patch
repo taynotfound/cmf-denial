@@ -1,0 +1,64 @@
+--- a/wlan/core/gen4m/os/linux/gl_init.c	2026-12-28 20:47:48.596604335 +0100
++++ b/wlan/core/gen4m/os/linux/gl_init.c	2026-12-28 20:47:48.607968372 +0100
+@@ -1193,35 +1193,43 @@
+ };
+ 
+ /* The MT6878 station implementation supports a single link and radio. */
++#if KERNEL_VERSION(7, 4, 0) <= LINUX_VERSION_CODE
++#define MTK_KEY_TYPE_ARG enum nl80211_key_type key_type
++#define MTK_PAIRWISE (key_type == NL80211_KEYTYPE_PAIRWISE)
++#else
++#define MTK_KEY_TYPE_ARG bool pairwise
++#define MTK_PAIRWISE pairwise
++#endif
++
+ static int mtk_cfg_v9_add_key(struct wiphy *wiphy,
+-			   struct wireless_dev *wdev, int link_id, u8 idx, bool pairwise,
++			   struct wireless_dev *wdev, int link_id, u8 idx, MTK_KEY_TYPE_ARG,
+ 			   const u8 *addr, struct key_params *params)
+ {
+ 	if (link_id > 0 || !wdev->netdev)
+ 		return -EOPNOTSUPP;
+ 
+-	return mtk_cfg_add_key(wiphy, wdev->netdev, link_id, idx, pairwise, addr, params);
++	return mtk_cfg_add_key(wiphy, wdev->netdev, link_id, idx, MTK_PAIRWISE, addr, params);
+ }
+ 
+ static int mtk_cfg_v9_get_key(struct wiphy *wiphy,
+-			   struct wireless_dev *wdev, int link_id, u8 idx, bool pairwise,
++			   struct wireless_dev *wdev, int link_id, u8 idx, MTK_KEY_TYPE_ARG,
+ 			   const u8 *addr, void *cookie,
+ 			   void (*callback)(void *, struct key_params *))
+ {
+ 	if (link_id > 0 || !wdev->netdev)
+ 		return -EOPNOTSUPP;
+ 
+-	return mtk_cfg_get_key(wiphy, wdev->netdev, link_id, idx, pairwise, addr, cookie, callback);
++	return mtk_cfg_get_key(wiphy, wdev->netdev, link_id, idx, MTK_PAIRWISE, addr, cookie, callback);
+ }
+ 
+ static int mtk_cfg_v9_del_key(struct wiphy *wiphy,
+-			   struct wireless_dev *wdev, int link_id, u8 idx, bool pairwise,
++			   struct wireless_dev *wdev, int link_id, u8 idx, MTK_KEY_TYPE_ARG,
+ 			   const u8 *addr)
+ {
+ 	if (link_id > 0 || !wdev->netdev)
+ 		return -EOPNOTSUPP;
+ 
+-	return mtk_cfg_del_key(wiphy, wdev->netdev, link_id, idx, pairwise, addr);
++	return mtk_cfg_del_key(wiphy, wdev->netdev, link_id, idx, MTK_PAIRWISE, addr);
+ }
+ 
+ static int mtk_cfg_v9_set_default_mgmt_key(struct wiphy *wiphy,
+@@ -4162,7 +4170,11 @@
+ 	.ndo_stop = wlanStop,
+ 	.ndo_set_rx_mode = wlanSetMulticastList,
+ 	.ndo_get_stats = wlanGetStats,
++#if KERNEL_VERSION(7, 4, 0) <= LINUX_VERSION_CODE
++	.ndo_eth_ioctl = wlanDoIOCTL,
++#else
+ 	.ndo_do_ioctl = wlanDoIOCTL,
++#endif
+ #if KERNEL_VERSION(5, 15, 0) <= LINUX_VERSION_CODE
+ 	.ndo_siocdevprivate = wlanDoPrivIOCTL,
+ #endif

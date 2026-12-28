@@ -1,0 +1,61 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 21:00:03.353145745 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 21:00:03.362925480 +0100
+@@ -1276,27 +1276,30 @@
+ 			#size-cells = <0x00>;
+ 
+ 			pmic@4 {
+-				interrupts-extended = <0x50f 0x04 0x00 0x00>;
+-				interrupt-controller;
+-				#interrupt-cells = <0x01>;
+-				compatible = "mediatek,mt6363-rf-regulators";
++				/* tetris: upstream's MT6363 PMIC core (mtk-spmi-pmic), keys and regulators */
++				compatible = "mediatek,mt6363";
+ 				reg = <0x04 0x00>;
++				interrupts-extended = <0x50f 0x04 0x40 0x04>;
++				interrupt-controller;
++				#interrupt-cells = <0x03>;
++				#address-cells = <0x01>;
++				#size-cells = <0x00>;
+ 
+ 				phandle = <0x510>;
+ 
+ 				keys {
+ 					compatible = "mediatek,mt6363-keys";
+-					interrupt-parent = <0x510>;
+-					interrupts = <48>, <49>, <51>, <52>;
+-					interrupt-names = "powerkey", "homekey", "powerkey_r", "homekey_r";
+-					status = "okay";
+ 
+ 					power {
++						interrupts = <0x04 48 0x04>, <0x04 51 0x04>;
++						interrupt-names = "powerkey", "powerkey_r";
+ 						linux,keycodes = <116>;
+ 						wakeup-source;
+ 					};
+ 
+ 					home {
++						interrupts = <0x04 49 0x04>, <0x04 52 0x04>;
++						interrupt-names = "homekey", "homekey_r";
+ 						linux,keycodes = <115>;
+ 					};
+ 				};
+@@ -1340,7 +1343,9 @@
+ 					compatible = "mediatek,mt6363-consys";
+ 				};
+ 
+-				regulators {
++				regulators@30 {
++					compatible = "mediatek,mt6363-regulator";
++					reg = <0x30>;
+ 
+ 					vcn13 {
+ 						regulator-name = "mt6363_vcn13";
+@@ -1351,7 +1356,7 @@
+ 						phandle = <0x29>;
+ 					};
+ 
+-					vrfio18 {
++					vrf-io18 {
+ 						regulator-name = "mt6363_vrfio18";
+ 						regulator-min-microvolt = <0x927c0>;
+ 						regulator-max-microvolt = <0x200b20>;

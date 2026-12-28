@@ -1,0 +1,28 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 20:39:45.166572038 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 20:39:53.264212289 +0100
+@@ -1444,19 +1444,19 @@
+ 			};
+ 
+ 			pmic@9 {
+-				compatible = "mediatek,mt6685-consys-audio-regmap", "mediatek,mt6685-consys-regmap";
++				/* tetris: upstream's MT6685 PMIC core (mtk-spmi-pmic), as on tb373fu */
++				compatible = "mediatek,mt6685";
+ 				reg = <0x09 0x00>;
++				interrupts-extended = <0x50f 0x09 0x00 0x04>;
++				interrupt-controller;
++				#interrupt-cells = <0x03>;
+ 				#address-cells = <1>;
+ 				#size-cells = <0>;
+ 
+-				/*
+-				 * tetris: the alarm, as stock's mt6685_rtc: the PMIF's RCS
+-				 * interrupt for slave 9 (this PMIC). It wakes s2idle.
+-				 */
+ 				rtc@580 {
+ 					compatible = "mediatek,mt6685-rtc";
+ 					reg = <0x580>;
+-					interrupts-extended = <0x50f 0x09 0x00 0x00>;
++					interrupts = <0x09 0x00 0x04>;
+ 				};
+ 
+ 				cmf_audio_xo: clock-controller {
