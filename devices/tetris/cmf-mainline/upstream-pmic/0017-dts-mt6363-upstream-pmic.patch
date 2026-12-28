@@ -1,5 +1,18 @@
 --- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 21:00:03.353145745 +0100
-+++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 21:00:03.362925480 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 22:46:53.469863163 +0100
+@@ -22,9 +22,9 @@
+ 		cmf_dpmaif = "/soc@0/dpmaif@10014000";
+ 		cmf_md_pio = "/soc@0/pinctrl";
+ 		cmf_md_emi = "/soc@0/syscon@10270000";
+-		md_sram = "/soc@0/spmi@1cc04000/pmic@4/modem-resources/vsram-modem";
+-		md_modem = "/soc@0/spmi@1cc04000/pmic@4/modem-resources/vbuck2";
+-		md_digrf = "/soc@0/spmi@1cc04000/pmic@4/modem-resources/vbuck1";
++		md_sram = "/soc@0/spmi@1cc04000/pmic@4/regulators@30/vsram-modem";
++		md_modem = "/soc@0/spmi@1cc04000/pmic@4/regulators@30/vbuck2";
++		md_digrf = "/soc@0/spmi@1cc04000/pmic@4/regulators@30/vbuck1";
+ 		md_resources = "/soc@0/spmi@1cc04000/pmic@4/modem-resources";
+ 		cmf_md_topckgen = "/soc@0/syscon@10000000";
+ 		cmf_gic = "/soc@0/interrupt-controller@c000000";
 @@ -1276,27 +1276,30 @@
  			#size-cells = <0x00>;
  
@@ -39,18 +52,55 @@
  						linux,keycodes = <115>;
  					};
  				};
-@@ -1340,7 +1343,9 @@
- 					compatible = "mediatek,mt6363-consys";
- 				};
- 
--				regulators {
+@@ -1313,10 +1316,21 @@
+ 					mediatek,scpsys = <0x503>;
+ 					#power-domain-cells = <0x00>;
+ 					compatible = "cmf,mt6878-switchable-modem-resources";
++				};
++
++				conninfra {
++					compatible = "mediatek,mt6363-consys";
++				};
++
 +				regulators@30 {
 +					compatible = "mediatek,mt6363-regulator";
 +					reg = <0x30>;
  
++					/* tetris: the modem's rails; ccci sets their voltages and never enables them */
+ 					md_sram: vsram-modem {
+ 						regulator-max-microvolt = <0x123716>;
+ 						regulator-min-microvolt = <0x61a80>;
++						regulator-always-on;
+ 						phandle = <0x508>;
+ 						regulator-name = "mt6363_vsram_modem";
+ 					};
+@@ -1324,6 +1338,7 @@
+ 					md_modem: vbuck2 {
+ 						regulator-max-microvolt = <0x123716>;
+ 						regulator-min-microvolt = <0x493e0>;
++						regulator-always-on;
+ 						phandle = <0x507>;
+ 						regulator-name = "mt6363_vbuck2";
+ 					};
+@@ -1331,16 +1346,10 @@
+ 					md_digrf: vbuck1 {
+ 						regulator-max-microvolt = <0x123716>;
+ 						regulator-min-microvolt = <0x493e0>;
++						regulator-always-on;
+ 						phandle = <0x506>;
+ 						regulator-name = "mt6363_vbuck1";
+ 					};
+-				};
+-
+-				conninfra {
+-					compatible = "mediatek,mt6363-consys";
+-				};
+-
+-				regulators {
+ 
  					vcn13 {
  						regulator-name = "mt6363_vcn13";
-@@ -1351,7 +1356,7 @@
+@@ -1351,7 +1360,7 @@
  						phandle = <0x29>;
  					};
  

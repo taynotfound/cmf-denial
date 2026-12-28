@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0070` (linux-perpetua **v7.4** plus our MT6878 delta, branch `tetris/v7.4-wip`; MT6685 and MT6363 on upstream's `mtk-spmi-pmic`; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Fallback image: `tetris-0068` (7.3). Denial's
+`tetris-0071` (linux-perpetua **v7.4** plus our MT6878 delta, branch `tetris/v7.4-wip`; MT6685 and MT6363 on upstream's `mtk-spmi-pmic`; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Fallback image: `tetris-0068` (7.3). Denial's
 session runs (`denial.service` active), Denial 0.7.12 since 2026-12-28. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -63,9 +63,16 @@ as before). vcn13 stays off with Bluetooth on: conninfra does not take it throug
 Not checked yet: wake from s2idle by the RTC, Home key, audio playback, charging. After an alarm `wakealarm` sometimes stays set about 890 s ahead and moves with time:
 another alarm user, not looked at.
 
+`tetris-0071` (sha256 6fd9359a…; kernel fixup c737a233b432, dts `upstream-pmic/0017` extended): the modem rails
+vbuck1, vbuck2 and vsram-modem are now registered only by upstream's `mt6363-regulator` (`regulators@30`, phandles
+0x506-0x508 kept, `regulator-always-on`: ccci only sets their voltages and never enables them, so the core would
+switch them off as unused). Upstream's addresses are relative to `reg = <0x30>` and match CMF's (0x210+0x30 = 0x240
+enable, 0x21d/0x21e/0x22a+0x30 = VOSEL). `cmf-md-resources` keeps its hand-over checks (chip ID, MD power ACK, rails
+on at LK's selectors 0x70/0x80/0x40) and the modem power domain; it registers no regulators now. Seen: boots, no
+failed units, the three rails enabled with one user each (ccci), modem connected and attached.
+
 Doubles left (ours vs upstream): `mt6363-keys` and the MT6363 half of `mt636x-rf-regulator` are now unused, as is
-`mt6685-audio-regmap`: drop them in the clean series. `cmf-md-resources` registers vbuck1/vbuck2/vsram-modem a
-second time (upstream's regulator has them): it should take them as supplies. MT6375 charger/TCPC are upstream
+`mt6685-audio-regmap`: drop them in the clean series. MT6375 charger/TCPC are upstream
 (gauge is not). Upstream `MTK_CONSYS`/`MT7921_SOC` has no MT6878 yet.
 
 ### 2026-12-28: what an upstream (linux-perpetua) kernel PR for tetris takes
@@ -3407,3 +3414,4 @@ Seen on the phone:
 | `tetris-0066` | 2026-12-20 | as `0065` plus `s2idle` PSCI state (dts patch 0016, dropped) | `boot_a` | boots; asleep 147 mA, s2idle state left at once; replaced by 0065 |
 | `tetris-0069` | 2026-12-28 | Linux 7.4 (`tetris/v7.4-wip`); MT6685 on upstream `mtk-spmi-pmic` + `rtc-mt6685` (dts 0016) | `boot_a` | boots, all checked features up; RTC alarm interrupt never fires |
 | `tetris-0070` | 2026-12-28 | as 0069; upstream PMIF RCS dispatch; MT6363 on upstream core, keys, regulators (dts 0017) | `boot_a` | boots; RTC alarm fires; modem, Wi-Fi, Bluetooth, Power key up |
+| `tetris-0071` | 2026-12-28 | as 0070; modem rails on upstream `mt6363-regulator`, `cmf-md-resources` without regulators | `boot_a` | boots; modem connected |
