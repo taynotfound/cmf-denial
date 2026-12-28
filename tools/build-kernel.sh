@@ -49,13 +49,14 @@ if [ -n "${KERNEL_BRANCH:-}" ]; then
     grep -q "checkout -q --detach $KERNEL_BRANCH" "$SRC/scripts/build-kernel.sh"
     ! grep -q 'BASE_COMMIT"$' "$SRC/scripts/build-kernel.sh"
     # With upstream's chained RCS dispatch in the PMIF (tetris/v7.4-wip), the PMICs go under upstream's SPMI PMIC
-    # core (RTC and its alarm, audio clock, keys, MT6363 regulators) in place of our own drivers. Our nested
+    # core (RTC and its alarm, audio clock, keys, MT6363 regulators) in place of our own drivers, and the
+    # MT6375 under upstream's MFD and charger, our gauge as its child. Our nested
     # dispatch (tetris/v7.3) drops the core's interrupts.
     if git -C "$WORK/linux" grep -q 'mtk_spmi_handle_chained_irq' "$KERNEL_BRANCH" -- drivers/spmi/spmi-mtk-pmif.c; then
         for p in "$TOP"/devices/tetris/cmf-mainline/upstream-pmic/*.patch; do
             patch -d "$SRC" -p1 --no-backup-if-mismatch < "$p"
         done
-        printf 'CONFIG_MFD_MTK_SPMI_PMIC=y\nCONFIG_REGULATOR_MT6363=y\n' >> "$SRC/kernel/config-7.2.0-cmf"
+        printf 'CONFIG_MFD_MTK_SPMI_PMIC=y\nCONFIG_REGULATOR_MT6363=y\nCONFIG_MFD_MT6375=y\nCONFIG_CHARGER_MT6375=y\n' >> "$SRC/kernel/config-7.2.0-cmf"
     fi
 fi
 # PHONEWAVE_RAMDISK=FILE: Phonewave's shared early userspace (image/init-boot --ramdisk, legacy LZ4) becomes the

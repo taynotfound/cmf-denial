@@ -13,7 +13,10 @@ modem services are stopped and the screen stays dark, so the phone looks off whi
 import glob, os, select, struct, subprocess, sys, time
 
 MD = "/sys/bus/platform/drivers/cmf-md-resources"
-USB = "/sys/class/power_supply/cmf-usb-input/online"
+# Linux 7.4 builds: upstream's MT6375 charger is the USB input; 7.3 builds: ours
+USB = next((p for p in ("/sys/class/power_supply/mt6375-charger/online",
+                        "/sys/class/power_supply/cmf-usb-input/online") if os.path.exists(p)),
+           "/sys/class/power_supply/cmf-usb-input/online")
 KEY_POWER, EV_KEY = 116, 1
 EVENT = struct.Struct("llHHi")
 STOP = ["denial.service", "tetris-modem.service", "tetris-speechd.service", "ModemManager.service"]

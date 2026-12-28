@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0071` (linux-perpetua **v7.4** plus our MT6878 delta, branch `tetris/v7.4-wip`; MT6685 and MT6363 on upstream's `mtk-spmi-pmic`; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Fallback image: `tetris-0068` (7.3). Denial's
+`tetris-0073` (linux-perpetua **v7.4** plus our MT6878 delta, branch `tetris/v7.4-wip`; MT6685 and MT6363 on upstream's `mtk-spmi-pmic`, the MT6375 on upstream's MFD and charger; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Fallback image: `tetris-0068` (7.3). Denial's
 session runs (`denial.service` active), Denial 0.7.12 since 2026-12-28. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -71,9 +71,28 @@ enable, 0x21d/0x21e/0x22a+0x30 = VOSEL). `cmf-md-resources` keeps its hand-over 
 on at LK's selectors 0x70/0x80/0x40) and the modem power domain; it registers no regulators now. Seen: boots, no
 failed units, the three rails enabled with one user each (ccci), modem connected and attached.
 
+`tetris-0072` (sha256 85d326ee…, kernel 86804647b6ae, dts `upstream-pmic/0018`): the MT6375 is bound by upstream's
+`mfd/mt6375.c` (extended with the fuel gauge bank 0x2xx at I2C 0x1a and the AUXADC bank 0x4xx at 0x64), the charger
+by upstream's `mt6375-charger` (CONSTANT_CHARGE_VOLTAGE made writable, for the warm 4.10 V), and our
+`cmf-mt6375-battery` is a child (`mediatek,mt6375-gauge`): gauge, AUXADC temperature and VBAT over the MFD's regmap,
+online from CHG_STAT0 power-ready, its policy (JEITA, charge limit, bypass, 1.5 A/1.5 A/4.48 V) set through the
+charger's power supply, the power-ready and detach interrupts from the MFD's regmap-irq. Our `cmf-usb-input` supply
+is gone; `mt6375-charger` is the USB input (`tetris-offcharge.py` takes either). Seen on USB from the PC: both
+children bind, the limits land, but the charger cycled through sleep, fault, done and fast charge about five times
+a second (charger IRQs +20 every 4 s, IBUS mostly 0) and the battery fed the phone. The difference to LK/0071 at
+the registers: upstream's probe turns charge termination on (0x128 bit 1) and sets VREC (0x125 bit 7). Clearing
+termination by hand stopped the cycling at once.
+`tetris-0073` (sha256 5f21527e…, kernel 2nd commit on top): the gauge's probe clears termination again after the
+charger's. Seen: no failed units; 7 charger IRQs at boot and no more; the charger holds EOC (state 5) at
+4.48 V, IBUS 0.47-0.63 A from the PC port, battery +91 mA at idle; bypass sets CHG_EN 0 (TOP1 0x33 to 0x32) and
+back; `rtcwake -m freeze` is refused with "charger connected, no system sleep". Not seen yet: wake on plugging in
+(needs the user), a wall charger at 1.5 A, the warm 4.10 V step. Guess, not checked: the PC port limits IBUS, so the
+phone under load still draws from the battery on it, as before.
+
 Doubles left (ours vs upstream): `mt6363-keys` and the MT6363 half of `mt636x-rf-regulator` are now unused, as is
-`mt6685-audio-regmap`: drop them in the clean series. MT6375 charger/TCPC are upstream
-(gauge is not). Upstream `MTK_CONSYS`/`MT7921_SOC` has no MT6878 yet.
+`mt6685-audio-regmap`: drop them in the clean series. The MT6375 TCPC is upstream (`tcpci_mt6375`) but not enabled:
+the USB link to the PC is the lifeline. The charger driver and ours share the charger ADC without a common lock
+(a `shortcut:` comment in ours). Upstream `MTK_CONSYS`/`MT7921_SOC` has no MT6878 yet.
 
 ### 2026-12-28: what an upstream (linux-perpetua) kernel PR for tetris takes
 
@@ -3415,3 +3434,5 @@ Seen on the phone:
 | `tetris-0069` | 2026-12-28 | Linux 7.4 (`tetris/v7.4-wip`); MT6685 on upstream `mtk-spmi-pmic` + `rtc-mt6685` (dts 0016) | `boot_a` | boots, all checked features up; RTC alarm interrupt never fires |
 | `tetris-0070` | 2026-12-28 | as 0069; upstream PMIF RCS dispatch; MT6363 on upstream core, keys, regulators (dts 0017) | `boot_a` | boots; RTC alarm fires; modem, Wi-Fi, Bluetooth, Power key up |
 | `tetris-0071` | 2026-12-28 | as 0070; modem rails on upstream `mt6363-regulator`, `cmf-md-resources` without regulators | `boot_a` | boots; modem connected |
+| `tetris-0072` | 2026-12-28 | as 0071; MT6375 on upstream MFD and charger, our gauge as its child | `boot_a` | boots; charger cycles about 5 times a second (termination on) |
+| `tetris-0073` | 2026-12-28 | as 0072; gauge turns charge termination off | `boot_a` | boots; charges steadily over USB, bypass and sleep refusal work |

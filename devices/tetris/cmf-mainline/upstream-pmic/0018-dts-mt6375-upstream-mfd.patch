@@ -1,0 +1,31 @@
+--- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 23:22:27.554018585 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 23:33:33.670584003 +0100
+@@ -987,6 +987,28 @@
+ 				reg = <0x34>;
+ 				interrupts-extended = <0x16 0x0f 0x08>;
+ 				wakeup-source;
++				/* tetris: upstream's MT6375 core, its charger and our gauge */
++				interrupt-controller;
++				#interrupt-cells = <0x01>;
++
++				/*
++				 * Ceilings for the gauge's policy: 4.48 V (4.10 V when warm),
++				 * 1.5 A charge and input. The gauge turns charge
++				 * termination off again, as LK leaves it; 150 mA is LK's.
++				 */
++				charger {
++					compatible = "mediatek,mt6375-charger";
++					constant-charge-voltage-max-microvolt = <4480000>;
++					constant-charge-current-max-microamp = <1500000>;
++					input-current-limit-microamp = <1500000>;
++					charge-term-current-microamp = <150000>;
++				};
++
++				/* power ready and detach */
++				gauge {
++					compatible = "mediatek,mt6375-gauge";
++					interrupts = <0x00>, <0x01>;
++				};
+ 			};
+ 		};
+ 
