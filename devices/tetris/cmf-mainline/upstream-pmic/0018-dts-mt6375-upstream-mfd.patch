@@ -1,5 +1,5 @@
---- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 23:22:27.554018585 +0100
-+++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 23:33:33.670584003 +0100
+--- a/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 23:50:00.778180507 +0100
++++ b/kernel/dts/mt6878-cmf-phone-1.dts	2026-12-28 23:50:00.790820644 +0100
 @@ -987,6 +987,28 @@
  				reg = <0x34>;
  				interrupts-extended = <0x16 0x0f 0x08>;

@@ -14,7 +14,7 @@
 
 ## Current state
 
-`tetris-0073` (linux-perpetua **v7.4** plus our MT6878 delta, branch `tetris/v7.4-wip`; MT6685 and MT6363 on upstream's `mtk-spmi-pmic`, the MT6375 on upstream's MFD and charger; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Fallback image: `tetris-0068` (7.3). Denial's
+`tetris-0074` (linux-perpetua **v7.4** plus our MT6878 delta, branch `tetris/v7.4-wip`; MT6685 and MT6363 on upstream's `mtk-spmi-pmic`, the MT6375 on upstream's MFD and charger; Phonewave early userspace) is on `boot_a`, phonewave's Denial `userdata.img` on `userdata`. Fallback image: `tetris-0068` (7.3). Denial's
 session runs (`denial.service` active), Denial 0.7.12 since 2026-12-28. Matrixx is gone.
 
 Partition names differ from the lists in `docs/BOOT-tetris.md`: modem is `modem_a/b` (no `md1img`), preloader is
@@ -89,8 +89,23 @@ back; `rtcwake -m freeze` is refused with "charger connected, no system sleep". 
 (needs the user), a wall charger at 1.5 A, the warm 4.10 V step. Guess, not checked: the PC port limits IBUS, so the
 phone under load still draws from the battery on it, as before.
 
-Doubles left (ours vs upstream): `mt6363-keys` and the MT6363 half of `mt636x-rf-regulator` are now unused, as is
-`mt6685-audio-regmap`: drop them in the clean series. The MT6375 TCPC is upstream (`tcpci_mt6375`) but not enabled:
+Checked on 0073 afterwards (observed): s2idle wakes on the RTC alarm. With Wi-Fi and the modem on, wlan0 (IRQ 233)
+and ccci-ccif0 (IRQ 217) wake it first; re-suspending until the alarm, a 30 s alarm woke it at 31 s with
+`pm_wakeup_irq` = 195 (`rtc@580`). On the PC's USB port the MT6375 power-ready and detach interrupts come in pairs,
+from 1 to 34 a minute, and woke s2idle three times in that run (EINT 15, IRQ 29). Not a regression: `tetris-0071`
+(our old driver, flashed back for this) counted 134 in 120 s, and LK's VBUS OVP (0x121 = 0x43) and MIVR (0x123 =
+0x06, 4.5 V) equal upstream's. Guess: VBUS dips at the port's current limit (IBUS 0.5-0.8 A, VBUS down to 4.54 V).
+MIVR 4.6 V made it more frequent (11 against 1 in 30 s); 4.4 V was not clearly better. Untouched. A wall charger
+should tell.
+
+`tetris-0074` (sha256 4f37326b…, kernel 1440719a976b): our doubles of upstream MT6363 drivers are gone: the polled
+`mt6363-keys` (its DT node was disabled), the MT6363 half of `mt636x-rf-regulator` (vcn13, vrfio18, the PSC
+interrupt controller) and the unused `mt6685-audio-regmap`; `mt636x-rf-regulator` is the MT6369's only. Seen: boots,
+no failed units, 0-04/0-09 on `mtk-spmi-pmic`, 0-05 on `mt636x-rf-regulator`, "MT6363 PMIC keys" present, modem
+connected and attached, battery charging. Power key not pressed on 0074 (its path is unchanged since 0070). The GPS
+"failed to get regmap" line was there on 0073 too.
+
+Doubles left (ours vs upstream): none known among the PMIC drivers. The MT6375 TCPC is upstream (`tcpci_mt6375`) but not enabled:
 the USB link to the PC is the lifeline. The charger driver and ours share the charger ADC without a common lock
 (a `shortcut:` comment in ours). Upstream `MTK_CONSYS`/`MT7921_SOC` has no MT6878 yet.
 
@@ -3436,3 +3451,4 @@ Seen on the phone:
 | `tetris-0071` | 2026-12-28 | as 0070; modem rails on upstream `mt6363-regulator`, `cmf-md-resources` without regulators | `boot_a` | boots; modem connected |
 | `tetris-0072` | 2026-12-28 | as 0071; MT6375 on upstream MFD and charger, our gauge as its child | `boot_a` | boots; charger cycles about 5 times a second (termination on) |
 | `tetris-0073` | 2026-12-28 | as 0072; gauge turns charge termination off | `boot_a` | boots; charges steadily over USB, bypass and sleep refusal work |
+| `tetris-0074` | 2026-12-28 | as 0073; our MT6363 keys, MT6363 RF regulators and consys audio regmap dropped | `boot_a` | boots; modem connected, charging |
