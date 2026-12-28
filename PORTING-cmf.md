@@ -32,6 +32,30 @@ patches, rebuilt daily by CI. Open: the lock screen's depth effect (`wallpaper-d
 
 ## Log
 
+### 2026-12-28: what an upstream (linux-perpetua) kernel PR for tetris takes
+
+Seen, nothing sent upstream:
+- linux-perpetua `perpetua/v7.4` (1d7b2e95b289) is 2802 commits past our base (03e189ba5438). It takes device PRs
+  (merged: rtwo #80, oriole #38, erhai #33). Its rules (`devices/README`, `.claude/skills/add-device/SKILL.md`):
+  import only what the tree lacks, one topic per commit, no board checks, no `#include "x.c"`, **no out-of-tree
+  modules, no vendor stacks**, a `devices/<codename>/` entry, an `fdt-handoff` node in `/chosen`, the bootloader's own
+  tree (`/sys/firmware/fdt`) attached, `devices/check`, dt-schema, `checkpatch` per commit. Reviewers ask for
+  upstream-first picks (rtwo had to take linux-next's NT37705 driver instead of its own).
+- Upstream already has things we carry ourselves: `rtc-mt6685` (alarm, wakeup, PWREN; models MT6685 as one
+  `mediatek,mt6685` PMIC node with an `rtc@580` child, used by tb373fu), MT6375 MFD/charger/TCPC
+  (`CONFIG_MFD_MT6375`, `CHARGER_MT6375`, `TYPEC_TCPCI_MT6375`). Only MT6878 pinctrl is upstream for the SoC.
+- What our running kernel is: MT6878-Mainline `tetris/v7.3` (48 commits: Arseniy Velikanov 2, Igor Belwon 4,
+  "CMF mainline" 19, taynotfound 23) + cmf-mainline `kernel/patches` (19) + our `devices/tetris/kernel` (37) + the
+  device tree from cmf-mainline `kernel/dts/mt6878-cmf-phone-1.dts` (not in the kernel tree) + out-of-tree modules
+  (`connectivity` = Wi-Fi/BT, `disp-iommu`, `kinibi-mobicore` = TEE). Several commits mix topics (the power-domain
+  commit carries +937 lines of GPU mailbox rework with the display/modem domains).
+- A one-shot apply of the tetris/v7.3 delta onto v7.4 (scratch worktree, branch `tetris/v7.4-wip`, local only) leaves
+  9 conflicting files: tphy, mfg and scpsys pmdomains, gpueb mailbox, mtk_crtc, mtk_dsi, rtc (taken from upstream).
+
+Guess: the first upstreamable PR is the SoC base plus "boots with display, touch, storage, USB, battery" on v7.4, with
+the MT6685 and MT6375 nodes moved to upstream's drivers. Wi-Fi/BT and the TEE are vendor stacks there and would be
+later rework projects. The MT6878-Mainline authors' commits keep their authorship.
+
 ### 2026-12-28: Denial 0.7.12 (our fork 0.7.12-1.37), phonewave 2026-12-28, systemd 263; persist kept read-only
 
 Seen:
