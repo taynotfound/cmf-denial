@@ -137,6 +137,20 @@ WARNING in `__queue_delayed_work` from `mtu3_probe`: the tphy role switch work q
 boots, `/dev/fb0` "simple" 1080x2400, no WARNING or ioremap message in dmesg, `devices/check` and the handoff test
 still pass. A boot on the clean kernel asks no SIM PIN (no modem driver).
 
+Phone flashed back to `tetris-0074` afterwards (read back 4f37326b…, `#85` up).
+
+PR opened with the user's OK: https://github.com/denialwm/linux-perpetua/pull/410 (branch `pr/tetris-v74` on
+github.com/taynotfound/linux-perpetua, 8031bd7887f8, 15 commits on `perpetua/v7.4`). perpetua's CONTRIBUTING needs
+no Signed-off-by. Changes after the `tetris-0077` test, built (no warnings) but not booted: commits ordered as
+CONTRIBUTING asks (bindings before the board tree, config fragments last, subjects `arm64: configs: mt6878:` and
+`devices: tetris:`); Igor's clock commit given a description, its header split into
+`dt-bindings: clock: mediatek: Add MT6878 clock constants`, commented-out `CLK_CFG_20` muxes and spaces before tabs
+removed; the tphy work fix folded into Arseniy's commit with a note. Handoff: LK's tree exits 0 with ours and 2
+against all 124 other built trees. Not attached: the stock tree (CONTRIBUTING asks for it). A copy without chip ID,
+devinfo, masp, lk/pl-sec, kaslr-seed, `serialno` and `haptic_f0` is `$S/pr/tetris-stock.dts` (scratch, not in
+git); uploading it as a gist was blocked, so the user decides how to attach it. Still open in the PR: Igor's own
+Signed-off-by and the header's `GPL-2.0` licence on his commits.
+
 `tetris-0074` (sha256 4f37326b…, kernel 1440719a976b): our doubles of upstream MT6363 drivers are gone: the polled
 `mt6363-keys` (its DT node was disabled), the MT6363 half of `mt636x-rf-regulator` (vcn13, vrfio18, the PSC
 interrupt controller) and the unused `mt6685-audio-regmap`; `mt636x-rf-regulator` is the MT6369's only. Seen: boots,
