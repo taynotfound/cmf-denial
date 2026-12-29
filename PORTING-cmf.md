@@ -98,6 +98,34 @@ from 1 to 34 a minute, and woke s2idle three times in that run (EINT 15, IRQ 29)
 MIVR 4.6 V made it more frequent (11 against 1 in 30 s); 4.4 V was not clearly better. Untouched. A wall charger
 should tell.
 
+### 2026-12-29: clean upstream series for linux-perpetua (`tetris-0075`, `tetris-0076`)
+
+Local branch `tetris/clean` in `out/kernel/linux` (worktree `$S/kc`), on `perpetua/perpetua/v7.4`, following
+perpetua's add-device procedure (import the minimum, boot as is, then fix one thing at a time). Display, PMICs,
+modem, audio and the rest of `tetris/v7.4-wip` come later as their own topic series. Commits:
+- Arseniy Velikanov: the two tphy software role switch commits (the second rebased onto `devm_kzalloc_obj()`).
+- Igor Belwon: MT6878 clocks (the `[TOSQUASH]` fixup squashed in), MT6878 SoC dtsi, tetris dts (SPDX moved to line 1).
+- ours: root compatible binding; `/chosen/fdt-handoff` (LK names only the SoC: `stock-compatible = "mediatek,MT6878"`,
+  `stock-model = "MT6878"`); `arch/arm64/configs/mt6878.config`; the dtsi's 312-line vendor `reserved-memory` copy
+  dropped (LK passes the same 47 reservations, handoff output identical); tetris dts follows its bindings; LK's
+  `ramoops.*` words kept; USB port as a device; `devices/tetris/{device,kernel.config,dt-schema.known}`.
+- Gate 1 seen: build without warnings, `devices/check tetris` passes with dt-schema (remaining findings are the SoC
+  dtsi's, listed with reasons), `devices/handoff/test` with `vault/phone/lk.dtb`: built-in tree boots.
+- Open before any PR: Igor's clock commit has no Signed-off-by (only he can add it). perpetua's own MT6877 pissarro
+  fails dt-schema the same way without a known list.
+
+Test images are this kernel with our initramfs (`out/kernel/initramfs.list`) built in locally and a modules tail
+from its own `modules_install`; plain gzip Image in a v4 header, no cmf shim, so LK's own tree reaches the kernel.
+LK loads the kernel at 0x40000000 and its DTB at 0x47c80000 (from LK's log in `expdb`, read-only).
+
+`tetris-0075` (sha256 52957b03…): seen: no SSH, no USB device on the host; the user saw the phone "stuck".
+Recovered by fastboot flash of `tetris-0074`. No pstore, no journal from it. Cause found offline (guess until
+0076 boots): Igor's dts has no `dr_mode`, so MTU3 without a role switch starts as host and no gadget appears;
+our working dts has `dr_mode = "peripheral"`. After this run of reboots the SIM asked for its PUK; no SIM PIN came
+from our tools (journals), and ModemManager's mtk-ccci plugin reports no unlock state or retries.
+
+`tetris-0076` (sha256 0a2596e5…): 0075 plus the USB device mode and the kept `ramoops.*` words. Not flashed yet.
+
 `tetris-0074` (sha256 4f37326b…, kernel 1440719a976b): our doubles of upstream MT6363 drivers are gone: the polled
 `mt6363-keys` (its DT node was disabled), the MT6363 half of `mt636x-rf-regulator` (vcn13, vrfio18, the PSC
 interrupt controller) and the unused `mt6685-audio-regmap`; `mt636x-rf-regulator` is the MT6369's only. Seen: boots,
@@ -3452,3 +3480,5 @@ Seen on the phone:
 | `tetris-0072` | 2026-12-28 | as 0071; MT6375 on upstream MFD and charger, our gauge as its child | `boot_a` | boots; charger cycles about 5 times a second (termination on) |
 | `tetris-0073` | 2026-12-28 | as 0072; gauge turns charge termination off | `boot_a` | boots; charges steadily over USB, bypass and sleep refusal work |
 | `tetris-0074` | 2026-12-28 | as 0073; our MT6363 keys, MT6363 RF regulators and consys audio regmap dropped | `boot_a` | boots; modem connected, charging |
+| `tetris-0075` | 2026-12-29 | clean series `tetris/clean` (perpetua v7.4 + minimal tetris), no shim | `boot_a` | no SSH/USB, looked stuck; fastboot back to 0074 |
+| `tetris-0076` | 2026-12-29 | 0075 + USB as device + LK's ramoops words | — | built, not flashed |
