@@ -124,7 +124,18 @@ Recovered by fastboot flash of `tetris-0074`. No pstore, no journal from it. Cau
 our working dts has `dr_mode = "peripheral"`. After this run of reboots the SIM asked for its PUK; no SIM PIN came
 from our tools (journals), and ModemManager's mtk-ccci plugin reports no unlock state or retries.
 
-`tetris-0076` (sha256 0a2596e5…): 0075 plus the USB device mode and the kept `ramoops.*` words. Not flashed yet.
+`tetris-0076` (sha256 0a2596e5…): 0075 plus the USB device mode and the kept `ramoops.*` words. Seen: boots;
+USB gadget up, SSH works (so 0075's "stuck" was most likely the same boot without USB); `uname -r` 7.4.0+, model
+"Nothing CMF Phone 1", `linux,fdt-handoff` marker present, kernel command line as built plus LK's four `ramoops.*`
+words, pstore registered, 7.3 GiB RAM, rootfs mounted, failed units only the expected ones (audio mixer, Wi-Fi log
+quieting, modem: no drivers in this kernel). Screen stayed black, which the user read as stuck: simplefb hit
+"ioremap attempted on RAM pfn" (LK's `/memreserve/` keeps the splash buffer in the linear map). Also a
+WARNING in `__queue_delayed_work` from `mtu3_probe`: the tphy role switch work queued uninitialised (our
+`tetris/v7.4-wip` fix 0f672cc4ecf2, now folded into Arseniy's tphy commit with a note).
+
+`tetris-0077` (sha256 3ea88475…): 0076 plus the splash buffer as `no-map` reserved memory and the tphy fix. Seen:
+boots, `/dev/fb0` "simple" 1080x2400, no WARNING or ioremap message in dmesg, `devices/check` and the handoff test
+still pass. A boot on the clean kernel asks no SIM PIN (no modem driver).
 
 `tetris-0074` (sha256 4f37326b…, kernel 1440719a976b): our doubles of upstream MT6363 drivers are gone: the polled
 `mt6363-keys` (its DT node was disabled), the MT6363 half of `mt636x-rf-regulator` (vcn13, vrfio18, the PSC
@@ -3481,4 +3492,5 @@ Seen on the phone:
 | `tetris-0073` | 2026-12-28 | as 0072; gauge turns charge termination off | `boot_a` | boots; charges steadily over USB, bypass and sleep refusal work |
 | `tetris-0074` | 2026-12-28 | as 0073; our MT6363 keys, MT6363 RF regulators and consys audio regmap dropped | `boot_a` | boots; modem connected, charging |
 | `tetris-0075` | 2026-12-29 | clean series `tetris/clean` (perpetua v7.4 + minimal tetris), no shim | `boot_a` | no SSH/USB, looked stuck; fastboot back to 0074 |
-| `tetris-0076` | 2026-12-29 | 0075 + USB as device + LK's ramoops words | — | built, not flashed |
+| `tetris-0076` | 2026-12-29 | 0075 + USB as device + LK's ramoops words | `boot_a` | boots, USB/SSH, pstore; black screen (simplefb ioremap) |
+| `tetris-0077` | 2026-12-29 | 0076 + splash buffer no-map + tphy work fix | `boot_a` | boots, USB/SSH, `/dev/fb0`, no kernel warnings |
